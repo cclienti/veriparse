@@ -114,6 +114,7 @@ int FsmLoopLowering::lower_process(const AST::Initial::Ptr &initial)
 {
     m_depth = 0;
     m_cnt_widths.clear();
+    m_cnt_consts.clear();
 
     AST::Node::Ptr body = initial->get_statement();
     if(lower_slot(body)) {
@@ -128,6 +129,12 @@ int FsmLoopLowering::lower_process(const AST::Initial::Ptr &initial)
     for(std::size_t depth = 0; depth < m_cnt_widths.size(); ++depth) {
         if(m_cnt_widths[depth] == 0) {
             continue;
+        }
+        // Every loop at this depth shares the register, sized to the
+        // widest of them: their constants take its width, not their own
+        // count's, so no operand is narrower than the countdown.
+        for(const auto &constant : m_cnt_consts[depth]) {
+            constant->set_size(static_cast<int>(m_cnt_widths[depth]));
         }
         const std::string name = cnt_name(static_cast<unsigned int>(depth));
         if(Analysis::UniqueDeclaration::identifier_declaration_exists(name, m_declared)) {
@@ -423,6 +430,7 @@ int FsmLoopLowering::lower_repeat(const AST::RepeatStatement::Ptr &loop, bool ke
     const unsigned int depth = m_depth;
     if(m_cnt_widths.size() <= depth) {
         m_cnt_widths.resize(depth + 1, 0);
+        m_cnt_consts.resize(depth + 1);
     }
     m_cnt_widths[depth] = std::max(m_cnt_widths[depth], width);
 
@@ -440,19 +448,22 @@ int FsmLoopLowering::lower_repeat(const AST::RepeatStatement::Ptr &loop, bool ke
                     : count->clone();
     out->push_back(make_induced_marker(make_nba(cnt, load_value, fn, ln), true, fn, ln));
 
+    // Sized provisionally: a later loop at this depth may widen the
+    // shared register, and lower_process resizes both once it is final.
+    const auto one = make_const(1, static_cast<int>(width), fn, ln);
+    const auto zero = make_const(0, static_cast<int>(width), fn, ln);
+    m_cnt_consts[depth].push_back(one);
+    m_cnt_consts[depth].push_back(zero);
+
     auto lap = std::make_shared<AST::Node::List>();
     lap->push_back(make_induced_marker(
-        make_nba(cnt,
-                 make_minus(AST::to_node(make_id(cnt, fn, ln)),
-                            AST::to_node(make_const(1, static_cast<int>(width), fn, ln)), fn, ln),
-                 fn, ln),
+        make_nba(cnt, make_minus(AST::to_node(make_id(cnt, fn, ln)), AST::to_node(one), fn, ln), fn,
+                 ln),
         true, fn, ln));
     lap->push_back(body);
 
     auto rolled = std::make_shared<AST::WhileStatement>(fn, ln);
-    rolled->set_cond(make_noteq(AST::to_node(make_id(cnt, fn, ln)),
-                                AST::to_node(make_const(0, static_cast<int>(width), fn, ln)), fn,
-                                ln));
+    rolled->set_cond(make_noteq(AST::to_node(make_id(cnt, fn, ln)), AST::to_node(zero), fn, ln));
     rolled->set_statement(block_of(lap, fn, ln));
     out->push_back(AST::to_node(rolled));
     return 0;
