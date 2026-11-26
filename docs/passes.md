@@ -358,7 +358,10 @@ Symbol-aware resolution of the parser deferrals (ADR-0006): design index +
 lexical scope stack; re-tags `Call → Function/TaskCall`,
 `Instance → InterfaceInstance`, bare interface ports → `InterfaceType`,
 `TypeCast → SizeCast`, `TypeOpExpr → TypeOpType`; validates modport placement
-(§25.5) and interface-as-data-type (§25.9). A `hier`-carrying call is left
+(§25.5) and interface-as-data-type (§25.9); declares the §6.10 implicit nets of
+undeclared names in port connection lists and continuous-assignment left-hand
+sides, refusing a name used there before its declaration (ADR-0006 §9). A
+`hier`-carrying call is left
 neutral: `retag_statement_call` (the one re-tag rule, §13.4.1 warning
 included) is also what `HierCallResolution` applies once the callee is in
 hand (ADR-0015 §3.4). Entry: `run_design(sources)`.
@@ -373,8 +376,9 @@ render as 1364-2005; value parameters follow §6.20.2: only a ranged implicit
 type resolves), `ImplicitNet` → a net of the prevailing `` `default_nettype ``
 (§22.8, `none` is a hard error), and the §23.2.2.3 ANSI port defaults
 (first-port `inout`, direction inheritance, output-with-explicit-data-type and
-`ref` ports become variables). Interface ports and backed non-ANSI direction
-declarations stay untouched. Context-local, no symbol table. Entry:
+`ref` ports become variables), and the standalone `ImplicitNet`s
+`NameResolution` declares (ADR-0012 §11). Interface ports and backed non-ANSI
+direction declarations stay untouched. Context-local, no symbol table. Entry:
 `run_design(sources)`.
 
 ---

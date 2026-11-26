@@ -8,6 +8,7 @@
 #include <veriparse/passes/transformations/scope_table.hpp>
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -138,8 +139,38 @@ private:
                                       const AST::Arg::ListPtr &args,
                                       const AST::Node::ListPtr &statements);
 
+    /// IEEE 1800-2017 §6.10: give every undeclared identifier of a port
+    /// connection (`expr`, an instance's PortArg value) or of a continuous
+    /// assignment's left-hand side (`expr`, its Lvalue) an implicit scalar
+    /// net, declared as an ImplicitNet before `anchor` in the innermost
+    /// scope that holds items; DefaultResolution gives it the default net
+    /// type. A name used there and declared further down is an error (§6.5:
+    /// declared before use, apart from implicit nets — which a later
+    /// declaration would then redeclare).
+    int declare_implicit_nets(const AST::Node::Ptr &expr, bool lvalue_bases,
+                              const AST::Node::Ptr &anchor);
+
+    /// The scope stack level a name binds at, or -1.
+    int lookup_level(const std::string &name) const;
+
+    /// Per lexical scope, parallel to m_scopes: the item list an implicit
+    /// net is declared in (null for a scope that holds none: subroutines,
+    /// packages), the names bound there without a ScopeTable entry
+    /// (instances, header port names, the implicit nets already declared),
+    /// and the names whose declaration the walk has passed, in source order.
+    struct ImplicitScope
+    {
+        AST::Node::ListPtr items;
+        std::set<std::string> names;
+        std::set<std::string> seen;
+    };
+
     std::map<std::string, DesignEntry> m_design;
     std::vector<ScopeTable> m_scopes;
+    std::vector<ImplicitScope> m_implicit;
+    /// Variables a for loop's initialization assigns: an inline
+    /// `for (genvar i = …)` is parsed to `i = …` with no declaration of i.
+    std::vector<std::string> m_loop_vars;
     int m_interface_depth = 0;
 };
 

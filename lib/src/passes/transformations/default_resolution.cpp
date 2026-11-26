@@ -123,6 +123,7 @@ int DefaultResolution::resolve_module_like(const AST::Declaration::ListPtr &para
     }
 
     if(items) {
+        ret += resolve_implicit_items(items, defnt);
         const std::set<std::string> declared = declared_signal_names(items);
         for(const AST::Node::Ptr &item : *items) {
             ret += resolve_body(item, defnt, declared, lifetime);
@@ -131,6 +132,29 @@ int DefaultResolution::resolve_module_like(const AST::Declaration::ListPtr &para
     return ret;
 }
 
+int DefaultResolution::resolve_implicit_items(const AST::Node::ListPtr &items,
+                                              AST::Module::Default_nettypeEnum defnt)
+{
+    int ret = 0;
+    if(!items) {
+        return ret;
+    }
+    for(AST::Node::Ptr &item : *items) {
+        if(!item || !item->is_node_type(AST::NodeType::ImplicitNet)) {
+            continue;
+        }
+        const AST::Net::Ptr implicit_net = AST::cast_to<AST::Net>(item);
+        const AST::Net::Ptr net = make_default_nettype_net(defnt, implicit_net);
+        if(!net) {
+            LOG_ERROR_N(item) << "implicit net '" << implicit_net->get_name()
+                              << "' but `default_nettype none is in effect";
+            ++ret;
+            continue;
+        }
+        item = AST::to_node(net);
+    }
+    return ret;
+}
 void DefaultResolution::resolve_port_directions(const AST::Port::ListPtr &ports)
 {
     AST::Port::DirectionEnum prev = AST::Port::DirectionEnum::NONE;
@@ -214,6 +238,12 @@ int DefaultResolution::resolve_body(const AST::Node::Ptr &node,
     }
 
     int ret = 0;
+
+    // A generate block owns the implicit nets of the references it
+    // contains (6.10), declared in its own statement list.
+    if(node->is_node_type(AST::NodeType::Block)) {
+        ret += resolve_implicit_items(AST::cast_to<AST::Block>(node)->get_statements(), defnt);
+    }
 
     // A Port met in the body is a non-ANSI direction declaration — but only
     // at module level. Inside a task/function the same Port shape is an

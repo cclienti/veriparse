@@ -4,7 +4,8 @@
   pass, §3.1 parser relaxation, veriflat wiring; §3.2/§5 stay
   parser-gated and §8 deferred).
 - **Date**: 2026-07-25 (amended 2026-07-26: §2.1 parse-mode gating, §2.2
-  parameter carve-out, §3.1 parser relaxation scope, §5 parser-gating)
+  parameter carve-out, §3.1 parser relaxation scope, §5 parser-gating;
+  amended 2026-11-26: §11, the standalone `ImplicitNet` of §6.10)
 - **Scope**: A design-wide pass that **replaces every deferred implicit
   default with what the standard says it means**: `ImplicitType` → `logic`,
   `ImplicitNet` → the prevailing `` `default_nettype ``, and the §23.2.2.3
@@ -335,3 +336,18 @@ the source states one.
 5. **Pipeline**: veriflat wiring; confirm the flattener goldens are
    unchanged (the pass must be width- and semantics-neutral), and that
    `veridump` output still round-trips as written.
+
+## 11. Amendment (2026-11-26) — the standalone `ImplicitNet` (§6.10)
+
+`NameResolution` now declares the implicit nets of IEEE 1800-2017 §6.10
+(ADR-0006 §9): an `ImplicitNet` with a scalar `ImplicitType`, standing
+alone in a module, interface or generate-block item list. Until then the
+parser created `ImplicitNet` only inside a `Port`, so a standalone one is
+unambiguous. This pass replaces it, in place in its list, with a net of
+the prevailing `` `default_nettype `` through `make_default_nettype_net`,
+the helper the port path uses — or reports the §7 error under `none`.
+
+The boundary of §1's scope holds: detecting that a name is undeclared is
+`NameResolution`'s, and this pass still needs no symbol table. It only
+learns where the new declarations sit: the module or interface item list,
+and the statement list of each block it walks.

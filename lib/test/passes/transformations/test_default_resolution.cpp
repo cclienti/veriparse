@@ -4,8 +4,11 @@
 #include <veriparse/parser/verilog.hpp>
 #include <veriparse/importers/yaml_importer.hpp>
 #include <veriparse/passes/transformations/default_resolution.hpp>
+#include <veriparse/passes/transformations/name_resolution.hpp>
+#include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/logger/logger.hpp>
 #include <gtest/gtest.h>
+#include <sstream>
 
 using namespace Veriparse;
 
@@ -85,3 +88,251 @@ TEST(PassesTransformation_DefaultResolution, default_resolution_verilog0) { TEST
 // Verilog mode has no subroutine `static` keyword: the resolution must not
 // stamp one, or the output stops being 1364-2005.
 TEST(PassesTransformation_DefaultResolution, default_resolution_verilog1) { TEST_CORE_VERILOG; }
+
+// IEEE 1800-2017 6.10 implicit nets: NameResolution declares one for each
+// undeclared identifier of a port connection or a continuous assignment's
+// left-hand side; DefaultResolution gives it the default net type.
+namespace
+{
+
+const char *const kSub = "module sub(input a, output y); assign y = ~a; endmodule\n";
+
+struct Resolved
+{
+    int name_rc = 1;
+    int default_rc = 1;
+    std::string text; // the rendered design, when both passes succeed
+};
+
+Resolved resolve_design(const std::string &text, bool sv_mode = false)
+{
+    Resolved result;
+    Parser::Verilog verilog;
+    verilog.set_sv_mode(sv_mode);
+    std::istringstream stream(std::string(kSub) + text);
+    if(verilog.parse(stream) != 0 || !verilog.get_source()) {
+        return result;
+    }
+    const std::vector<AST::Node::Ptr> sources{verilog.get_source()};
+    result.name_rc = Passes::Transformations::NameResolution().run_design(sources);
+    if(result.name_rc != 0) {
+        return result;
+    }
+    result.default_rc = Passes::Transformations::DefaultResolution(sv_mode).run_design(sources);
+    if(result.default_rc == 0) {
+        result.text = Generators::VerilogGenerator().render(verilog.get_source());
+    }
+    return result;
+}
+
+std::size_t count_of(const std::string &text, const std::string &what)
+{
+    std::size_t count = 0;
+    for(auto at = text.find(what); at != std::string::npos; at = text.find(what, at + 1)) {
+        ++count;
+    }
+    return count;
+}
+
+} // namespace
+
+TEST(PassesTransformation_ImplicitNet, connection)
+{
+    const auto r = resolve_design("module t(input a, output y);\n"
+                                  "  sub u0(.a(a), .y(mid));\n"
+                                  "  sub u1(.a(mid), .y(y));\n"
+                                  "endmodule\n");
+    ASSERT_EQ(r.default_rc, 0);
+    EXPECT_EQ(count_of(r.text, "wire mid;"), 1u) << r.text;
+    EXPECT_LT(r.text.find("wire mid;"), r.text.find("sub u0")) << r.text;
+}
+
+// 6.10 covers an identifier used anywhere in the port connection list, not
+// only a connection that is a bare name.
+TEST(PassesTransformation_ImplicitNet, connection_nested)
+{
+    const auto r = resolve_design("module t(input [1:0] a, output y);\n"
+                                  "  sub u0(.a(a[0]), .y(m0));\n"
+                                  "  sub u1(.a({m0}), .y(y));\n"
+                                  "endmodule\n");
+    ASSERT_EQ(r.default_rc, 0);
+    EXPECT_EQ(count_of(r.text, "wire m0;"), 1u) << r.text;
+}
+
+// The left-hand side of a continuous assignment: the assigned names, a
+// concatenation's members included.
+TEST(PassesTransformation_ImplicitNet, assign_lhs)
+{
+    const auto r = resolve_design("module t(input [1:0] a, output y);\n"
+                                  "  assign {p, q} = a;\n"
+                                  "  assign z = p ^ q;\n"
+                                  "  sub u1(.a(z), .y(y));\n"
+                                  "endmodule\n");
+    ASSERT_EQ(r.default_rc, 0);
+    EXPECT_EQ(count_of(r.text, "wire p;"), 1u) << r.text;
+    EXPECT_EQ(count_of(r.text, "wire q;"), 1u) << r.text;
+    EXPECT_EQ(count_of(r.text, "wire z;"), 1u) << r.text;
+}
+
+TEST(PassesTransformation_ImplicitNet, default_nettype)
+{
+    const auto r = resolve_design("`default_nettype tri\n"
+                                  "module t(input wire a, output wire y);\n"
+                                  "  sub u0(.a(a), .y(mid));\n"
+                                  "  assign y = mid;\n"
+                                  "endmodule\n");
+    ASSERT_EQ(r.default_rc, 0);
+    EXPECT_EQ(count_of(r.text, "tri mid;"), 1u) << r.text;
+}
+
+TEST(PassesTransformation_ImplicitNet, default_nettype_none)
+{
+    ENABLE_LOGGER;
+    const auto r = resolve_design("`default_nettype none\n"
+                                  "module t(input wire a, output wire y);\n"
+                                  "  sub u0(.a(a), .y(mid));\n"
+                                  "  assign y = mid;\n"
+                                  "endmodule\n");
+    EXPECT_EQ(r.name_rc, 0);
+    EXPECT_NE(r.default_rc, 0);
+}
+
+// 6.5: declared before use, apart from implicit nets -- which the later
+// declaration would then redeclare.
+TEST(PassesTransformation_ImplicitNet, declared_after_use)
+{
+    ENABLE_LOGGER;
+    const auto r = resolve_design("module t(input a, output y);\n"
+                                  "  sub u0(.a(a), .y(mid));\n"
+                                  "  wire mid;\n"
+                                  "  sub u1(.a(mid), .y(y));\n"
+                                  "endmodule\n");
+    EXPECT_NE(r.name_rc, 0);
+}
+
+// Names that are declared -- explicitly, as non-ANSI ports, as parameters --
+// get no implicit net.
+TEST(PassesTransformation_ImplicitNet, declared_names)
+{
+    const auto r = resolve_design("module t(a, y);\n"
+                                  "  input a;\n"
+                                  "  output y;\n"
+                                  "  localparam K = 1'b1;\n"
+                                  "  wire mid;\n"
+                                  "  sub u0(.a(a), .y(mid));\n"
+                                  "  sub u1(.a(mid & K), .y(y));\n"
+                                  "endmodule\n");
+    ASSERT_EQ(r.default_rc, 0);
+    EXPECT_EQ(count_of(r.text, "wire mid;"), 1u) << r.text;
+    EXPECT_EQ(count_of(r.text, "\n  wire a;"), 0u) << r.text; // `input wire a;` is the port
+    EXPECT_EQ(count_of(r.text, "\n  wire K;"), 0u) << r.text;
+}
+
+// An interface instance connected to an interface port is a declared name,
+// not an implicit net.
+TEST(PassesTransformation_ImplicitNet, interface_instance)
+{
+    const auto r = resolve_design("interface bus_if; logic v; endinterface\n"
+                                  "module user(bus_if b); endmodule\n"
+                                  "module t;\n"
+                                  "  bus_if bus();\n"
+                                  "  user u(.b(bus));\n"
+                                  "endmodule\n",
+                                  /*sv_mode*/ true);
+    ASSERT_EQ(r.default_rc, 0);
+    EXPECT_EQ(count_of(r.text, " bus;"), 0u) << r.text;
+}
+
+// 6.10: a reference in a generate block declares the net in that block.
+TEST(PassesTransformation_ImplicitNet, generate_block)
+{
+    const auto r = resolve_design("module t(input [1:0] a, output [1:0] y);\n"
+                                  "  genvar g;\n"
+                                  "  generate\n"
+                                  "  for (g = 0; g < 2; g = g + 1) begin : gb\n"
+                                  "    sub u0(.a(a[g]), .y(m));\n"
+                                  "    sub u1(.a(m), .y(y[g]));\n"
+                                  "  end\n"
+                                  "  endgenerate\n"
+                                  "endmodule\n");
+    ASSERT_EQ(r.default_rc, 0);
+    EXPECT_EQ(count_of(r.text, "wire m;"), 1u) << r.text;
+    EXPECT_GT(r.text.find("wire m;"), r.text.find("begin: gb")) << r.text;
+}
+
+// A generate region is no scope (27.3): a reference inside it and one
+// after it name the same implicit net, declared once in the module.
+TEST(PassesTransformation_ImplicitNet, generate_region)
+{
+    const auto r = resolve_design("module t(input a, output y);\n"
+                                  "  generate\n"
+                                  "    sub u0(.a(a), .y(m));\n"
+                                  "  endgenerate\n"
+                                  "  sub u1(.a(m), .y(y));\n"
+                                  "endmodule\n");
+    ASSERT_EQ(r.default_rc, 0);
+    EXPECT_EQ(count_of(r.text, "wire m;"), 1u) << r.text;
+    EXPECT_LT(r.text.find("wire m;"), r.text.find("generate")) << r.text;
+}
+
+// What a generate region declares belongs to the enclosing module (27.3):
+// connected after the region, it is a declared name, not an implicit net.
+TEST(PassesTransformation_ImplicitNet, generate_region_declaration)
+{
+    const auto r = resolve_design("module t(input i, output o);\n"
+                                  "  generate\n"
+                                  "    wire w;\n"
+                                  "    assign w = i;\n"
+                                  "  endgenerate\n"
+                                  "  sub u(.a(w), .y(o));\n"
+                                  "endmodule\n");
+    ASSERT_EQ(r.name_rc, 0);
+    ASSERT_EQ(r.default_rc, 0);
+    EXPECT_EQ(count_of(r.text, "wire w;"), 1u) << r.text;
+}
+
+TEST(PassesTransformation_ImplicitNet, generate_region_interface_instance)
+{
+    const auto r = resolve_design("interface bus_if; logic v; endinterface\n"
+                                  "module user(bus_if b); endmodule\n"
+                                  "module t;\n"
+                                  "  generate\n"
+                                  "    bus_if bus();\n"
+                                  "  endgenerate\n"
+                                  "  user u(.b(bus));\n"
+                                  "endmodule\n",
+                                  /*sv_mode*/ true);
+    ASSERT_EQ(r.name_rc, 0);
+    ASSERT_EQ(r.default_rc, 0);
+    EXPECT_EQ(count_of(r.text, " bus;"), 0u) << r.text;
+}
+
+// 6.5 across a region boundary: used before the region declares it.
+TEST(PassesTransformation_ImplicitNet, generate_region_declared_after_use)
+{
+    ENABLE_LOGGER;
+    const auto r = resolve_design("module t(input a, output y);\n"
+                                  "  sub u0(.a(a), .y(mid));\n"
+                                  "  generate\n"
+                                  "    wire mid;\n"
+                                  "  endgenerate\n"
+                                  "  sub u1(.a(mid), .y(y));\n"
+                                  "endmodule\n");
+    EXPECT_NE(r.name_rc, 0);
+}
+
+// `for (genvar i = ...)` is parsed with no declaration of i: the loop
+// variable must not become a net.
+TEST(PassesTransformation_ImplicitNet, inline_genvar)
+{
+    const auto r = resolve_design("module t(input [1:0] a, output [1:0] y);\n"
+                                  "  generate\n"
+                                  "  for (genvar i = 0; i < 2; i = i + 1) begin : gb\n"
+                                  "    sub u0(.a(a[i]), .y(y[i]));\n"
+                                  "  end\n"
+                                  "  endgenerate\n"
+                                  "endmodule\n",
+                                  /*sv_mode*/ true);
+    ASSERT_EQ(r.default_rc, 0);
+    EXPECT_EQ(r.text.find(" i;"), std::string::npos) << r.text;
+}
