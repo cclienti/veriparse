@@ -1,8 +1,9 @@
 # ADR-0006 — Broad name-resolution pass (`NameResolution`)
 
 - **Status**: Accepted — **implemented** (all §7 phases; the §8 items stay
-  deferred with their named future homes).
-- **Date**: 2026-07-04
+  deferred with their named future homes). Amended 2026-11-26: §9, IEEE
+  1800-2017 §6.10 implicit nets.
+- **Date**: 2026-07-04 (amended 2026-11-26)
 - **Scope**: The symbol-aware pass that resolves the parser deferrals catalogued in
   [ADR-0003](adr-0003-parser-ambiguity-deferred-resolution.md) by generalizing the
   `ScopeTable` seam of [ADR-0004 §6](adr-0004-package-import-resolution.md):
@@ -98,7 +99,7 @@ contribute:
 
 | Scope | Contributes |
 |---|---|
-| Module / Interface body | ports (their inner decl names), params, body `Declaration`s, `Function`/`Task` names, `Genvar`s, `EnumItem`s of anonymous enums |
+| Module / Interface body | ports (their inner decl names), params, body `Declaration`s, `Function`/`Task` names, `Genvar`s, `EnumItem`s of anonymous enums — those inside a `generate … endgenerate` region included, since a region is no scope (§27.3) |
 | Function / Task | args (`Arg`), return name (the function's own name, legacy form), local decls |
 | Named / unnamed `Block`, generate blocks | local decls, genvars |
 
@@ -332,3 +333,77 @@ is accepted.
   connected instance's flattened signals by hier-label aliasing.
 - **Expression-position `FunctionCall` validation** (name actually a function?)
   — diagnostics-only concern for a later validation pass (ADR-0005 §3.6 family).
+
+## 9. Amendment (2026-11-26) — implicit nets (IEEE 1800-2017 §6.10)
+
+**Problem.** An identifier used in an instance's port connection list, or
+on the left-hand side of a continuous assignment, and declared nowhere, is
+an implicit scalar net of the default net type (§6.10). Nothing created
+it: `ModuleFlattener` failed on `sub u0(.y(mid))` with *Identifier 'mid'
+not declared*, on code iverilog and Verilator accept (Verilator with an
+`IMPLICIT` warning under `-Wall`). Telling such a name from a declared one
+is symbol work, which ADR-0012 keeps out of `DefaultResolution`; this pass
+has the scope stack.
+
+**Rule, verified against `docs/1800-2017.pdf` §6.10.** In those two
+positions an identifier not declared in the scope or in any scope it can
+reference directly gets an implicit scalar net, belonging "to the scope in
+which the net reference appears". The clause covers an identifier *used in*
+the connection list, so a name inside a connection expression
+(`.a({m0, b})`) counts as much as a bare one; on a left-hand side only the
+assigned names count — the name, a concatenation's members, the base of a
+select, never an index. §23.3.2.3 forbids the `.name` and `.*` forms from
+declaring one; neither is parsed. Only Verilog-mode text exists for the
+same rule in 1364-2005; it was not checked against that edition.
+
+**What the pass does.** At each `Instancelist` (after the interface
+re-tag) and each continuous `Assign` (the exact node type: procedural
+assignments are its subtypes), every candidate identifier — unscoped, not
+hierarchical — that binds nothing gets an `ImplicitNet` with an
+`ImplicitType` (scalar), inserted before the instantiation in the item
+list of the innermost scope that holds items: a module, an interface or a
+generate block. A generate *region* is not one — §27.3: "no semantic
+difference in the module when a generate region is used" — so its
+references declare in the enclosing module or block, and its declarations
+and instance names are bound, and marked declared as the walk passes
+them, in that enclosing scope: a wire or an instance declared in a region
+and connected after it is a declared name, not a second implicit net. `DefaultResolution`
+then gives the net its type (ADR-0012 §11). Bound without a `ScopeTable`
+entry, and so tracked beside it per scope: instance names (an interface
+instance is a legal connection), header port names (a non-ANSI header
+lists every port; its body direction declaration binds none), and the
+implicit nets already declared. A for loop's initialized variable counts
+as declared for its body, because `for (genvar i = 0; …)` is parsed to
+`i = 0` with no declaration of `i`.
+
+**Declared after use is an error.** §6.5: "Data shall be declared before
+they are used, apart from implicit nets", and redeclaring a name in its
+name space is illegal. A name used in one of the two positions before its
+declaration in the same scope would declare an implicit net that the
+declaration then redeclares, so it is refused: *'mid' is used before its
+declaration at line 3 …*. Measured: iverilog refuses it too ("Check for
+declaration after use"); Verilator accepts it silently. The scope walk
+records each declaration as it passes it, which is what makes the order
+visible; the check applies only in the two §6.10 positions.
+
+**Not covered.** The port-expression-declaration case of §6.10 (the first
+bullet, ANSI headers of the form `.p(expr)`), primitive-instance terminal
+lists (no gate primitives are parsed), program and checker instances (not
+parsed), and the generate-block scope of a reference in an unbracketed
+generate-if branch, which veriparse does not give its own scope: the net
+then lands in the enclosing scope.
+
+**Validation.** `PassesTransformation_ImplicitNet.*` (14 cases: a bare
+connection, a nested one, assignment left-hand sides, `default_nettype
+tri` and `none`, declared after use, declared names — non-ANSI ports, a
+localparam, an explicit wire — an interface instance, a generate block, a
+generate region, a wire and an interface instance declared in a region
+and connected after it, a region declaration used before it, an inline
+genvar). Mutation-tested: each of the
+connection check, the assignment check, the order check, the loop-variable
+exclusion, the instance names, the innermost-owner choice, the generate
+region exclusion and the typing in a generate block fails a case when
+removed; a body-`Port` name collection that removed nothing was dropped as
+dead. Every component of verilog-ip that the previous release flattened
+(46 of 64) flattens to the same output; the 18 others fail identically
+before and after.

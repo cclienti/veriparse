@@ -4,6 +4,8 @@
 #include <veriparse/AST/node_cast.hpp>
 #include <veriparse/logger/logger.hpp>
 
+#include <algorithm>
+
 namespace Veriparse
 {
 namespace Passes
@@ -91,6 +93,12 @@ int NameResolution::resolve_source(const AST::Node::Ptr &source) { return walk(s
 
 void NameResolution::add_scope_item(ScopeTable &table, const AST::Node::Ptr &item)
 {
+    // A generate region is no scope (IEEE 1800-2017 §27.3): what it declares
+    // is bound in the scope that encloses it.
+    if(item && item->is_node_type(AST::NodeType::GenerateStatement)) {
+        add_scope_items(table, AST::cast_to<AST::GenerateStatement>(item)->get_items());
+        return;
+    }
     ScopeTable::for_each_bound_name(
         item, [&table](const std::string &name, const AST::Node::Ptr &denoted) {
             table.add_local(name, denoted);
@@ -117,17 +125,215 @@ const ScopeTable::Binding *NameResolution::lookup(const std::string &name) const
     return nullptr;
 }
 
+namespace
+{
+// The name a port declares: an ANSI port's declaration, or a non-ANSI
+// header reference's own name.
+std::string port_name(const AST::Port::Ptr &port)
+{
+    const AST::Declaration::Ptr decl = port->get_decl();
+    return decl && !decl->get_name().empty() ? decl->get_name() : port->get_name();
+}
+
+// The item list a scope declares its implicit nets in (IEEE 1800-2017
+// §6.10: the scope of the reference), or null for a scope that holds no
+// instance and no continuous assignment -- and for a generate region,
+// which is no scope at all (§27.3: "no semantic difference in the module
+// when a generate region is used"), so its references declare in the
+// enclosing module or generate block.
+AST::Node::ListPtr implicit_items_of(const AST::Node::Ptr &node)
+{
+    switch(node->get_node_type()) {
+    case AST::NodeType::Module:
+        return AST::cast_to<AST::Module>(node)->get_items();
+    case AST::NodeType::Interface:
+        return AST::cast_to<AST::Interface>(node)->get_items();
+    case AST::NodeType::Block:
+        return AST::cast_to<AST::Block>(node)->get_statements();
+    default:
+        return nullptr;
+    }
+}
+
+AST::Port::ListPtr header_ports_of(const AST::Node::Ptr &node)
+{
+    if(node->is_node_type(AST::NodeType::Module)) {
+        return AST::cast_to<AST::Module>(node)->get_ports();
+    }
+    if(node->is_node_type(AST::NodeType::Interface)) {
+        return AST::cast_to<AST::Interface>(node)->get_ports();
+    }
+    return nullptr;
+}
+
+// The instance names of `items`, those of a generate region among them
+// included: the region is no scope (§27.3), so they are the enclosing
+// scope's.
+void collect_instance_names(const AST::Node::ListPtr &items, std::set<std::string> &names)
+{
+    if(!items) {
+        return;
+    }
+    for(const AST::Node::Ptr &item : *items) {
+        if(!item) {
+            continue;
+        }
+        if(item->is_node_type(AST::NodeType::Instancelist)) {
+            const auto &instances = AST::cast_to<AST::Instancelist>(item)->get_instances();
+            if(instances) {
+                for(const AST::Instance::Ptr &instance : *instances) {
+                    names.insert(instance->get_name());
+                }
+            }
+        } else if(item->is_node_type(AST::NodeType::GenerateStatement)) {
+            collect_instance_names(AST::cast_to<AST::GenerateStatement>(item)->get_items(), names);
+        }
+    }
+}
+
+// The identifiers of `node` that §6.10 may declare implicitly: plain names
+// (a `::`-scoped or hierarchical one references another scope). On a
+// left-hand side only the assigned nets count -- the name, a
+// concatenation's members, the base of a select -- never an index.
+void collect_implicit_candidates(const AST::Node::Ptr &node, bool lvalue_bases,
+                                 std::vector<AST::Identifier::Ptr> &out)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::Identifier)) {
+        const auto &id = AST::cast_to<AST::Identifier>(node);
+        const auto &scope = id->get_scope();
+        if((!scope || scope->empty()) && !id->get_hier()) {
+            out.push_back(id);
+        }
+        return;
+    }
+    if(lvalue_bases) {
+        if(node->is_node_type(AST::NodeType::Lvalue)) {
+            collect_implicit_candidates(AST::cast_to<AST::Lvalue>(node)->get_var(), true, out);
+        } else if(node->is_node_category(AST::NodeType::Concat)) {
+            const auto &list = AST::cast_to<AST::Concat>(node)->get_list();
+            if(list) {
+                for(const AST::Node::Ptr &member : *list) {
+                    collect_implicit_candidates(member, true, out);
+                }
+            }
+        } else if(node->is_node_category(AST::NodeType::Indirect)) {
+            collect_implicit_candidates(AST::cast_to<AST::Indirect>(node)->get_var(), true, out);
+        }
+        return;
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        collect_implicit_candidates(child, false, out);
+    }
+}
+} // namespace
+
 int NameResolution::walk_in_scope(ScopeTable table, const AST::Node::Ptr &node)
 {
     m_scopes.push_back(std::move(table));
 
+    // §6.10 bookkeeping. Header ports precede the body, so they are known
+    // from the start -- a non-ANSI header lists every port name, which its
+    // body direction declaration binds in no ScopeTable; instances bind
+    // none either, but are declared names all the same.
+    ImplicitScope implicit;
+    implicit.items = implicit_items_of(node);
+    const AST::Port::ListPtr ports = header_ports_of(node);
+    if(ports) {
+        for(const AST::Port::Ptr &port : *ports) {
+            const std::string name = port_name(port);
+            implicit.names.insert(name);
+            implicit.seen.insert(name);
+        }
+    }
+    collect_instance_names(implicit.items, implicit.names);
+    m_implicit.push_back(std::move(implicit));
+
     int ret = 0;
     const AST::Node::ListPtr children = node->get_children();
     for(const AST::Node::Ptr &child : *children) {
+        // §6.5: a declaration is usable from where it appears.
+        ScopeTable::for_each_bound_name(
+            child, [this](const std::string &name) { m_implicit.back().seen.insert(name); });
         ret += walk(child, node);
     }
 
+    m_implicit.pop_back();
     m_scopes.pop_back();
+    return ret;
+}
+
+int NameResolution::lookup_level(const std::string &name) const
+{
+    for(int level = static_cast<int>(m_scopes.size()) - 1; level >= 0; --level) {
+        if(m_scopes[level].lookup(name)) {
+            return level;
+        }
+    }
+    return -1;
+}
+
+int NameResolution::declare_implicit_nets(const AST::Node::Ptr &expr, bool lvalue_bases,
+                                          const AST::Node::Ptr &anchor)
+{
+    std::vector<AST::Identifier::Ptr> candidates;
+    collect_implicit_candidates(expr, lvalue_bases, candidates);
+
+    int ret = 0;
+    for(const AST::Identifier::Ptr &id : candidates) {
+        const std::string &name = id->get_name();
+        if(std::find(m_loop_vars.begin(), m_loop_vars.end(), name) != m_loop_vars.end()) {
+            continue;
+        }
+
+        const int level = lookup_level(name);
+        if(level >= 0) {
+            const ScopeTable::Binding *binding = m_scopes[level].lookup(name);
+            if(binding->origin == ScopeTable::Origin::Local && m_implicit[level].items &&
+               !m_implicit[level].seen.count(name)) {
+                LOG_ERROR_N(id) << "'" << name << "' is used before its declaration at line "
+                                << binding->decl->get_line()
+                                << ": here it would declare an implicit net, which that "
+                                   "declaration then redeclares (IEEE 1800-2017 6.5, 6.10)";
+                ++ret;
+            }
+            continue;
+        }
+
+        bool known = false;
+        for(const ImplicitScope &scope : m_implicit) {
+            if(scope.names.count(name)) {
+                known = true;
+                break;
+            }
+        }
+        if(known) {
+            continue;
+        }
+
+        // The innermost scope that holds items owns the net (§6.10: a
+        // reference in a generate block declares it in that block only).
+        auto owner = m_implicit.rbegin();
+        while(owner != m_implicit.rend() && !owner->items) {
+            ++owner;
+        }
+        if(owner == m_implicit.rend()) {
+            continue;
+        }
+
+        auto type = std::make_shared<AST::ImplicitType>(id->get_filename(), id->get_line());
+        auto net = std::make_shared<AST::ImplicitNet>(id->get_filename(), id->get_line());
+        net->set_name(name);
+        net->set_type(type);
+        const auto at = std::find(owner->items->begin(), owner->items->end(), anchor);
+        owner->items->insert(at == owner->items->end() ? owner->items->begin() : at,
+                             AST::to_node(net));
+        owner->names.insert(name);
+        owner->seen.insert(name);
+    }
     return ret;
 }
 
@@ -227,11 +433,20 @@ int NameResolution::walk(const AST::Node::Ptr &node, const AST::Node::Ptr &paren
     }
 
     case AST::NodeType::GenerateStatement: {
-        // Items declared directly in a generate region (no begin/end) live in
-        // their own scope.
-        ScopeTable table;
-        add_scope_items(table, AST::cast_to<AST::GenerateStatement>(node)->get_items());
-        return walk_in_scope(std::move(table), node);
+        // A generate region is no scope (§27.3): its declarations are bound
+        // in the enclosing scope (add_scope_item), and its items are walked
+        // as that scope's own, each usable from where it appears (§6.5).
+        int ret = 0;
+        const AST::Node::ListPtr children = node->get_children();
+        for(const AST::Node::Ptr &child : *children) {
+            if(!m_implicit.empty()) {
+                ScopeTable::for_each_bound_name(child, [this](const std::string &name) {
+                    m_implicit.back().seen.insert(name);
+                });
+            }
+            ret += walk(child, node);
+        }
+        return ret;
     }
 
     case AST::NodeType::Call: {
@@ -257,8 +472,23 @@ int NameResolution::walk(const AST::Node::Ptr &node, const AST::Node::Ptr &paren
         return 0;
 
     case AST::NodeType::Instancelist: {
-        retag_instances(AST::cast_to<AST::Instancelist>(node));
+        const auto &instancelist = AST::cast_to<AST::Instancelist>(node);
+        retag_instances(instancelist);
         int ret = 0;
+        // §6.10: an undeclared name in a port connection list is an
+        // implicit scalar net. `.p()` has no value; `.p` and `.*`, which
+        // §23.3.2.3 forbids from declaring one, are not parsed.
+        const auto &instances = instancelist->get_instances();
+        if(instances) {
+            for(const AST::Instance::Ptr &instance : *instances) {
+                const auto &portlist = instance->get_portlist();
+                if(portlist) {
+                    for(const AST::PortArg::Ptr &arg : *portlist) {
+                        ret += declare_implicit_nets(arg->get_value(), false, node);
+                    }
+                }
+            }
+        }
         const AST::Node::ListPtr children = node->get_children();
         for(const AST::Node::Ptr &child : *children) {
             ret += walk(child, node);
@@ -294,6 +524,41 @@ int NameResolution::walk(const AST::Node::Ptr &node, const AST::Node::Ptr &paren
             ret += walk(child, node);
         }
         retag_typeop(AST::cast_to<AST::TypeOpExpr>(node), parent);
+        return ret;
+    }
+
+    case AST::NodeType::Assign: {
+        // A continuous assignment (procedural ones are its subtypes, which
+        // this exact node type excludes): §6.10 declares an undeclared name
+        // on its left-hand side as an implicit scalar net.
+        int ret = declare_implicit_nets(AST::cast_to<AST::Assign>(node)->get_left(), true, node);
+        const AST::Node::ListPtr children = node->get_children();
+        for(const AST::Node::Ptr &child : *children) {
+            ret += walk(child, node);
+        }
+        return ret;
+    }
+
+    case AST::NodeType::ForStatement: {
+        // `for (genvar i = 0; ...)` is parsed to `i = 0` with no declaration
+        // of i: the loop's own variable is declared for its body.
+        const auto &loop = AST::cast_to<AST::ForStatement>(node);
+        std::string var;
+        const AST::Node::Ptr pre = loop->get_pre();
+        if(pre && pre->is_node_category(AST::NodeType::Assign)) {
+            const auto &left = AST::cast_to<AST::Assign>(pre)->get_left();
+            if(left && left->get_var() &&
+               left->get_var()->is_node_type(AST::NodeType::Identifier)) {
+                var = AST::cast_to<AST::Identifier>(left->get_var())->get_name();
+            }
+        }
+        m_loop_vars.push_back(var);
+        int ret = 0;
+        const AST::Node::ListPtr children = node->get_children();
+        for(const AST::Node::Ptr &child : *children) {
+            ret += walk(child, node);
+        }
+        m_loop_vars.pop_back();
         return ret;
     }
 

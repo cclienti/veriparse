@@ -78,6 +78,13 @@ private:
     /// directionless and start a fresh inheritance group.
     void resolve_port_directions(const AST::Port::ListPtr &ports);
 
+    /// IEEE 1800-2017 6.10: a standalone ImplicitNet in an item list is one
+    /// NameResolution declared for an undeclared identifier -- the parser
+    /// creates ImplicitNet only inside a Port. It becomes a net of the
+    /// default net type (22.8), or an error under `default_nettype none.
+    int resolve_implicit_items(const AST::Node::ListPtr &items,
+                               AST::Module::Default_nettypeEnum defnt);
+
     /// Resolve one port's kind (§23.2.2.3): an ImplicitNet declaration
     /// becomes a net of @p defnt, except an output with an explicit data
     /// type or a ref port, which become variables. @p declared holds the
