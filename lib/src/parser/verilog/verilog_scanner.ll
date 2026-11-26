@@ -46,8 +46,8 @@ using token = Veriparse::Parser::VerilogParser::token;
 	 * Keywords
 	 **************************************************/
 
-"module"      {return token::TK_MODULE;}
-"endmodule"   {return token::TK_ENDMODULE;}
+"module"      {m_design_timescale = m_timescale; return token::TK_MODULE;}
+"endmodule"   {snapshot_element(); return token::TK_ENDMODULE;}
 "begin"       {return token::TK_BEGIN;}
 "end"         {return token::TK_END;}
 "generate"    {return token::TK_GENERATE;}
@@ -260,12 +260,18 @@ using token = Veriparse::Parser::VerilogParser::token;
                   return token::TK_IDENTIFIER;
               }
 "interface"   {
-                  if(m_sv_mode) return token::TK_INTERFACE;
+                  if(m_sv_mode) {
+                      m_design_timescale = m_timescale;
+                      return token::TK_INTERFACE;
+                  }
                   yylval->build<std::string>(yytext);
                   return token::TK_IDENTIFIER;
               }
 "endinterface" {
-                  if(m_sv_mode) return token::TK_ENDINTERFACE;
+                  if(m_sv_mode) {
+                      snapshot_element();
+                      return token::TK_ENDINTERFACE;
+                  }
                   yylval->build<std::string>(yytext);
                   return token::TK_IDENTIFIER;
               }
@@ -465,11 +471,37 @@ using token = Veriparse::Parser::VerilogParser::token;
 	 * Preprocessor: timescale
 	 **************************************************/
 
-`timescale               {BEGIN(VPP_TIMESCALE);}
+`timescale               {BEGIN(VPP_TIMESCALE); m_vpp_queue.clear();}
 
-<VPP_TIMESCALE>\n        {BEGIN(INITIAL); loc->lines();}
+<VPP_TIMESCALE>"//"[^\r\n]*  /* trailing line comment: ignore, not a value */
+
+	/* A block comment is whitespace (§5.4), wherever it sits on the line. */
+<VPP_TIMESCALE>"/*"([^*]|"*"+[^*/])*"*"+"/"  {for (int i = 0; i < yyleng; ++i) {
+                                                  if (yytext[i] == '\n') loc->lines();
+                                              }}
+
+<VPP_TIMESCALE>[^ \t\r\n/]+|"/"  {m_vpp_queue.push_back(yytext);}
+
+<VPP_TIMESCALE>\n        {BEGIN(INITIAL);
+                          check_timescale();
+                          loc->lines();}
+
+<VPP_TIMESCALE><<EOF>>   {BEGIN(INITIAL);
+                          check_timescale();
+                          yyterminate();}
 
 <VPP_TIMESCALE>.
+
+
+	/**************************************************
+	 * Preprocessor: resetall
+	 **************************************************/
+
+	/* IEEE 1800-2017 §22.3: every directive this scanner keeps state for
+	   returns to its default. The preprocessor forwards it after leaving
+	   its macro table alone, which §22.3 also requires. */
+`resetall                {m_default_nettype = AST::Module::Default_nettypeEnum::WIRE;
+                          m_timescale.clear();}
 
 
 	/**************************************************

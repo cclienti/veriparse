@@ -12,6 +12,7 @@ Source:
           name: deadcode2
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           params:
           - Param:
               filename: ../test/passes/transformations/testcases/deadcode2.v
@@ -587,6 +588,7 @@ Source:
           name: deadcode2_tb
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           items:
           - Param:
               filename: ../test/passes/transformations/testcases/deadcode2.v

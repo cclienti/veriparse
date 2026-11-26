@@ -31,7 +31,7 @@ const std::set<std::string> &pass_through_directives()
     // the main parser/scanner handle them. (§§19.1, 19.2, 19.6–19.10,
     // 22.7–22.12 — `timescale, `default_nettype, `line are consumed by
     // the main scanner today.) `resetall is handled separately because
-    // per §22.3 it MUST NOT touch the macro table.
+    // per §22.3 it MUST NOT touch the macro table; it is still forwarded.
     static const std::set<std::string> set{
         "timescale",         "default_nettype",     "line",   "celldefine", "endcelldefine",
         "unconnected_drive", "nounconnected_drive", "pragma",
@@ -603,11 +603,10 @@ void PreprocessorScanner::handle_backtick(const char *name_after_tick)
     if(name == "resetall") {
         // §22.3: resets directive-state defaults but explicitly does
         // NOT touch the macro table. We have no directive state of our
-        // own to reset (pass-through directives are owned by the main
-        // scanner), so this is a no-op for us. We deliberately do not
-        // emit `resetall verbatim — the main scanner does not accept
-        // it (see verilog_scanner.ll), and forwarding it would just
-        // surface as a parse error downstream.
+        // own to reset: the pass-through directives' state — `timescale,
+        // `default_nettype — is owned by the main scanner, so the
+        // directive is forwarded for it to reset.
+        emit("`resetall");
         return;
     }
 

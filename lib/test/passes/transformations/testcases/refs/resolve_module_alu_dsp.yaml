@@ -12,6 +12,7 @@ Source:
           name: alu_dsp
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           ports:
           - Port:
               filename: ../test/passes/transformations/testcases/alu_dsp.v
@@ -4894,6 +4895,7 @@ Source:
           name: logic_unit
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           params:
           - Param:
               filename: ../test/passes/transformations/testcases/alu_dsp.v
@@ -9773,6 +9775,7 @@ Source:
           name: rdselb
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           ports:
           - Port:
               filename: ../test/passes/transformations/testcases/alu_dsp.v
@@ -10443,6 +10446,7 @@ Source:
           name: rdselh
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           ports:
           - Port:
               filename: ../test/passes/transformations/testcases/alu_dsp.v
@@ -10993,6 +10997,7 @@ Source:
           name: cmpgt
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           params:
           - Param:
               filename: ../test/passes/transformations/testcases/alu_dsp.v
@@ -11628,6 +11633,7 @@ Source:
           name: cmplt
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           params:
           - Param:
               filename: ../test/passes/transformations/testcases/alu_dsp.v
@@ -12263,6 +12269,7 @@ Source:
           name: barrel
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           params:
           - Param:
               filename: ../test/passes/transformations/testcases/alu_dsp.v
@@ -13711,6 +13718,7 @@ Source:
           name: multiplier
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           params:
           - Param:
               filename: ../test/passes/transformations/testcases/alu_dsp.v
@@ -14881,6 +14889,7 @@ Source:
           name: adderc
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           params:
           - Param:
               filename: ../test/passes/transformations/testcases/alu_dsp.v
@@ -15973,6 +15982,7 @@ Source:
           name: alu_dsp_tb
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           items:
           - Param:
               filename: ../test/passes/transformations/testcases/alu_dsp.v

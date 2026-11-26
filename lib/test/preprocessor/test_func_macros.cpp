@@ -156,8 +156,9 @@ TEST(PreprocessorFuncMacro, ResetallDoesNotTouchMacroTable)
                                 "`resetall\n"
                                 "v = `KEEP_ME;\n");
     EXPECT_NE(out.find("v = 7;"), std::string::npos);
-    // `resetall itself must not leak through to the main scanner.
-    EXPECT_EQ(out.find("`resetall"), std::string::npos);
+    // It is forwarded: the main scanner owns the `timescale and
+    // `default_nettype state it resets (ADR-0016).
+    EXPECT_NE(out.find("`resetall"), std::string::npos);
 }
 
 } // namespace

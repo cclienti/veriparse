@@ -175,6 +175,7 @@ YAML::Node YAMLGenerator::render_module(const AST::Module::Ptr node) const
         default:
             content["default_nettype"] = "NONE";
         }
+        content["timescale"] = node->get_timescale();
 
         if(node->get_params()) {
             content["params"] = YAML::Load("[]");
@@ -307,6 +308,7 @@ YAML::Node YAMLGenerator::render_interface(const AST::Interface::Ptr node) const
         default:
             content["default_nettype"] = "NONE";
         }
+        content["timescale"] = node->get_timescale();
 
         if(node->get_params()) {
             content["params"] = YAML::Load("[]");

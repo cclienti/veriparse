@@ -18,10 +18,10 @@ Module::Module(const std::string &filename, uint32_t line) : Node(filename, line
 
 Module::Module(const Declaration::ListPtr params, const Port::ListPtr ports,
                const Node::ListPtr items, const std::string &name, const LifetimeEnum &lifetime,
-               const Default_nettypeEnum &default_nettype, const std::string &filename,
-               uint32_t line)
+               const Default_nettypeEnum &default_nettype, const std::string &timescale,
+               const std::string &filename, uint32_t line)
     : Node(filename, line), m_params(params), m_ports(ports), m_items(items), m_name(name),
-      m_lifetime(lifetime), m_default_nettype(default_nettype)
+      m_lifetime(lifetime), m_default_nettype(default_nettype), m_timescale(timescale)
 {
     set_node_type(NodeType::Module);
     set_node_categories({NodeType::Node});
@@ -33,6 +33,7 @@ Module &Module::operator=(const Module &rhs)
     set_name(rhs.get_name());
     set_lifetime(rhs.get_lifetime());
     set_default_nettype(rhs.get_default_nettype());
+    set_timescale(rhs.get_timescale());
     return *this;
 }
 
@@ -54,6 +55,9 @@ bool Module::operator==(const Module &rhs) const
         return false;
     }
     if(get_default_nettype() != rhs.get_default_nettype()) {
+        return false;
+    }
+    if(get_timescale() != rhs.get_timescale()) {
         return false;
     }
     return true;
@@ -327,7 +331,9 @@ std::ostream &operator<<(std::ostream &os, const Module &p)
 
     os << "lifetime: " << p.get_lifetime() << ", ";
 
-    os << "default_nettype: " << p.get_default_nettype();
+    os << "default_nettype: " << p.get_default_nettype() << ", ";
+
+    os << "timescale: " << p.get_timescale();
     os << "}";
     return os;
 }

@@ -1022,7 +1022,8 @@ moduledef:      TK_MODULE declaration_lifetime modulename module_imports params_
                     // into module scope, so prepend them to the items.
                     $7->splice($7->begin(), *$4);
                     $$ = std::make_shared<AST::Module>(scanner.get_filename(), @1.begin.line);
-                    $$->set_default_nettype(scanner.get_default_nettype());
+                    $$->set_default_nettype(scanner.get_element_default_nettype());
+                    $$->set_timescale(scanner.get_element_timescale());
                     // A module header lifetime is SystemVerilog only (A.1.2);
                     // `automatic` is a 1364 keyword, so this must be checked here.
                     if($2 != lifetime_t::NONE && !scanner.get_sv_mode()) {
@@ -1040,7 +1041,8 @@ moduledef:      TK_MODULE declaration_lifetime modulename module_imports params_
                 {
                     $6->splice($6->begin(), *$4);
                     $$ = std::make_shared<AST::Module>(scanner.get_filename(), @1.begin.line);
-                    $$->set_default_nettype(scanner.get_default_nettype());
+                    $$->set_default_nettype(scanner.get_element_default_nettype());
+                    $$->set_timescale(scanner.get_element_timescale());
                     // A module header lifetime is SystemVerilog only (A.1.2);
                     // `automatic` is a 1364 keyword, so this must be checked here.
                     if($2 != lifetime_t::NONE && !scanner.get_sv_mode()) {
@@ -1056,7 +1058,8 @@ moduledef:      TK_MODULE declaration_lifetime modulename module_imports params_
         |       TK_MODULE declaration_lifetime modulename module_imports params_block ports_block TK_ENDMODULE
                 {
                     $$ = std::make_shared<AST::Module>(scanner.get_filename(), @1.begin.line);
-                    $$->set_default_nettype(scanner.get_default_nettype());
+                    $$->set_default_nettype(scanner.get_element_default_nettype());
+                    $$->set_timescale(scanner.get_element_timescale());
                     // A module header lifetime is SystemVerilog only (A.1.2);
                     // `automatic` is a 1364 keyword, so this must be checked here.
                     if($2 != lifetime_t::NONE && !scanner.get_sv_mode()) {
@@ -1073,7 +1076,8 @@ moduledef:      TK_MODULE declaration_lifetime modulename module_imports params_
         |       TK_MODULE declaration_lifetime modulename module_imports ports_block TK_ENDMODULE
                 {
                     $$ = std::make_shared<AST::Module>(scanner.get_filename(), @1.begin.line);
-                    $$->set_default_nettype(scanner.get_default_nettype());
+                    $$->set_default_nettype(scanner.get_element_default_nettype());
+                    $$->set_timescale(scanner.get_element_timescale());
                     // A module header lifetime is SystemVerilog only (A.1.2);
                     // `automatic` is a 1364 keyword, so this must be checked here.
                     if($2 != lifetime_t::NONE && !scanner.get_sv_mode()) {
@@ -1121,7 +1125,8 @@ interfacedef:   TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports p
                 {
                     $7->splice($7->begin(), *$4);
                     $$ = std::make_shared<AST::Interface>(scanner.get_filename(), @1.begin.line);
-                    $$->set_default_nettype(ParserHelpers::to_interface_nettype(scanner.get_default_nettype()));
+                    $$->set_default_nettype(ParserHelpers::to_interface_nettype(scanner.get_element_default_nettype()));
+                    $$->set_timescale(scanner.get_element_timescale());
                     $$->set_name($3);
                     $$->set_lifetime(to_interface_decl_lifetime($2));
                     $$->set_params($5);
@@ -1133,7 +1138,8 @@ interfacedef:   TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports p
                 {
                     $6->splice($6->begin(), *$4);
                     $$ = std::make_shared<AST::Interface>(scanner.get_filename(), @1.begin.line);
-                    $$->set_default_nettype(ParserHelpers::to_interface_nettype(scanner.get_default_nettype()));
+                    $$->set_default_nettype(ParserHelpers::to_interface_nettype(scanner.get_element_default_nettype()));
+                    $$->set_timescale(scanner.get_element_timescale());
                     $$->set_name($3);
                     $$->set_lifetime(to_interface_decl_lifetime($2));
                     $$->set_ports($5);
@@ -1143,7 +1149,8 @@ interfacedef:   TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports p
         |       TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports params_block ports_block endinterface_tail
                 {
                     $$ = std::make_shared<AST::Interface>(scanner.get_filename(), @1.begin.line);
-                    $$->set_default_nettype(ParserHelpers::to_interface_nettype(scanner.get_default_nettype()));
+                    $$->set_default_nettype(ParserHelpers::to_interface_nettype(scanner.get_element_default_nettype()));
+                    $$->set_timescale(scanner.get_element_timescale());
                     $$->set_name($3);
                     $$->set_lifetime(to_interface_decl_lifetime($2));
                     $$->set_params($5);
@@ -1154,7 +1161,8 @@ interfacedef:   TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports p
         |       TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports ports_block endinterface_tail
                 {
                     $$ = std::make_shared<AST::Interface>(scanner.get_filename(), @1.begin.line);
-                    $$->set_default_nettype(ParserHelpers::to_interface_nettype(scanner.get_default_nettype()));
+                    $$->set_default_nettype(ParserHelpers::to_interface_nettype(scanner.get_element_default_nettype()));
+                    $$->set_timescale(scanner.get_element_timescale());
                     $$->set_name($3);
                     $$->set_lifetime(to_interface_decl_lifetime($2));
                     $$->set_ports($5);
