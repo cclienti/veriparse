@@ -272,6 +272,8 @@ std::string DotGenerator::render_module(const AST::Module::Ptr node) const
         default:
             ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">default_nettype: NONE</TD></TR>\n";
         }
+        ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">timescale: " << node->get_timescale()
+           << "</TD></TR>\n";
         ss << "\t\t<TR><TD PORT=\"p1\" BGCOLOR=\"darkslategray\">"
            << "<FONT COLOR=\"wheat\">params</FONT></TD></TR>\n";
         ss << "\t\t<TR><TD PORT=\"p2\" BGCOLOR=\"darkslategray\">"
@@ -466,6 +468,8 @@ std::string DotGenerator::render_interface(const AST::Interface::Ptr node) const
         default:
             ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">default_nettype: NONE</TD></TR>\n";
         }
+        ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">timescale: " << node->get_timescale()
+           << "</TD></TR>\n";
         ss << "\t\t<TR><TD PORT=\"p1\" BGCOLOR=\"darkslategray\">"
            << "<FONT COLOR=\"wheat\">params</FONT></TD></TR>\n";
         ss << "\t\t<TR><TD PORT=\"p2\" BGCOLOR=\"darkslategray\">"

@@ -143,6 +143,15 @@ std::string VerilogGenerator::module_like_to_string(const std::string &header,
     return result;
 }
 
+// The `timescale a design element was defined under (ADR-0016). It has no
+// form inside the element, so it is written before it, each element
+// carrying its own: an element emitted with none follows whatever the
+// previous file in a compile order left in effect, exactly as its source did.
+static std::string timescale_to_string(const std::string &timescale)
+{
+    return timescale.empty() ? std::string() : "`timescale " + timescale + "\n\n";
+}
+
 std::string VerilogGenerator::render_module(const AST::Module::Ptr node) const
 {
     std::string result;
@@ -161,7 +170,8 @@ std::string VerilogGenerator::render_module(const AST::Module::Ptr node) const
             break;
         }
         header += StringUtils::escape(node->get_name());
-        result = module_like_to_string(header, node->get_params(), node->get_ports(),
+        result = timescale_to_string(node->get_timescale()) +
+                 module_like_to_string(header, node->get_params(), node->get_ports(),
                                        node->get_items(), "endmodule");
     }
     return result;
@@ -183,7 +193,8 @@ std::string VerilogGenerator::render_interface(const AST::Interface::Ptr node) c
             break;
         }
         header += StringUtils::escape(node->get_name());
-        result = module_like_to_string(header, node->get_params(), node->get_ports(),
+        result = timescale_to_string(node->get_timescale()) +
+                 module_like_to_string(header, node->get_params(), node->get_ports(),
                                        node->get_items(), "endinterface");
     }
     return result;

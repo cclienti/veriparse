@@ -12,6 +12,7 @@ Source:
           name: gray2bin
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           ports:
           - Port:
               filename: ../test/passes/transformations/testcases/gray2bin.v
@@ -1965,6 +1966,7 @@ Source:
           name: testbench
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           items:
           - Var:
               filename: ../test/passes/transformations/testcases/gray2bin.v

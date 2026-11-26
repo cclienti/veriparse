@@ -12,6 +12,7 @@ Source:
           name: shmemif
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           ports:
           - Port:
               filename: ../test/passes/transformations/testcases/shmemif.v
@@ -6077,6 +6078,7 @@ Source:
           name: prra_lut
           lifetime: NONE
           default_nettype: WIRE
+          timescale: 1 ns / 100 ps
           params:
           - Param:
               filename: ../test/passes/transformations/testcases/shmemif.v

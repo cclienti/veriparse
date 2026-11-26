@@ -63,8 +63,8 @@ public:
      */
     Module(const Declaration::ListPtr params, const Port::ListPtr ports, const Node::ListPtr items,
            const std::string &name, const LifetimeEnum &lifetime,
-           const Default_nettypeEnum &default_nettype, const std::string &filename = "",
-           uint32_t line = 0);
+           const Default_nettypeEnum &default_nettype, const std::string &timescale,
+           const std::string &filename = "", uint32_t line = 0);
 
     /**
      * Assignment operator, do not affect children.
@@ -157,6 +157,11 @@ public:
     virtual const Default_nettypeEnum &get_default_nettype(void) const { return m_default_nettype; }
 
     /**
+     * Return the property timescale.
+     */
+    virtual const std::string &get_timescale(void) const { return m_timescale; }
+
+    /**
      * Change the property name.
      */
     virtual void set_name(const std::string &name) { m_name = name; }
@@ -173,6 +178,11 @@ public:
     {
         m_default_nettype = default_nettype;
     }
+
+    /**
+     * Change the property timescale.
+     */
+    virtual void set_timescale(const std::string &timescale) { m_timescale = timescale; }
 
     /**
      * Return the children list using the private children member
@@ -204,6 +214,7 @@ private:
     std::string m_name{};
     LifetimeEnum m_lifetime{};
     Default_nettypeEnum m_default_nettype{};
+    std::string m_timescale{};
 };
 
 std::ostream &operator<<(std::ostream &os, const Module &p);

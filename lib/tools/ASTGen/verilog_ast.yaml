@@ -67,6 +67,11 @@ Module:
     # `default_nettype directive: a net-type keyword tag or NONE. The legacy
     # INTEGER/REAL/REG values are gone (ADR-0001 §9.6) — only real net types remain.
     default_nettype: enum(WIRE, TRI, TRI0, TRI1, TRIAND, TRIOR, TRIREG, WAND, WOR, UWIRE, SUPPLY0, SUPPLY1, NONE)
+    # `timescale directive in effect at the `module` keyword, normalized to
+    # "<n> <unit> / <n> <unit>" ("1 ns / 100 ps"); empty when none is
+    # (ADR-0016). Emitted back before the module: unlike `default_nettype it
+    # has no explicit form inside the design element to resolve into.
+    timescale: "std::string"
   children:
     # #(...) parameter ports: Param | TypeParam (both Declaration).
     params: list(Declaration)
@@ -99,6 +104,8 @@ Interface:
     lifetime: enum(NONE, AUTOMATIC, STATIC)
     # `default_nettype directive in effect (interfaces may declare nets).
     default_nettype: enum(WIRE, TRI, TRI0, TRI1, TRIAND, TRIOR, TRIREG, WAND, WOR, UWIRE, SUPPLY0, SUPPLY1, NONE)
+    # `timescale directive in effect at the `interface` keyword (ADR-0016).
+    timescale: "std::string"
   children:
     # #(...) parameter ports: Param | TypeParam (both Declaration).
     params: list(Declaration)

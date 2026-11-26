@@ -195,6 +195,7 @@ int InterfaceElaboration::prepare(const Analysis::Module::InterfacesMap &interfa
         pseudo->set_name(interface->get_name());
         pseudo->set_lifetime(to_module_lifetime(interface->get_lifetime()));
         pseudo->set_default_nettype(to_module_nettype(interface->get_default_nettype()));
+        pseudo->set_timescale(interface->get_timescale());
         pseudo->set_params(interface->get_params());
         pseudo->set_ports(interface->get_ports());
         pseudo->set_items(interface->get_items());

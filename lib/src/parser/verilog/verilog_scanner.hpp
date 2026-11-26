@@ -17,7 +17,9 @@
 #include <verilog/location.hh>
 
 #include <veriparse/AST/nodes.hpp>
+#include <veriparse/logger/logger.hpp>
 
+#include <regex>
 #include <string>
 #include <vector>
 
@@ -42,6 +44,19 @@ public:
     virtual const std::string &get_filename() { return m_filename; }
 
     virtual AST::Module::Default_nettypeEnum get_default_nettype() { return m_default_nettype; }
+
+    // The directive state of the design element the parser reduces, as it
+    // stood when its `endmodule` or `endinterface` keyword was scanned: the
+    // parser may have scanned past that keyword (an optional `: label`) into
+    // the directives and keyword of the next element before it reduces.
+    // The `timescale is the one in effect at the element's opening keyword
+    // (§22.7: it applies to the elements that follow it, not the one it
+    // sits in); `default_nettype is the one in effect at its end.
+    virtual AST::Module::Default_nettypeEnum get_element_default_nettype()
+    {
+        return m_element_default_nettype;
+    }
+    virtual const std::string &get_element_timescale() { return m_element_timescale; }
     virtual bool get_sv_mode() { return m_sv_mode; }
 
     // Set when the lexer reports a hard error (e.g. an illegal `default_nettype`
@@ -68,6 +83,54 @@ private:
 
     /* Verilog Default nettype */
     AST::Module::Default_nettypeEnum m_default_nettype;
+
+    /* `timescale in effect, and its value at the last design element keyword */
+    std::string m_timescale;
+    std::string m_design_timescale;
+
+    /* Directive state of the last design element closed (see get_element_*) */
+    AST::Module::Default_nettypeEnum m_element_default_nettype{
+        AST::Module::Default_nettypeEnum::WIRE};
+    std::string m_element_timescale;
+
+    void snapshot_element()
+    {
+        m_element_default_nettype = m_default_nettype;
+        m_element_timescale = m_design_timescale;
+    }
+
+    // Validates the directive's tokens and stores them normalized, one
+    // space between fields: "1 ns / 100 ps". The tokens are what the
+    // scanner split on whitespace and '/'; joined by one space, only a
+    // magnitude and its unit may also arrive fused in a single token
+    // ("1ns"), so digits or units split apart by whitespace never fuse.
+    bool set_timescale(const std::vector<std::string> &tokens)
+    {
+        std::string joined;
+        for(const auto &token : tokens) {
+            joined += (joined.empty() ? "" : " ") + token;
+        }
+        static const std::regex shape(
+            "(1|10|100) ?(s|ms|us|ns|ps|fs) / (1|10|100) ?(s|ms|us|ns|ps|fs)");
+        std::smatch m;
+        if(!std::regex_match(joined, m, shape)) {
+            return false;
+        }
+        m_timescale = m[1].str() + " " + m[2].str() + " / " + m[3].str() + " " + m[4].str();
+        return true;
+    }
+
+    // Ends a `timescale directive: reports a lexer error unless its tokens
+    // form a valid value (IEEE 1800-2017 §22.7).
+    void check_timescale()
+    {
+        if(!set_timescale(m_vpp_queue)) {
+            LOG_ERROR << "file \"" << m_filename << "\", line " << loc->begin.line
+                      << ", invalid timescale: expected <1|10|100> <s|ms|us|ns|ps|fs> / "
+                      << "<1|10|100> <s|ms|us|ns|ps|fs> (IEEE 1800-2017 §22.7)";
+            m_lexer_error = true;
+        }
+    }
 
     /* file name string */
     /* SystemVerilog mode */

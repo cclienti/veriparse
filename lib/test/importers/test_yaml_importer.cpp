@@ -156,7 +156,8 @@ TEST(YAMLImporter, Module)
                     "  items:\n"
                     "  name: mynbiqpmzj\n"
                     "  lifetime: AUTOMATIC\n"
-                    "  default_nettype: TRIOR\n");
+                    "  default_nettype: TRIOR\n"
+                    "  timescale: sgqejeydtz\n");
 
     AST::Node::Ptr ast = Importers::YAMLImporter().import(str);
     YAML::Node yaml = Generators::YAMLGenerator().render(ast);
@@ -172,6 +173,7 @@ TEST(YAMLImporter, Module)
                 AST::Module::LifetimeEnum::AUTOMATIC);
     ASSERT_TRUE(yaml["Module"]["default_nettype"].as<AST::Module::Default_nettypeEnum>() ==
                 AST::Module::Default_nettypeEnum::TRIOR);
+    ASSERT_TRUE(yaml["Module"]["timescale"].as<std::string>() == "sgqejeydtz");
 }
 
 TEST(YAMLImporter, Port)
@@ -213,7 +215,8 @@ TEST(YAMLImporter, Interface)
                     "  items:\n"
                     "  name: mynbiqpmzj\n"
                     "  lifetime: AUTOMATIC\n"
-                    "  default_nettype: TRIOR\n");
+                    "  default_nettype: TRIOR\n"
+                    "  timescale: sgqejeydtz\n");
 
     AST::Node::Ptr ast = Importers::YAMLImporter().import(str);
     YAML::Node yaml = Generators::YAMLGenerator().render(ast);
@@ -229,6 +232,7 @@ TEST(YAMLImporter, Interface)
                 AST::Interface::LifetimeEnum::AUTOMATIC);
     ASSERT_TRUE(yaml["Interface"]["default_nettype"].as<AST::Interface::Default_nettypeEnum>() ==
                 AST::Interface::Default_nettypeEnum::TRIOR);
+    ASSERT_TRUE(yaml["Interface"]["timescale"].as<std::string>() == "sgqejeydtz");
 }
 
 TEST(YAMLImporter, Modport)

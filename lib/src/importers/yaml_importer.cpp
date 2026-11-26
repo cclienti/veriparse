@@ -881,6 +881,16 @@ AST::Node::Ptr YAMLImporter::convert_module(const YAML::Node node) const
                     node["default_nettype"].as<AST::Module::Default_nettypeEnum>());
             }
         }
+        // Manage property timescale
+        if(node["timescale"]) {
+            if(node["timescale"].IsScalar()) {
+
+                if(!result) {
+                    result = std::make_shared<AST::Module>();
+                }
+                result->set_timescale(node["timescale"].as<std::string>());
+            }
+        }
 
         // Manage Child params
         if(node["params"]) {
@@ -1091,6 +1101,16 @@ AST::Node::Ptr YAMLImporter::convert_interface(const YAML::Node node) const
                 }
                 result->set_default_nettype(
                     node["default_nettype"].as<AST::Interface::Default_nettypeEnum>());
+            }
+        }
+        // Manage property timescale
+        if(node["timescale"]) {
+            if(node["timescale"].IsScalar()) {
+
+                if(!result) {
+                    result = std::make_shared<AST::Interface>();
+                }
+                result->set_timescale(node["timescale"].as<std::string>());
             }
         }
 

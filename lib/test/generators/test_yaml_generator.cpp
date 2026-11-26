@@ -89,9 +89,10 @@ TEST(YAMLGenerator, Module)
     std::string p_name = "mynbiqpmzj";
     AST::Module::LifetimeEnum p_lifetime = AST::Module::LifetimeEnum::AUTOMATIC;
     AST::Module::Default_nettypeEnum p_default_nettype = AST::Module::Default_nettypeEnum::TRIOR;
+    std::string p_timescale = "sgqejeydtz";
 
     AST::Module::Ptr m_module(new AST::Module(c_params, c_ports, c_items, p_name, p_lifetime,
-                                              p_default_nettype, "filename", 0));
+                                              p_default_nettype, p_timescale, "filename", 0));
 
     YAML::Node yaml = Generators::YAMLGenerator().render(m_module);
 
@@ -104,6 +105,7 @@ TEST(YAMLGenerator, Module)
                 AST::Module::LifetimeEnum::AUTOMATIC);
     ASSERT_TRUE(yaml["Module"]["default_nettype"].as<AST::Module::Default_nettypeEnum>() ==
                 AST::Module::Default_nettypeEnum::TRIOR);
+    ASSERT_TRUE(yaml["Module"]["timescale"].as<std::string>() == "sgqejeydtz");
 }
 
 TEST(YAMLGenerator, Port)
@@ -142,9 +144,11 @@ TEST(YAMLGenerator, Interface)
     AST::Interface::LifetimeEnum p_lifetime = AST::Interface::LifetimeEnum::AUTOMATIC;
     AST::Interface::Default_nettypeEnum p_default_nettype =
         AST::Interface::Default_nettypeEnum::TRIOR;
+    std::string p_timescale = "sgqejeydtz";
 
-    AST::Interface::Ptr m_interface(new AST::Interface(
-        c_params, c_ports, c_items, p_name, p_lifetime, p_default_nettype, "filename", 0));
+    AST::Interface::Ptr m_interface(new AST::Interface(c_params, c_ports, c_items, p_name,
+                                                       p_lifetime, p_default_nettype, p_timescale,
+                                                       "filename", 0));
 
     YAML::Node yaml = Generators::YAMLGenerator().render(m_interface);
 
@@ -157,6 +161,7 @@ TEST(YAMLGenerator, Interface)
                 AST::Interface::LifetimeEnum::AUTOMATIC);
     ASSERT_TRUE(yaml["Interface"]["default_nettype"].as<AST::Interface::Default_nettypeEnum>() ==
                 AST::Interface::Default_nettypeEnum::TRIOR);
+    ASSERT_TRUE(yaml["Interface"]["timescale"].as<std::string>() == "sgqejeydtz");
 }
 
 TEST(YAMLGenerator, Modport)

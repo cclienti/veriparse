@@ -5,9 +5,11 @@
 #include <veriparse/logger/logger.hpp>
 #include <veriparse/generators/yaml_generator.hpp>
 #include <veriparse/generators/dot_generator.hpp>
+#include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/importers/yaml_importer.hpp>
 #include <gtest/gtest.h>
 #include <fstream>
+#include <sstream>
 #include <string>
 
 using namespace Veriparse;
@@ -430,3 +432,204 @@ TEST(VerilogParserTest, sv_type_op0) { TEST_CORE_SV; }
 TEST(VerilogParserTest, sv_user_types0) { TEST_CORE_SV; }
 TEST(VerilogParserTest, sv_jump0) { TEST_CORE_SV; }
 TEST(VerilogParserTest, sv_var_port0) { TEST_CORE_SV; }
+
+// `timescale (ADR-0016): each design element carries the directive in
+// effect at its keyword, normalized, and the generator writes it back.
+namespace
+{
+
+struct ParsedDesign
+{
+    int rc = 1;
+    std::vector<AST::Module::Ptr> modules;
+    std::vector<AST::Interface::Ptr> interfaces;
+};
+
+ParsedDesign parse_design(const std::string &text, bool sv_mode = false)
+{
+    ParsedDesign design;
+    Parser::Verilog verilog;
+    verilog.set_sv_mode(sv_mode);
+    std::istringstream stream(text);
+    design.rc = verilog.parse(stream);
+    const auto source = AST::cast_to<AST::Source>(verilog.get_source());
+    if(design.rc != 0 || !source || !source->get_description()) {
+        design.rc = design.rc ? design.rc : 1;
+        return design;
+    }
+    for(const auto &node : *source->get_description()->get_definitions()) {
+        if(node->is_node_type(AST::NodeType::Module)) {
+            design.modules.push_back(AST::cast_to<AST::Module>(node));
+        } else if(node->is_node_type(AST::NodeType::Interface)) {
+            design.interfaces.push_back(AST::cast_to<AST::Interface>(node));
+        }
+    }
+    return design;
+}
+
+} // namespace
+
+TEST(VerilogParserTimescale, normalized)
+{
+    const auto design = parse_design("`timescale 1ns/100ps\nmodule a; endmodule\n");
+    ASSERT_EQ(design.rc, 0);
+    ASSERT_EQ(design.modules.size(), 1u);
+    EXPECT_EQ(design.modules[0]->get_timescale(), "1 ns / 100 ps");
+}
+
+TEST(VerilogParserTimescale, trailing_comment)
+{
+    const auto design =
+        parse_design("`timescale 10 us / 1 ns // board clock\nmodule a; endmodule\n");
+    ASSERT_EQ(design.rc, 0);
+    ASSERT_EQ(design.modules.size(), 1u);
+    EXPECT_EQ(design.modules[0]->get_timescale(), "10 us / 1 ns");
+}
+
+// Each module takes the directive in effect at its keyword: none before
+// the first, and a directive right after an endmodule belongs to the
+// next module, not to the one the parser reduces once it has read it.
+TEST(VerilogParserTimescale, per_module)
+{
+    const auto design = parse_design("module a; endmodule\n"
+                                     "`timescale 10 ps / 1 ps\n"
+                                     "module b; endmodule\n"
+                                     "`timescale 1 us / 1 ns\n"
+                                     "module c; endmodule\n");
+    ASSERT_EQ(design.rc, 0);
+    ASSERT_EQ(design.modules.size(), 3u);
+    EXPECT_EQ(design.modules[0]->get_timescale(), "");
+    EXPECT_EQ(design.modules[1]->get_timescale(), "10 ps / 1 ps");
+    EXPECT_EQ(design.modules[2]->get_timescale(), "1 us / 1 ns");
+}
+
+// IEEE 1800-2017 §22.3: `resetall returns `timescale and `default_nettype
+// to their defaults for the design elements that follow.
+TEST(VerilogParserTimescale, resetall)
+{
+    const auto design = parse_design("`timescale 1 ns / 1 ps\n"
+                                     "`default_nettype none\n"
+                                     "module a; endmodule\n"
+                                     "`resetall\n"
+                                     "module b; endmodule\n");
+    ASSERT_EQ(design.rc, 0);
+    ASSERT_EQ(design.modules.size(), 2u);
+    EXPECT_EQ(design.modules[0]->get_timescale(), "1 ns / 1 ps");
+    EXPECT_EQ(design.modules[0]->get_default_nettype(), AST::Module::Default_nettypeEnum::NONE);
+    EXPECT_EQ(design.modules[1]->get_timescale(), "");
+    EXPECT_EQ(design.modules[1]->get_default_nettype(), AST::Module::Default_nettypeEnum::WIRE);
+}
+
+TEST(VerilogParserTimescale, interface)
+{
+    const auto design =
+        parse_design("`timescale 1 ns / 10 ps\ninterface i; endinterface\n", /*sv_mode*/ true);
+    ASSERT_EQ(design.rc, 0);
+    ASSERT_EQ(design.interfaces.size(), 1u);
+    EXPECT_EQ(design.interfaces[0]->get_timescale(), "1 ns / 10 ps");
+}
+
+// §22.7: the magnitude is 1, 10 or 100 and both unit and precision are
+// required; anything else is refused rather than carried to the output.
+TEST(VerilogParserTimescale, invalid)
+{
+    ENABLE_LOGGER;
+    EXPECT_NE(parse_design("`timescale 3 ns / 1 ps\nmodule a; endmodule\n").rc, 0);
+    EXPECT_NE(parse_design("`timescale 1 ns\nmodule a; endmodule\n").rc, 0);
+    EXPECT_NE(parse_design("`timescale 1 ns / 1 xs\nmodule a; endmodule\n").rc, 0);
+}
+
+// The generator writes the directive before the element that carries
+// one, and nothing before one that does not.
+TEST(VerilogParserTimescale, generated)
+{
+    const auto design = parse_design("module a; endmodule\n"
+                                     "`timescale 1 ns / 100 ps\n"
+                                     "module b; endmodule\n");
+    ASSERT_EQ(design.rc, 0);
+    ASSERT_EQ(design.modules.size(), 2u);
+    Generators::VerilogGenerator generator;
+    const std::string a = generator.render(design.modules[0]);
+    const std::string b = generator.render(design.modules[1]);
+    EXPECT_EQ(a.rfind("module a", 0), 0u) << a;
+    EXPECT_EQ(b.rfind("`timescale 1 ns / 100 ps\n\nmodule b", 0), 0u) << b;
+}
+
+// A directive inside a body applies to the elements that follow, not to
+// the one it sits in: the value is taken at the keyword, not when the
+// parser reduces the element at its end keyword.
+TEST(VerilogParserTimescale, inside_body)
+{
+    const auto design = parse_design("`timescale 1 ns / 1 ps\n"
+                                     "module a;\n"
+                                     "`timescale 1 us / 1 ns\n"
+                                     "endmodule\n"
+                                     "module b; endmodule\n");
+    ASSERT_EQ(design.rc, 0);
+    ASSERT_EQ(design.modules.size(), 2u);
+    EXPECT_EQ(design.modules[0]->get_timescale(), "1 ns / 1 ps");
+    EXPECT_EQ(design.modules[1]->get_timescale(), "1 us / 1 ns");
+}
+
+// `endinterface` takes an optional `: label`, so the parser scans past it
+// -- into the next element's directives and keyword -- before it reduces
+// the interface: the interface keeps its own directive state regardless.
+TEST(VerilogParserTimescale, interface_then_element)
+{
+    const auto design = parse_design("`timescale 1 ns / 1 ps\n"
+                                     "`default_nettype none\n"
+                                     "interface i; endinterface\n"
+                                     "`resetall\n"
+                                     "`timescale 1 us / 1 ns\n"
+                                     "module m; endmodule\n"
+                                     "`timescale 10 ns / 1 ns\n"
+                                     "interface j; endinterface : j\n"
+                                     "`timescale 100 ps / 1 ps\n"
+                                     "interface k; endinterface\n",
+                                     /*sv_mode*/ true);
+    ASSERT_EQ(design.rc, 0);
+    ASSERT_EQ(design.interfaces.size(), 3u);
+    ASSERT_EQ(design.modules.size(), 1u);
+    EXPECT_EQ(design.interfaces[0]->get_timescale(), "1 ns / 1 ps");
+    EXPECT_EQ(design.interfaces[0]->get_default_nettype(),
+              AST::Interface::Default_nettypeEnum::NONE);
+    EXPECT_EQ(design.modules[0]->get_timescale(), "1 us / 1 ns");
+    EXPECT_EQ(design.modules[0]->get_default_nettype(), AST::Module::Default_nettypeEnum::WIRE);
+    EXPECT_EQ(design.interfaces[1]->get_timescale(), "10 ns / 1 ns");
+    EXPECT_EQ(design.interfaces[2]->get_timescale(), "100 ps / 1 ps");
+}
+
+// A block comment is whitespace (§5.4) on the directive line too.
+TEST(VerilogParserTimescale, block_comment)
+{
+    const auto design = parse_design("`timescale 1ns/1ps /* c */\n"
+                                     "module a; endmodule\n"
+                                     "`timescale /* u */ 10 us /* p */ / 1 ns /* a\n"
+                                     "   b */\n"
+                                     "module b; endmodule\n");
+    ASSERT_EQ(design.rc, 0);
+    ASSERT_EQ(design.modules.size(), 2u);
+    EXPECT_EQ(design.modules[0]->get_timescale(), "1 ns / 1 ps");
+    EXPECT_EQ(design.modules[1]->get_timescale(), "10 us / 1 ns");
+    EXPECT_EQ(design.modules[1]->get_line(), 5);
+}
+
+// Whitespace separates a magnitude from its unit, never splits either.
+TEST(VerilogParserTimescale, split_fields)
+{
+    ENABLE_LOGGER;
+    EXPECT_NE(parse_design("`timescale 1 0 ns / 1 ps\nmodule a; endmodule\n").rc, 0);
+    EXPECT_NE(parse_design("`timescale 1 n s/1ps\nmodule a; endmodule\n").rc, 0);
+    EXPECT_NE(parse_design("`timescale 1ns/1ps /* open\nmodule a; endmodule\n").rc, 0);
+    const auto design = parse_design("`timescale 100ns / 1 ps\nmodule a; endmodule\n");
+    ASSERT_EQ(design.rc, 0);
+    EXPECT_EQ(design.modules[0]->get_timescale(), "100 ns / 1 ps");
+}
+
+// A directive on the last line, with no newline after it, is checked too.
+TEST(VerilogParserTimescale, at_end_of_file)
+{
+    ENABLE_LOGGER;
+    EXPECT_NE(parse_design("module a; endmodule\n`timescale 3ns/1ps").rc, 0);
+    EXPECT_EQ(parse_design("module a; endmodule\n`timescale 1ns/1ps").rc, 0);
+}

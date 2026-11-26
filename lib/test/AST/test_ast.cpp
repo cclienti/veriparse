@@ -23,10 +23,10 @@ TEST(ASTTest, Clone)
 
     AST::Node::Ptr mod1(new AST::Module(params1, ports1, items1, std::string("module1"),
                                         AST::Module::LifetimeEnum::NONE,
-                                        AST::Module::Default_nettypeEnum::WIRE));
+                                        AST::Module::Default_nettypeEnum::WIRE, std::string()));
     AST::Node::Ptr mod2(new AST::Module(params2, ports2, items2, std::string("module2"),
                                         AST::Module::LifetimeEnum::NONE,
-                                        AST::Module::Default_nettypeEnum::WIRE));
+                                        AST::Module::Default_nettypeEnum::WIRE, std::string()));
 
     AST::Node::ListPtr module_list(new AST::Node::List);
     module_list->push_back(mod1);
@@ -168,15 +168,15 @@ TEST(ASTTest, UpdateChildren)
 
     AST::Node::Ptr mod1(new AST::Module(params1, ports1, items1, std::string("module1"),
                                         AST::Module::LifetimeEnum::NONE,
-                                        AST::Module::Default_nettypeEnum::WIRE));
+                                        AST::Module::Default_nettypeEnum::WIRE, std::string()));
     AST::Node::Ptr mod2(new AST::Module(params2, ports2, items2, std::string("module2"),
                                         AST::Module::LifetimeEnum::NONE,
-                                        AST::Module::Default_nettypeEnum::WIRE));
+                                        AST::Module::Default_nettypeEnum::WIRE, std::string()));
 
     AST::Declaration::ListPtr params_null = nullptr;
     AST::Node::Ptr mod3(new AST::Module(params_null, ports2, items2, std::string("module2"),
                                         AST::Module::LifetimeEnum::NONE,
-                                        AST::Module::Default_nettypeEnum::WIRE));
+                                        AST::Module::Default_nettypeEnum::WIRE, std::string()));
 
     AST::Node::ListPtr module_list(new AST::Node::List);
     module_list->push_back(mod1);
