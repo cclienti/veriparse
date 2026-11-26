@@ -49,6 +49,11 @@ static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
 TEST(PassesTransformation_FsmLoopLowering, fsm_repeat1) { TEST_CORE_SV; }
 // Nested rolled repeats: each nesting depth owns its countdown (cnt2).
 TEST(PassesTransformation_FsmLoopLowering, fsm_repeat4) { TEST_CORE_SV; }
+// Sequential rolled repeats of different widths share the depth's
+// countdown, sized to the wider: the narrower loop's decrement and test
+// constants take that width too, so no operand is narrower than the
+// register (Verilator WIDTHEXPAND otherwise).
+TEST(PassesTransformation_FsmLoopLowering, fsm_repeat11) { TEST_CORE_SV; }
 // A rolled for: the author's index register, init before the loop, the
 // step closing the body and re-arming every continue (§12.7.1).
 TEST(PassesTransformation_FsmLoopLowering, fsm_for0) { TEST_CORE_SV; }

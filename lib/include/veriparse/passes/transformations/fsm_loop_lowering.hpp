@@ -62,15 +62,18 @@ private:
     std::string cnt_name(unsigned int depth) const;
 
     /// The current module, its declared names, the per-process prefix,
-    /// the repeat-nesting depth during the rewrite, and each depth's
+    /// the repeat-nesting depth during the rewrite, each depth's
     /// countdown width — declared at module level once the process is
-    /// lowered. Reconstructed per module / per process.
+    /// lowered — and the decrement and test constants each depth's loops
+    /// compare its countdown with, sized to that width once it is final.
+    /// Reconstructed per module / per process.
     AST::Module::Ptr m_module;
     AST::Pragmalist::Ptr m_pragmalist;
     Analysis::UniqueDeclaration::IdentifierSet m_declared;
     std::string m_prefix;
     unsigned int m_depth = 0;
     std::vector<unsigned int> m_cnt_widths;
+    std::vector<std::vector<AST::IntConstN::Ptr>> m_cnt_consts;
 };
 
 } // namespace Transformations
