@@ -633,3 +633,131 @@ TEST(VerilogParserTimescale, at_end_of_file)
     EXPECT_NE(parse_design("module a; endmodule\n`timescale 3ns/1ps").rc, 0);
     EXPECT_EQ(parse_design("module a; endmodule\n`timescale 1ns/1ps").rc, 0);
 }
+
+// IEEE 1800-2017 §27.3: a generate region is optional and makes no
+// semantic difference. A construct written outside one parses to the
+// same design as the construct inside one.
+namespace
+{
+
+// The design `body` declares inside `module t`, rendered: once as written,
+// once with the body wrapped in a generate region.
+struct RegionPair
+{
+    int bare_rc = 1;
+    int region_rc = 1;
+    std::string bare;
+    std::string region;
+};
+
+RegionPair parse_with_and_without_region(const std::string &header, const std::string &body,
+                                         bool sv_mode)
+{
+    RegionPair pair;
+    const auto render = [&](const std::string &text, int &rc, std::string &out) {
+        const auto design = parse_design(text, sv_mode);
+        rc = design.rc;
+        if(rc == 0 && design.modules.size() == 1) {
+            out = Generators::VerilogGenerator().render(design.modules[0]);
+        }
+    };
+    render(header + body + "endmodule\n", pair.bare_rc, pair.bare);
+    render(header + "generate\n" + body + "endgenerate\n" + "endmodule\n", pair.region_rc,
+           pair.region);
+    return pair;
+}
+
+} // namespace
+
+TEST(VerilogParserGenerate, bare_for)
+{
+    const auto pair =
+        parse_with_and_without_region("module t(input [3:0] a, output [3:0] y);\n", // header
+                                      "  for (genvar i = 0; i < 4; i++) begin : gb\n"
+                                      "    assign y[i] = ~a[i];\n"
+                                      "  end\n",
+                                      /*sv_mode*/ true);
+    ASSERT_EQ(pair.bare_rc, 0);
+    ASSERT_EQ(pair.region_rc, 0);
+    EXPECT_EQ(pair.bare, pair.region);
+}
+
+TEST(VerilogParserGenerate, bare_if_else)
+{
+    const auto pair =
+        parse_with_and_without_region("module t #(parameter P = 1) (input a, output y);\n",
+                                      "  if (P) begin : on\n"
+                                      "    assign y = a;\n"
+                                      "  end else\n"
+                                      "    assign y = ~a;\n",
+                                      /*sv_mode*/ false);
+    ASSERT_EQ(pair.bare_rc, 0);
+    ASSERT_EQ(pair.region_rc, 0);
+    EXPECT_EQ(pair.bare, pair.region);
+}
+
+TEST(VerilogParserGenerate, bare_case)
+{
+    const auto pair =
+        parse_with_and_without_region("module t #(parameter P = 1) (input a, output y);\n",
+                                      "  case (P)\n"
+                                      "    0: assign y = 1'b0;\n"
+                                      "    1: begin : one\n"
+                                      "         assign y = a;\n"
+                                      "       end\n"
+                                      "    default: assign y = ~a;\n"
+                                      "  endcase\n",
+                                      /*sv_mode*/ false);
+    ASSERT_EQ(pair.bare_rc, 0);
+    ASSERT_EQ(pair.region_rc, 0);
+    EXPECT_EQ(pair.bare, pair.region);
+}
+
+// Each construct outside a region gets a region of its own, beside the
+// other module items, in source order.
+TEST(VerilogParserGenerate, bare_construct_shape)
+{
+    const auto design =
+        parse_design("module t #(parameter P = 1) (input [1:0] a, output [1:0] y);\n"
+                     "  genvar g;\n"
+                     "  for (g = 0; g < 2; g = g + 1) begin : gb\n"
+                     "    assign y[g] = a[g];\n"
+                     "  end\n"
+                     "  wire w;\n"
+                     "  if (P) begin : on\n"
+                     "    assign w = a[0];\n"
+                     "  end\n"
+                     "endmodule\n");
+    ASSERT_EQ(design.rc, 0);
+    ASSERT_EQ(design.modules.size(), 1u);
+    const auto items = design.modules[0]->get_items();
+    ASSERT_TRUE(items);
+    std::vector<AST::NodeType> types;
+    for(const auto &item : *items) {
+        types.push_back(item->get_node_type());
+    }
+    ASSERT_EQ(types.size(), 4u);
+    EXPECT_EQ(types[0], AST::NodeType::Genvar);
+    EXPECT_EQ(types[1], AST::NodeType::GenerateStatement);
+    EXPECT_EQ(types[3], AST::NodeType::GenerateStatement);
+    const auto loop = AST::cast_to<AST::GenerateStatement>(*std::next(items->begin()));
+    ASSERT_TRUE(loop->get_items());
+    ASSERT_EQ(loop->get_items()->size(), 1u);
+    EXPECT_TRUE(loop->get_items()->front()->is_node_type(AST::NodeType::ForStatement));
+    EXPECT_EQ(loop->get_line(), 3);
+}
+
+// An interface body takes generate constructs too (A.1.6
+// interface_or_generate_item).
+TEST(VerilogParserGenerate, bare_for_in_interface)
+{
+    const auto design = parse_design("interface bus #(parameter N = 2);\n"
+                                     "  logic [N-1:0] v, w;\n"
+                                     "  for (genvar i = 0; i < N; i++) begin : gb\n"
+                                     "    assign w[i] = v[i];\n"
+                                     "  end\n"
+                                     "endinterface\n",
+                                     /*sv_mode*/ true);
+    ASSERT_EQ(design.rc, 0);
+    ASSERT_EQ(design.interfaces.size(), 1u);
+}
