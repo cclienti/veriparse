@@ -285,6 +285,10 @@ AST::Arg::ListPtr create_args_decls(const std::list<port_info_t> &port_list,
 // AST::Interface enum.
 AST::Interface::Default_nettypeEnum to_interface_nettype(AST::Module::Default_nettypeEnum nt);
 
+// A one-item list holding a GenerateStatement around `construct`, at its
+// location: the region a generate construct outside one is given.
+AST::Node::ListPtr wrap_in_generate_region(const AST::Node::Ptr &construct);
+
 // Map a parsed port direction onto the ModportPort enum (a modport simple port
 // always carries an explicit keyword, so NONE cannot occur).
 AST::ModportPort::DirectionEnum to_modport_dir(direction_t d);
@@ -1815,6 +1819,25 @@ item:           standard_item
                 {
                     $$ = std::make_shared<AST::Node::List>();
                     $$->push_back(AST::to_node($1));
+                }
+
+                // A generate construct outside a generate region (IEEE
+                // 1800-2017 §27.3, A.1.4 module_common_item): the region is
+                // optional and makes no semantic difference, so the construct
+                // is given one of its own and every pass sees the same shape.
+        |       generate_if
+                {
+                    $$ = ParserHelpers::wrap_in_generate_region(AST::to_node($1));
+                }
+
+        |       generate_case
+                {
+                    $$ = ParserHelpers::wrap_in_generate_region(AST::to_node($1));
+                }
+
+        |       generate_for
+                {
+                    $$ = ParserHelpers::wrap_in_generate_region(AST::to_node($1));
                 }
         ;
 
@@ -6613,6 +6636,17 @@ namespace Veriparse {
                 case direction_t::INOUT:  return AST::ModportPort::DirectionEnum::INOUT;
                 default:                  return AST::ModportPort::DirectionEnum::INPUT;
                 }
+            }
+
+            AST::Node::ListPtr wrap_in_generate_region(const AST::Node::Ptr &construct) {
+                auto region = std::make_shared<AST::GenerateStatement>(construct->get_filename(),
+                                                                       construct->get_line());
+                auto items = std::make_shared<AST::Node::List>();
+                items->push_back(construct);
+                region->set_items(items);
+                auto list = std::make_shared<AST::Node::List>();
+                list->push_back(AST::to_node(region));
+                return list;
             }
 
             AST::Interface::Default_nettypeEnum
