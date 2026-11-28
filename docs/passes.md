@@ -203,6 +203,15 @@ Evaluates `if`/`case` conditions that are constant after folding and replaces th
 
 - Depends on `ExpressionEvaluation`.
 - Accepts an optional `FunctionMap`.
+- Dissolving the selected block of a generate conditional moves its
+  declarations into the enclosing scope, so they are renamed after the
+  block first — `blk__x`, or `genblk<n>__x` for an unnamed block (the
+  §27.6 name form; `<n>` counts the unnamed blocks dissolved in the
+  module) — with the references that bind to them; a nested `begin`/`fork`
+  block or subroutine that declares the name again keeps its own, and no
+  name declared anywhere in the module is reused. A block that declares
+  nothing renames nothing, and a procedural conditional's block is
+  spliced as it is (ADR-0018).
 
 ---
 

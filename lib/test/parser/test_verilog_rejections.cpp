@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdlib>
 #include <fstream>
 #include <string>
 
@@ -204,3 +205,60 @@ TEST(VerilogParserRejection, tf_list_shared_type_accepted)
 }
 
 } // namespace
+
+// Known gaps: constructs the parser handles wrongly today. Each test states
+// the expected result and is disabled until the construct is supported;
+// ctest lists it as not run, so the gap stays visible. A syntax error exits
+// the process, so each parse runs in a child whose exit code is asserted:
+// 0 for an accepted input, 1 for a rejected one.
+#define EXPECT_PARSE_EXIT(call, code)                                                              \
+    do {                                                                                           \
+        ::testing::FLAGS_gtest_death_test_style = "threadsafe";                                    \
+        EXPECT_EXIT(std::exit((call) == 0 ? 0 : 1), ::testing::ExitedWithCode(code), "");          \
+    } while(0)
+
+// IEEE 1800-2017 A.1.4 generate_block and §9.3.5: a label before `begin`
+// names the block, like `begin : name`. Today: a syntax error at the colon.
+TEST(KnownGap_Parser, DISABLED_label_before_begin)
+{
+    EXPECT_PARSE_EXIT(parse_sv("module t(input a, output y);\n"
+                               "  if (1) g : begin\n"
+                               "    assign y = a;\n"
+                               "  end\n"
+                               "endmodule\n"),
+                      0);
+}
+
+// A.1.4 generate_block, A.6.3 seq_block: a matching name after `end`.
+// Today: a syntax error at the colon.
+TEST(KnownGap_Parser, DISABLED_end_label)
+{
+    EXPECT_PARSE_EXIT(parse_sv("module t(input a, output reg y, output z);\n"
+                               "  if (1) begin : g\n"
+                               "    assign z = a;\n"
+                               "  end : g\n"
+                               "  always @* begin : p\n"
+                               "    y = a;\n"
+                               "  end : p\n"
+                               "endmodule\n"),
+                      0);
+}
+
+// A.1.11 package_item has no generate construct (§27.3: generate regions
+// "may only occur directly within a module"). Today a package accepts both
+// forms.
+TEST(KnownGap_Parser, DISABLED_generate_in_package)
+{
+    EXPECT_PARSE_EXIT(parse_sv("package p;\n"
+                               "  if (1) begin : g\n"
+                               "    localparam int K = 1;\n"
+                               "  end\n"
+                               "endpackage\n"),
+                      1);
+    EXPECT_PARSE_EXIT(parse_sv("package p;\n"
+                               "  generate\n"
+                               "    localparam int K = 1;\n"
+                               "  endgenerate\n"
+                               "endpackage\n"),
+                      1);
+}

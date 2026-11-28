@@ -49,12 +49,14 @@ generator already normalizes spacing and other layout.
 
 ## 4. Not covered
 
-- The `label : begin` generate block form (A.1.4 `generate_block`); only
-  `begin : label` is parsed, inside a region or not.
+- The `label : begin` generate block form and the `end : label` suffix
+  (A.1.4 `generate_block`); only `begin : label` is parsed, inside a
+  region or not. Tracked by `KnownGap_Parser.DISABLED_label_before_begin`
+  and `KnownGap_Parser.DISABLED_end_label`.
 - Packages share the module item grammar, so they accept a generate
-  construct, as they already accepted a generate region; §26.2
+  construct, as they already accepted a generate region; A.1.11
   `package_item` allows neither. Rejecting both is left to a separate
-  change.
+  change, tracked by `KnownGap_Parser.DISABLED_generate_in_package`.
 
 ## 5. Tests
 

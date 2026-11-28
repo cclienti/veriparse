@@ -1383,7 +1383,7 @@ Source:
               is_var: false
               is_const: false
               lifetime: NONE
-              name: u1_q_r
+              name: u1_gen_sel__q_r
               init:
                 Rvalue: null
               type:
@@ -1447,7 +1447,7 @@ Source:
                             Identifier:
                               filename: ../test/passes/transformations/testcases/genif_same_name0.v
                               line: 18
-                              name: u1_q_r
+                              name: u1_gen_sel__q_r
                               hier:
                                 HierName: null
                       right:
@@ -1505,7 +1505,7 @@ Source:
                     Identifier:
                       filename: ../test/passes/transformations/testcases/genif_same_name0.v
                       line: 20
-                      name: u1_q_r
+                      name: u1_gen_sel__q_r
                       hier:
                         HierName: null
               ldelay:

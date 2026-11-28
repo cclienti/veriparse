@@ -388,10 +388,12 @@ visible; the check applies only in the two §6.10 positions.
 
 **Not covered.** The port-expression-declaration case of §6.10 (the first
 bullet, ANSI headers of the form `.p(expr)`), primitive-instance terminal
-lists (no gate primitives are parsed), program and checker instances (not
-parsed), and the generate-block scope of a reference in an unbracketed
-generate-if branch, which veriparse does not give its own scope: the net
-then lands in the enclosing scope.
+lists (no gate primitives are parsed), and program and checker instances
+(not parsed). An unbracketed generate branch is a generate block of its
+own (A.1.4 `generate_block ::= generate_item | …`): the parser wraps it
+in an unnamed `Block`, so its references declare there, and
+`BranchSelection` keeps that net apart from a same-named one of the
+enclosing scope when it dissolves the block (ADR-0018).
 
 **Validation.** `PassesTransformation_ImplicitNet.*` (14 cases: a bare
 connection, a nested one, assignment left-hand sides, `default_nettype

@@ -6,11 +6,15 @@
 #include <veriparse/importers/yaml_importer.hpp>
 #include <veriparse/passes/transformations/module_flattener.hpp>
 #include <veriparse/passes/transformations/name_resolution.hpp>
+#include <veriparse/passes/transformations/default_resolution.hpp>
+#include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/passes/transformations/package_inliner.hpp>
 #include <veriparse/logger/logger.hpp>
 #include <gtest/gtest.h>
 #include <fstream>
 #include <iterator>
+#include <sstream>
+#include <string>
 
 using namespace Veriparse;
 
@@ -478,3 +482,81 @@ TEST(PassesTransformation_ModuleFlattener, iface_nested_actual0) { TEST_CORE_SV;
 TEST(PassesTransformation_ModuleFlattener, iface_err_nested_cycle0) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ModuleFlattener, iface_err_nested_member0) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ModuleFlattener, iface_err_nested_modport0) { TEST_ERROR_SV; }
+
+// Known gaps: legal designs that flatten wrongly or not at all today. Each
+// test states the expected result and is disabled until the construct is
+// supported; ctest lists it as not run, so the gap stays visible.
+namespace
+{
+
+struct Flattened
+{
+    int rc = 1;
+    std::string text; // the flattened top `t`, when flattening succeeds
+};
+
+// The veriflat front end on `text`: name and default resolution, then the
+// flattener on module `t`.
+Flattened flatten_design(const std::string &text, bool sv_mode = false)
+{
+    Flattened result;
+    Parser::Verilog verilog;
+    verilog.set_sv_mode(sv_mode);
+    std::istringstream stream(text);
+    if(verilog.parse(stream) != 0 || !verilog.get_source()) {
+        return result;
+    }
+    const std::vector<AST::Node::Ptr> sources{verilog.get_source()};
+    if(Passes::Transformations::NameResolution().run_design(sources) != 0 ||
+       Passes::Transformations::DefaultResolution(sv_mode).run_design(sources) != 0) {
+        return result;
+    }
+    Passes::Analysis::Module::ModulesMap modules_map;
+    Passes::Analysis::Module::get_module_dictionary(verilog.get_source(), modules_map);
+    if(modules_map.count("t") != 1) {
+        return result;
+    }
+    Passes::Transformations::ModuleFlattener flattener(AST::ParamArg::ListPtr(), modules_map);
+    Passes::Analysis::UniqueDeclaration::seed(0);
+    result.rc = flattener.run(modules_map["t"]);
+    if(result.rc == 0) {
+        result.text = Generators::VerilogGenerator().render(modules_map["t"]);
+    }
+    return result;
+}
+
+} // namespace
+
+// A function declared in a generate block is local to it (IEEE 1800-2017
+// §27.5) and may share a name with one of the module. Today the block's is
+// moved into the module unrenamed: "function f already declared".
+TEST(KnownGap_ModuleFlattener, DISABLED_generate_block_function)
+{
+    const auto r = flatten_design("module t(input a, output y0, output y1);\n"
+                                  "  function f(input i); f = i; endfunction\n"
+                                  "  generate if (1) begin : g\n"
+                                  "    function f(input i); f = ~i; endfunction\n"
+                                  "    assign y0 = f(a);\n"
+                                  "  end endgenerate\n"
+                                  "  assign y1 = f(a);\n"
+                                  "endmodule\n");
+    ASSERT_EQ(r.rc, 0);
+}
+
+// A hierarchical name into a generate block (§27.5, §23.6), from inside the
+// block or from the module. Today both flatten to an undeclared `m_`.
+TEST(KnownGap_ModuleFlattener, DISABLED_generate_block_hierarchical_name)
+{
+    const auto r = flatten_design("module t(input a, output y0, output y1);\n"
+                                  "  generate if (1) begin : blk\n"
+                                  "    wire m;\n"
+                                  "    assign blk.m = a;\n"
+                                  "    assign y0 = blk.m;\n"
+                                  "  end endgenerate\n"
+                                  "  assign y1 = blk.m;\n"
+                                  "endmodule\n");
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("assign blk__m = a;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign y0 = blk__m;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign y1 = blk__m;"), std::string::npos) << r.text;
+}
