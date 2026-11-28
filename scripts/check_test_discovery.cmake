@@ -44,14 +44,17 @@ foreach(binary IN LISTS binaries)
 
   # Suite lines are unindented and end in '.'; case lines are indented. The
   # binaries also log to stdout, but those lines start with '[' and match neither.
+  # gtest_discover_tests registers a disabled case without its DISABLED_
+  # prefix (suite or case), so the prefix is dropped here too.
   string(REPLACE ";" "\\;" listing "${listing}")
   string(REPLACE "\n" ";" listing "${listing}")
   set(defined "")
   foreach(line IN LISTS listing)
     if(line MATCHES "^([A-Za-z_][A-Za-z0-9_/]*)\\.[ \t]*$")
-      set(suite "${CMAKE_MATCH_1}")
+      string(REGEX REPLACE "^DISABLED_" "" suite "${CMAKE_MATCH_1}")
     elseif(line MATCHES "^[ \t]+([A-Za-z_][A-Za-z0-9_/]*)")
-      list(APPEND defined "${suite}.${CMAKE_MATCH_1}")
+      string(REGEX REPLACE "^DISABLED_" "" case "${CMAKE_MATCH_1}")
+      list(APPEND defined "${suite}.${case}")
     endif()
   endforeach()
 

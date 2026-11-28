@@ -7,6 +7,8 @@
 #include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/logger/logger.hpp>
 
+#include <vector>
+
 namespace Veriparse
 {
 namespace Passes
@@ -16,10 +18,195 @@ namespace Transformations
 
 BranchSelection::BranchSelection(const FunctionMap &function_map) : m_function_map(function_map) {}
 
+namespace
+{
+
+using RenameMap = std::map<std::string, std::string>;
+
+// The declarations a block item list makes in its own scope, attributes
+// (a Pragmalist around the item) looked through.
+void collect_own_declarations(const AST::Node::ListPtr &items,
+                              std::vector<AST::Declaration::Ptr> &out)
+{
+    if(!items) {
+        return;
+    }
+    for(const AST::Node::Ptr &item : *items) {
+        if(!item) {
+            continue;
+        }
+        if(item->is_node_category(AST::NodeType::Declaration)) {
+            out.push_back(AST::cast_to<AST::Declaration>(item));
+        } else if(item->is_node_type(AST::NodeType::Pragmalist)) {
+            collect_own_declarations(AST::cast_to<AST::Pragmalist>(item)->get_statements(), out);
+        }
+    }
+}
+
+// The names a nested scope declares for itself, which hide the renamed ones
+// inside it.
+std::vector<std::string> names_hidden_by(const AST::Node::Ptr &node)
+{
+    std::vector<std::string> names;
+    std::vector<AST::Declaration::Ptr> decls;
+    if(node->is_node_type(AST::NodeType::Block)) {
+        collect_own_declarations(AST::cast_to<AST::Block>(node)->get_statements(), decls);
+    } else if(node->is_node_type(AST::NodeType::ParallelBlock)) {
+        collect_own_declarations(AST::cast_to<AST::ParallelBlock>(node)->get_statements(), decls);
+    } else if(node->is_node_type(AST::NodeType::Function) ||
+              node->is_node_type(AST::NodeType::Task)) {
+        const bool is_function = node->is_node_type(AST::NodeType::Function);
+        const auto args = is_function ? AST::cast_to<AST::Function>(node)->get_args()
+                                      : AST::cast_to<AST::Task>(node)->get_args();
+        if(args) {
+            for(const auto &arg : *args) {
+                decls.push_back(arg);
+            }
+        }
+        collect_own_declarations(is_function ? AST::cast_to<AST::Function>(node)->get_statements()
+                                             : AST::cast_to<AST::Task>(node)->get_statements(),
+                                 decls);
+        if(is_function) {
+            names.push_back(AST::cast_to<AST::Function>(node)->get_name());
+        }
+    }
+    for(const auto &decl : decls) {
+        names.push_back(decl->get_name());
+    }
+    return names;
+}
+
+// Renames the unscoped identifiers under `node` that bind to a renamed
+// declaration, except where a nested scope declares the name again.
+void rename_references(const AST::Node::Ptr &node, const RenameMap &renames)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::Identifier)) {
+        const auto &id = AST::cast_to<AST::Identifier>(node);
+        const auto &scope = id->get_scope();
+        if(!id->get_hier() && (!scope || scope->empty())) {
+            const auto it = renames.find(id->get_name());
+            if(it != renames.end()) {
+                id->set_name(it->second);
+            }
+        }
+        return;
+    }
+    const std::vector<std::string> hidden = names_hidden_by(node);
+    const RenameMap *active = &renames;
+    RenameMap narrowed;
+    if(!hidden.empty()) {
+        narrowed = renames;
+        for(const auto &name : hidden) {
+            narrowed.erase(name);
+        }
+        active = &narrowed;
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        rename_references(child, *active);
+    }
+}
+
+// Every declaration name under `node`, those local to a subroutine or a
+// block included: a renamed declaration must not take any of them.
+void collect_all_declared(const AST::Node::Ptr &node,
+                          Analysis::UniqueDeclaration::IdentifierSet &out)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_category(AST::NodeType::Declaration)) {
+        out.insert(AST::cast_to<AST::Declaration>(node)->get_name());
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        collect_all_declared(child, out);
+    }
+}
+
+// A process or a subroutine: the conditionals inside it are procedural.
+bool is_procedural_context(const AST::Node::Ptr &node)
+{
+    switch(node->get_node_type()) {
+    case AST::NodeType::Initial:
+    case AST::NodeType::Always:
+    case AST::NodeType::AlwaysFF:
+    case AST::NodeType::AlwaysComb:
+    case AST::NodeType::AlwaysLatch:
+    case AST::NodeType::Function:
+    case AST::NodeType::Task:
+        return true;
+    default:
+        return false;
+    }
+}
+
+} // namespace
+
+int BranchSelection::run(AST::Node::Ptr node)
+{
+    m_declared.clear();
+    m_unnamed_blocks = 0;
+    m_procedural_depth = 0;
+    m_localized.clear();
+    if(Analysis::UniqueDeclaration::analyze(node, m_declared)) {
+        return 1;
+    }
+    collect_all_declared(node, m_declared);
+    return process(node, nullptr);
+}
+
+void BranchSelection::localize_declarations(const AST::Node::Ptr &branch)
+{
+    if(m_procedural_depth != 0 || !branch || !branch->is_node_type(AST::NodeType::Block) ||
+       !m_localized.insert(branch).second) {
+        return;
+    }
+    const auto &block = AST::cast_to<AST::Block>(branch);
+    std::vector<AST::Declaration::Ptr> decls;
+    collect_own_declarations(block->get_statements(), decls);
+    if(decls.empty()) {
+        return;
+    }
+
+    std::string prefix = block->get_scope();
+    if(prefix.empty()) {
+        prefix = "genblk" + std::to_string(++m_unnamed_blocks);
+    }
+
+    RenameMap renames;
+    for(const auto &decl : decls) {
+        const std::string name = decl->get_name();
+        std::string renamed = prefix + "__" + name;
+        if(Analysis::UniqueDeclaration::identifier_declaration_exists(renamed, m_declared)) {
+            renamed = Analysis::UniqueDeclaration::get_unique_identifier(renamed, m_declared);
+        } else {
+            m_declared.emplace(renamed);
+        }
+        LOG_DEBUG_N(decl) << "dissolving block '" << prefix << "': " << name << " -> " << renamed;
+        decl->set_name(renamed);
+        renames.emplace(name, renamed);
+    }
+    const AST::Node::ListPtr children = block->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        rename_references(child, renames);
+    }
+}
+
 int BranchSelection::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 {
     if(!node) {
         return 0;
+    }
+
+    if(is_procedural_context(node)) {
+        ++m_procedural_depth;
+        const int ret = recurse_in_childs(node);
+        --m_procedural_depth;
+        return ret;
     }
 
     if(node->is_node_type(AST::NodeType::IfStatement)) {
@@ -29,12 +216,12 @@ int BranchSelection::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 
         if(cond_node) {
             if(cond_node->is_node_type(AST::NodeType::IntConstN)) {
-                AST::Node::Ptr stmt;
-                if(AST::cast_to<AST::IntConstN>(cond_node)->get_value() != 0) {
-                    pickup_statements(parent, node, if_node->get_true_statement());
-                } else {
-                    pickup_statements(parent, node, if_node->get_false_statement());
-                }
+                const AST::Node::Ptr selected =
+                    AST::cast_to<AST::IntConstN>(cond_node)->get_value() != 0
+                        ? if_node->get_true_statement()
+                        : if_node->get_false_statement();
+                localize_declarations(selected);
+                pickup_statements(parent, node, selected);
                 // Recurse in branch selected to find nested statements to
                 // process.
                 return recurse_in_childs(parent);
@@ -85,6 +272,7 @@ int BranchSelection::process(AST::Node::Ptr node, AST::Node::Ptr parent)
             }
 
             if(selected_case) {
+                localize_declarations(selected_case);
                 pickup_statements(parent, node, selected_case);
                 // Recurse in branch selected to find nested statements to process.
                 return recurse_in_childs(parent);

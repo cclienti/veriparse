@@ -5,7 +5,12 @@
 
 #include <veriparse/passes/transformations/transformation_base.hpp>
 #include <veriparse/passes/analysis/module.hpp>
+#include <veriparse/passes/analysis/unique_declaration.hpp>
 #include <veriparse/AST/nodes.hpp>
+
+#include <map>
+#include <set>
+#include <string>
 
 namespace Veriparse
 {
@@ -23,14 +28,38 @@ public:
 
     BranchSelection(const FunctionMap &function_map);
 
+    /**
+     * @return zero on success.
+     */
+    virtual int run(AST::Node::Ptr node) override;
+
 private:
     /**
      * @return zero on success.
      */
     virtual int process(AST::Node::Ptr node, AST::Node::Ptr parent) override;
 
+    /**
+     * A generate conditional's selected block is dissolved into the
+     * enclosing scope: its own declarations are renamed after it first
+     * ("blk__x"; an unnamed block takes "genblk<n>", the IEEE 1800-2017
+     * §27.6 name form, <n> counting the unnamed blocks dissolved in the
+     * module), so they cannot clash with a name of that scope, and so are
+     * the references that bind to them. A procedural conditional's block is
+     * spliced as it is.
+     */
+    void localize_declarations(const AST::Node::Ptr &branch);
+
 private:
     FunctionMap m_function_map;
+    Analysis::UniqueDeclaration::IdentifierSet m_declared;
+    unsigned m_unnamed_blocks = 0;
+    // Nesting depth of processes and subroutines being walked.
+    int m_procedural_depth = 0;
+    // A conditional already resolved may be reached again once its parent
+    // is walked anew; its block is renamed once. Owning the blocks keeps a
+    // freed block's address from being taken for one already renamed.
+    std::set<AST::Node::Ptr> m_localized;
 };
 
 } // namespace Transformations
