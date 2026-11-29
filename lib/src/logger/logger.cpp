@@ -7,7 +7,6 @@
 #include <boost/log/expressions.hpp>
 #include <boost/log/sinks/sync_frontend.hpp>
 #include <boost/log/sinks/text_ostream_backend.hpp>
-#include <boost/log/sinks/text_file_backend.hpp>
 #include <boost/log/sources/severity_logger.hpp>
 #include <boost/log/support/date_time.hpp>
 #include <boost/log/trivial.hpp>
@@ -15,6 +14,7 @@
 #include <boost/log/utility/setup/common_attributes.hpp>
 #include <boost/make_shared.hpp>
 
+#include <cerrno>
 #include <fstream>
 #include <cstddef>
 
@@ -103,24 +103,32 @@ void add_stream_sink(std::shared_ptr<std::ostringstream> oss)
 }
 
 // add a text file sink
-void add_text_sink(std::string const &filename)
+std::error_code add_text_sink(std::string const &filename)
 {
-    typedef boost::log::sinks::synchronous_sink<boost::log::sinks::text_file_backend> file_sink_t;
-    boost::shared_ptr<boost::log::sinks::text_file_backend> file_backend =
-        boost::make_shared<boost::log::sinks::text_file_backend>(
-            boost::log::keywords::file_name = filename.c_str(),
-            boost::log::keywords::rotation_size = 10 * 1024 * 1024);
-    boost::shared_ptr<file_sink_t> file_sink = boost::make_shared<file_sink_t>(file_backend);
+    // The file is opened here, not by the first record as a text-file
+    // backend would: a file that cannot be opened is reported now, and its
+    // name is taken literally, not as a %-pattern.
+    errno = 0;
+    auto file = boost::make_shared<std::ofstream>(filename);
+    if(!*file) {
+        return errno != 0 ? std::error_code(errno, std::generic_category())
+                          : std::make_error_code(std::io_errc::stream);
+    }
 
+    typedef boost::log::sinks::synchronous_sink<boost::log::sinks::text_ostream_backend>
+        file_sink_t;
+    boost::shared_ptr<file_sink_t> file_sink = boost::make_shared<file_sink_t>();
+    file_sink->locked_backend()->add_stream(file);
     file_sink->set_formatter(logger_get_formatter());
 
     // Set debug level
     file_sink->set_filter(severity >= severity_level);
 
     // Enable auto-flushing after each log record written
-    file_backend->auto_flush(true);
+    file_sink->locked_backend()->auto_flush(true);
 
     boost::log::core::get()->add_sink(file_sink);
+    return {};
 }
 
 void flush(void) { boost::log::core::get()->flush(); }

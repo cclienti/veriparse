@@ -8,6 +8,8 @@
 #include <memory>
 #include <sstream>
 #include <ostream>
+#include <string>
+#include <system_error>
 
 #ifdef __GNUC__
 #define VERIPARSE_FUNCTION_NAME __PRETTY_FUNCTION__
@@ -84,7 +86,11 @@ BOOST_LOG_GLOBAL_LOGGER(
 /// stdout free for a tool's actual data output.
 void add_stderr_sink(void);
 void add_stream_sink(std::shared_ptr<std::ostringstream> oss);
-void add_text_sink(std::string const &filename);
+/// Log records to the file `filename`, taken literally. The file is opened
+/// by the first record, so it is checked here: when it cannot be opened for
+/// writing (a missing directory, no permission) no sink is added and the
+/// reason is returned; an empty error_code means the sink was added.
+std::error_code add_text_sink(std::string const &filename);
 void flush(void);
 void remove_all_sinks(void);
 

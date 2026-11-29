@@ -27,8 +27,11 @@ options:
 
 `veripp` exits 0 when preprocessing succeeded and its output was written, and
 non-zero otherwise. Without `-o` the output streams to stdout as it is
-produced, and a failed write to it exits 1. With `-o`, the file is written
-only by a successful run:
+produced, and a failed write to it exits 1. A `--log` file that cannot be
+opened is an error too: the tool reports it on stderr and exits 1 before
+doing any work.
+
+With `-o`, the file is written only by a successful run:
 
 Before writing, the tool checks that every output file can be opened for
 writing, without truncating any, and that no two outputs are the same file.

@@ -121,11 +121,8 @@ static int veriflat(int argc, char *argv[])
     // ready before the notify() below can raise — and log its errors.
     //---------------------------------------------------------
 
-    Veriparse::Logger::remove_all_sinks();
-    if(vm.count("log")) {
-        Veriparse::Logger::add_text_sink(vm["log"].as<std::string>());
-    } else {
-        Veriparse::Logger::add_stderr_sink();
+    if(!setup_logging(vm.count("log") ? vm["log"].as<std::string>() : std::string())) {
+        return 1;
     }
 
     if(vm.count("help")) {

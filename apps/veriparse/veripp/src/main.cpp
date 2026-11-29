@@ -97,11 +97,8 @@ static int veripp(int argc, char *argv[])
     // by default, or to FILE when --log FILE is given.
     //-----------------------------------------------------------
 
-    Veriparse::Logger::remove_all_sinks();
-    if(!log_file.empty()) {
-        Veriparse::Logger::add_text_sink(log_file);
-    } else {
-        Veriparse::Logger::add_stderr_sink();
+    if(!setup_logging(log_file)) {
+        return 1;
     }
 
     LOG_INFO << "Veriparse version: " << Veriparse::Version::get_version() << " - "

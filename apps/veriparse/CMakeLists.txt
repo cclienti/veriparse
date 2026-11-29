@@ -699,4 +699,25 @@ if(NOT WIN32)
                    && rejects $<TARGET_FILE:veridump> -t plain ${_cli_plain}")
   set_tests_properties(test_cli_bad_option PROPERTIES LABELS unittest)
 
+  # A --log file that cannot be opened is an error too: the tool says so on
+  # stderr and exits 1 before doing any work, instead of dropping every
+  # record in silence and exiting 0. A writable one receives the log, under
+  # its name taken literally -- '%' is no pattern.
+  set(_cli_log ${CMAKE_CURRENT_BINARY_DIR}/cli_log)
+  add_test(NAME test_cli_unwritable_log
+           COMMAND sh -c "rm -rf ${_cli_log} && mkdir ${_cli_log} && cd ${_cli_log} \
+                   && run() { tool=$1; shift; \
+                        $tool \"$@\" --log no_such_dir/x.log -o bad.out ${_cli_plain} 2> err.txt; \
+                        test $? -eq 1 && test ! -e bad.out && grep -q 'cannot write log file' err.txt \
+                        && $tool \"$@\" --log good.log -o good.out ${_cli_plain} \
+                        && grep -q 'Veriparse version' good.log && rm good.log; } \
+                   && run $<TARGET_FILE:verilower> --sv -t plain \
+                   && run $<TARGET_FILE:veriflat> --sv -t plain \
+                   && run $<TARGET_FILE:veriobf> --sv \
+                   && run $<TARGET_FILE:veridump> --sv \
+                   && run $<TARGET_FILE:veripp> \
+                   && $<TARGET_FILE:veriflat> --sv -t plain --log 'run%N.log' -o pct.v ${_cli_plain} \
+                   && grep -q 'Veriparse version' 'run%N.log' && test ! -e run0.log")
+  set_tests_properties(test_cli_unwritable_log PROPERTIES LABELS unittest)
+
 endif()
