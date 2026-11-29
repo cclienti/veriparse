@@ -11,7 +11,8 @@ project (veridump)
 ########################################
 
 file (GLOB source_files
-  src/main.cpp)
+  src/main.cpp
+  ../common/tool_output.cpp)
 
 
 ########################################
@@ -19,6 +20,7 @@ file (GLOB source_files
 ########################################
 
 add_executable (veridump ${source_files})
+target_include_directories (veridump PRIVATE ../common)
 target_link_libraries (veridump veriparse_static)
 target_link_libraries (veridump Boost::program_options Boost::filesystem)
 

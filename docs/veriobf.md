@@ -37,6 +37,22 @@ options:
 - `--seed` makes the random naming reproducible: the same seed on the same
   input yields the same output.
 
+## Exit status
+
+`veriobf` exits 0 when it wrote the obfuscated design to `-o`, 1 when that
+file cannot be written, and non-zero on any other failure.
+
+Before writing, the tool checks that every output file can be opened for
+writing, without truncating any, and that no two outputs are the same file.
+If not — a directory does not exist, a file is read-only — the tool reports
+why and exits 1, and no file is touched: an existing one keeps its content
+and its date. The files are then written in place, so a symbolic link is
+followed and an existing file keeps its permissions and links. A stream — a
+named pipe, or `/dev/stdout` whatever it is redirected to — is opened once
+and appended to. If a write fails part way (a full disk), the tool exits 1
+and discards the files it wrote or created rather than leave them
+incomplete: it deletes them, or empties one that other hard links share.
+
 ## Example
 
 ```sh

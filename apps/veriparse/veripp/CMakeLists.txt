@@ -11,7 +11,8 @@ project (veripp)
 ########################################
 
 file (GLOB source_files
-  src/main.cpp)
+  src/main.cpp
+  ../common/tool_output.cpp)
 
 
 ########################################
@@ -19,6 +20,7 @@ file (GLOB source_files
 ########################################
 
 add_executable (veripp ${source_files})
+target_include_directories (veripp PRIVATE ../common)
 target_link_libraries (veripp veriparse_static)
 target_link_libraries (veripp Boost::program_options Boost::filesystem)
 

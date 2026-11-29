@@ -10,13 +10,20 @@ namespace Veriparse
 namespace Generators
 {
 
-void DotGenerator::save_dot(const std::string &dot, const std::string &filename)
+std::string DotGenerator::to_digraph(const std::string &dot)
+{
+    return "digraph G {\n"
+           "\trankdir=LR;\n"
+           "\tnode [shape=plaintext];\n" +
+           dot + "}\n";
+}
+
+bool DotGenerator::save_dot(const std::string &dot, const std::string &filename)
 {
     std::ofstream fout(filename);
-    fout << "digraph G {\n"
-         << "\trankdir=LR;\n"
-         << "\tnode [shape=plaintext];\n"
-         << dot << "}" << std::endl;
+    fout << to_digraph(dot);
+    fout.close();
+    return !fout.fail();
 }
 
 std::string DotGenerator::render_node(const AST::Node::Ptr node) const

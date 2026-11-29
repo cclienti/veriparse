@@ -11,7 +11,12 @@ namespace Generators {
 
 class DotGenerator : public GeneratorBase<std::string> {
 public:
-	static void save_dot(const std::string &dot, const std::string &filename);
+	/// The digraph document around the nodes and edges `render` returns.
+	static std::string to_digraph(const std::string &dot);
+
+	/// Writes `to_digraph(dot)` into `filename`.
+	/// @return false when the file could not be opened or written.
+	[[nodiscard]] static bool save_dot(const std::string &dot, const std::string &filename);
 
 private:
 	virtual std::string render_node(const AST::Node::Ptr node) const;

@@ -5,11 +5,14 @@
 #include <veriparse/parser/preprocessor.hpp>
 #include <veriparse/version.hpp>
 
+#include "tool_output.hpp"
+
 #include <boost/filesystem.hpp>
 #include <boost/program_options.hpp>
 
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -111,18 +114,23 @@ static int veripp(int argc, char *argv[])
     Veriparse::Parser::Preprocessor pp;
     pp.apply(opts);
 
-    std::ofstream fout;
-    std::ostream *out = &std::cout;
-    if(!output.empty()) {
-        fout.open(output);
-        if(!fout) {
-            std::cerr << "error: cannot open output file: " << output << std::endl;
+    if(output.empty()) {
+        const int ret = pp.preprocess(inputs, std::cout);
+        std::cout.flush();
+        if(!std::cout) {
+            LOG_ERROR << "cannot write the preprocessed output to stdout";
             return 1;
         }
-        out = &fout;
+        return ret;
     }
 
-    return pp.preprocess(inputs, *out);
+    // The output file is replaced only by a complete, successful run.
+    std::ostringstream text;
+    const int ret = pp.preprocess(inputs, text);
+    if(ret != 0) {
+        return ret;
+    }
+    return write_output_file(output, text.str()) ? 0 : 1;
 }
 
 int main(int argc, char *argv[]) { return veripp(argc, argv); }

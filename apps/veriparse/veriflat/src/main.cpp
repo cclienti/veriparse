@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include "config.hpp"
+#include "tool_output.hpp"
 #include "parameters_overloading.hpp"
 
 #include <veriparse/logger/logger.hpp>
@@ -380,8 +381,9 @@ static int veriflat(int argc, char *argv[])
     }
 
     const std::string str = Veriparse::Generators::VerilogGenerator().render(module);
-    std::ofstream fout(config.output);
-    fout << str << std::endl;
+    if(!write_output_file(config.output, str + "\n")) {
+        return 1;
+    }
 
     return 0;
 }
