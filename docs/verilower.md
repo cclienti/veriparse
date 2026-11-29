@@ -170,6 +170,28 @@ instantiation at its own parameterization.
 
 ---
 
+## Exit status
+
+`verilower` exits 0 when it wrote every file it was asked for (`-o`, the
+state map, `--fsm-dot`), 1 when one of them cannot be written, and non-zero
+on any other failure. The files of one run are checked together before any
+is written, so a failure — say, `--state-map` in a missing directory —
+leaves the previous `-o` file untouched rather than fresh beside a missing
+state map. With `-o` naming a stream (`/dev/stdout`), the default state map
+`<output>.fsm.json` has nowhere to go and is not written; pass `--state-map`
+to get one.
+
+Before writing, the tool checks that every output file can be opened for
+writing, without truncating any, and that no two outputs are the same file.
+If not — a directory does not exist, a file is read-only — the tool reports
+why and exits 1, and no file is touched: an existing one keeps its content
+and its date. The files are then written in place, so a symbolic link is
+followed and an existing file keeps its permissions and links. A stream — a
+named pipe, or `/dev/stdout` whatever it is redirected to — is opened once
+and appended to. If a write fails part way (a full disk), the tool exits 1
+and discards the files it wrote or created rather than leave them
+incomplete: it deletes them, or empties one that other hard links share.
+
 ## The input contract
 
 A process is compiled if and only if it is marked:

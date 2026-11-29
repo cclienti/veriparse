@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include "config.hpp"
+#include "tool_output.hpp"
 
 #include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/logger/logger.hpp>
@@ -178,11 +179,12 @@ static int veriobf(int argc, char *argv[])
     // Write the result into the output file
     //---------------------------------------------------------
 
-    std::ofstream fout(config.output);
-
+    std::string text;
     for(const auto &module : modules_map) {
-        const std::string str = Veriparse::Generators::VerilogGenerator().render(module.second);
-        fout << str << std::endl;
+        text += Veriparse::Generators::VerilogGenerator().render(module.second) + "\n";
+    }
+    if(!write_output_file(config.output, text)) {
+        return 1;
     }
 
     return 0;

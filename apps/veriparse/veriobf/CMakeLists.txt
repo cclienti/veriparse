@@ -11,7 +11,8 @@ project (veriobf)
 ########################################
 
 file (GLOB source_files
-  src/main.cpp)
+  src/main.cpp
+  ../common/tool_output.cpp)
 
 
 ########################################
@@ -19,6 +20,7 @@ file (GLOB source_files
 ########################################
 
 add_executable (veriobf ${source_files})
+target_include_directories (veriobf PRIVATE ../common)
 target_link_libraries (veriobf veriparse_static)
 target_link_libraries (veriobf Boost::program_options Boost::filesystem)
 

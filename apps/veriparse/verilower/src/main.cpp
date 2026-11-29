@@ -2,6 +2,7 @@
 // Copyright (C) 2013-2026 Christophe Clienti
 #include "config.hpp"
 #include "report.hpp"
+#include "tool_output.hpp"
 #include "parameters_overloading.hpp"
 
 #include <veriparse/logger/logger.hpp>
@@ -304,31 +305,48 @@ static int verilower(int argc, char *argv[])
     }
 
     //---------------------------------------------------------
-    // Write the result into the output file
+    // Write the result into the output file. The files of the run are
+    // checked together before any is written: a failure leaves none of them
+    // changed, so a build never sees a fresh output beside a missing one.
     //---------------------------------------------------------
 
+    OutputFiles outputs;
     const std::string str = Veriparse::Generators::VerilogGenerator().render(module);
-    std::ofstream fout(config.output);
-    fout << str << std::endl;
+    outputs.add(config.output, str + "\n");
 
     //---------------------------------------------------------
     // The §10.2 state map: JSON is the canonical record of what the source
     // does not state — encoding, naming, the reset contract. The graphviz
     // view is printed from the same report: states as circles, the reset
     // entry as a double circle, guards on the edges, the register updates
-    // only on request.
+    // only on request. The default path sits beside the output, which a
+    // stream does not have: `-o /dev/stdout` writes no default map.
     //---------------------------------------------------------
 
-    if(!fsm_report.processes.empty() || !config.state_map.empty()) {
-        const std::string map_path =
-            config.state_map.empty() ? config.output + ".fsm.json" : config.state_map;
-        std::ofstream json(map_path);
-        json << render_state_map(fsm_report);
+    bool write_map = !config.state_map.empty();
+    std::string map_path = config.state_map;
+    if(!write_map && !fsm_report.processes.empty()) {
+        if(!is_stream_output(config.output)) {
+            write_map = true;
+            map_path = config.output + ".fsm.json";
+        } else {
+            LOG_INFO << "no state map: " << config.output
+                     << " is a stream; pass --state-map to write one";
+        }
+    }
+    if(write_map) {
+        outputs.add(map_path, render_state_map(fsm_report));
+    }
+    if(!config.fsm_dot.empty()) {
+        outputs.add(config.fsm_dot, render_fsm_dot(fsm_report, config.fsm_dot_values));
+    }
+    if(!outputs.commit()) {
+        return 1;
+    }
+    if(write_map) {
         LOG_INFO << "state map written to " << map_path;
     }
     if(!config.fsm_dot.empty()) {
-        std::ofstream dot(config.fsm_dot);
-        dot << render_fsm_dot(fsm_report, config.fsm_dot_values);
         LOG_INFO << "graphviz view written to " << config.fsm_dot;
     }
 

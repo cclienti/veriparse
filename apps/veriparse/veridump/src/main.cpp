@@ -9,6 +9,8 @@
 #include <veriparse/version.hpp>
 #include <yaml-cpp/yaml.h>
 
+#include "tool_output.hpp"
+
 #include <boost/filesystem.hpp>
 #include <boost/program_options.hpp>
 
@@ -172,19 +174,14 @@ static int veridump(int argc, char *argv[])
         emitter << Veriparse::Generators::YAMLGenerator().render(source);
         result = emitter.c_str();
     } else {
-        // dot: use the AST tree dot method
-        // dot: use save_dot to get the proper digraph wrapper
-        Veriparse::Generators::DotGenerator::save_dot(
-            Veriparse::Generators::DotGenerator().render(source), output);
-        return 0;
+        // The AST tree dot rendering, inside its digraph document.
+        result = Veriparse::Generators::DotGenerator::to_digraph(
+            Veriparse::Generators::DotGenerator().render(source));
     }
 
-    std::ofstream fout(output);
-    if(!fout) {
-        LOG_ERROR << "cannot open output file: " << output;
+    if(!write_output_file(output, format == "yaml" ? result + "\n" : result)) {
         return 1;
     }
-    fout << result << "\n";
 
     return 0;
 }

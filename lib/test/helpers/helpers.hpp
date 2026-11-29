@@ -10,6 +10,7 @@
 #include <veriparse/logger/logger.hpp>
 #include <veriparse/version.hpp>
 #include <boost/filesystem.hpp>
+#include <gtest/gtest.h>
 #include <fstream>
 #include <cstdlib>
 #include <set>
@@ -126,7 +127,9 @@ public:
     void render_node_to_dot_file(AST::Node::Ptr node, const std::string &filename)
     {
         std::string dot = Generators::DotGenerator().render(node);
-        Generators::DotGenerator::save_dot(dot, filename);
+        if(!Generators::DotGenerator::save_dot(dot, filename)) {
+            ADD_FAILURE() << "cannot write dot file '" << filename << "'";
+        }
     }
 
     template <typename TNodeListPtr>

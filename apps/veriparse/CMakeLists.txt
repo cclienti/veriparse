@@ -584,4 +584,100 @@ if(NOT WIN32)
     endif()
   endif()
 
+  # An output file that cannot be written -- here, in a directory that does
+  # not exist -- is an error: every file a tool is asked to write must exit 1
+  # with a message, never 0 with no file. Exit code 1 exactly, so a crash
+  # does not pass; each tool is also run with a writable path, so a failure
+  # for another reason (an option, a parse error) cannot pass either. A run
+  # that fails replaces none of its files: verilower failing on its state
+  # map leaves an existing -o file as it was.
+  set(_cli_plain ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/plain/src/plain.sv)
+  set(_cli_dir ${CMAKE_CURRENT_BINARY_DIR}/cli_output)
+  set(_cli_nodir ${_cli_dir}/no_such_dir)
+  add_test(NAME test_cli_unwritable_output
+           COMMAND sh -c "rm -rf ${_cli_dir} && mkdir ${_cli_dir}; \
+                   fails() { \"$@\" > /dev/null 2>&1; test $? -eq 1; }; \
+                   writes() { out=$1; shift; \"$@\" > /dev/null 2>&1 && test -s $out; }; \
+                   fails $<TARGET_FILE:verilower> --sv -t plain -o ${_cli_nodir}/out.v ${_cli_plain} \
+                   && fails $<TARGET_FILE:verilower> --sv -t plain -o ${_cli_dir}/lower.v \
+                      --state-map ${_cli_nodir}/plain.json ${_cli_plain} \
+                   && fails $<TARGET_FILE:verilower> --sv -t plain -o ${_cli_dir}/lower.v \
+                      --fsm-dot ${_cli_nodir}/plain.dot ${_cli_plain} \
+                   && test ! -e ${_cli_dir}/lower.v \
+                   && writes ${_cli_dir}/lower.v $<TARGET_FILE:verilower> --sv -t plain \
+                      -o ${_cli_dir}/lower.v --state-map ${_cli_dir}/plain.json \
+                      --fsm-dot ${_cli_dir}/plain.dot ${_cli_plain} \
+                   && test -s ${_cli_dir}/plain.json && test -s ${_cli_dir}/plain.dot \
+                   && echo kept > ${_cli_dir}/lower.v \
+                   && fails $<TARGET_FILE:verilower> --sv -t plain -o ${_cli_dir}/lower.v \
+                      --state-map ${_cli_nodir}/plain.json ${_cli_plain} \
+                   && test \"$(cat ${_cli_dir}/lower.v)\" = kept \
+                   && fails $<TARGET_FILE:veriflat> --sv -t plain -o ${_cli_nodir}/out.v ${_cli_plain} \
+                   && writes ${_cli_dir}/flat.v $<TARGET_FILE:veriflat> --sv -t plain \
+                      -o ${_cli_dir}/flat.v ${_cli_plain} \
+                   && fails $<TARGET_FILE:veriobf> --sv -o ${_cli_nodir}/out.v ${_cli_plain} \
+                   && writes ${_cli_dir}/obf.v $<TARGET_FILE:veriobf> --sv -o ${_cli_dir}/obf.v ${_cli_plain} \
+                   && fails $<TARGET_FILE:veridump> --sv -o ${_cli_nodir}/out.yaml ${_cli_plain} \
+                   && writes ${_cli_dir}/dump.yaml $<TARGET_FILE:veridump> --sv \
+                      -o ${_cli_dir}/dump.yaml ${_cli_plain} \
+                   && fails $<TARGET_FILE:veridump> --sv -f dot -o ${_cli_nodir}/out.dot ${_cli_plain} \
+                   && writes ${_cli_dir}/dump.dot $<TARGET_FILE:veridump> --sv -f dot \
+                      -o ${_cli_dir}/dump.dot ${_cli_plain} \
+                   && grep -q '^digraph G {' ${_cli_dir}/dump.dot \
+                   && fails $<TARGET_FILE:veripp> -o ${_cli_nodir}/out.v ${_cli_plain} \
+                   && writes ${_cli_dir}/pp.v $<TARGET_FILE:veripp> -o ${_cli_dir}/pp.v ${_cli_plain} \
+                   && test ! -e ${_cli_nodir}")
+  set_tests_properties(test_cli_unwritable_output PROPERTIES LABELS unittest)
+
+  # Outputs are written in place: an existing file keeps its permissions and
+  # its hard links, a read-only one is refused and kept, a symbolic link is
+  # followed even when dangling. A stream is opened once and appended to: a
+  # named pipe delivers the whole output to its reader; /dev/stdout, named or
+  # reached through a link, appends to whatever it is redirected to, and
+  # verilower writes no default state map beside it -- while a regular file
+  # under /dev (/dev/shm) is a file like any other. Two outputs naming the
+  # same file are refused, the file kept. A write failing part way
+  # (/dev/full, Linux) discards the files of the run rather than leave them
+  # incomplete, emptying one that other hard links share.
+  set(_cli_fsm ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/rs232_tx/src/rs232_tx.sv)
+  set(_cli_inplace ${CMAKE_CURRENT_BINARY_DIR}/cli_inplace)
+  add_test(NAME test_cli_output_in_place
+           COMMAND sh -c "chmod -R u+w ${_cli_inplace} 2> /dev/null; rm -rf ${_cli_inplace} \
+                   && mkdir ${_cli_inplace} && cd ${_cli_inplace} \
+                   && flat() { $<TARGET_FILE:veriflat> --sv -t plain --log /dev/null -o \"$@\" ${_cli_plain}; } \
+                   && echo x > perm.v && chmod 640 perm.v && ln perm.v perm_link.v \
+                   && flat perm.v && test \"$(ls -l perm.v | cut -c1-10)\" = -rw-r----- \
+                   && grep -q 'module plain' perm_link.v \
+                   && { test \"$(id -u)\" = 0 || { echo kept > ro.v && chmod 444 ro.v \
+                        && ! flat ro.v 2> /dev/null && test \"$(cat ro.v)\" = kept; }; } \
+                   && mkdir gen && ln -s gen/out.v dangling.v && flat dangling.v \
+                   && test -L dangling.v && grep -q 'module plain' gen/out.v \
+                   && echo first > appended.v && flat /dev/stdout >> appended.v \
+                   && test \"$(head -1 appended.v)\" = first && grep -q 'module plain' appended.v \
+                   && $<TARGET_FILE:verilower> --sv -t rs232_tx --log lower.log -o /dev/stdout \
+                      ${_cli_fsm} > lower.v \
+                   && grep -q 'module rs232_tx' lower.v && grep -q 'no state map' lower.log \
+                   && ln -s /dev/stdout stdout_link.v && echo first > linked.v \
+                   && flat stdout_link.v >> linked.v \
+                   && test \"$(head -1 linked.v)\" = first && grep -q 'module plain' linked.v \
+                   && mkfifo pipe.v && { cat pipe.v > piped.v & } && flat pipe.v && wait \
+                   && grep -q 'module plain' piped.v \
+                   && { test ! -w /dev/shm || { shm=/dev/shm/veriparse_cli_$$.v \
+                        && flat $shm && flat $shm \
+                        && test \"$(grep -c 'module plain' $shm)\" = 1 && rm -f $shm; }; } \
+                   && echo old > same.v && ln -s same.v same_link.v \
+                   && ! $<TARGET_FILE:verilower> --sv -t rs232_tx --log same.log -o same.v \
+                        --state-map same_link.v ${_cli_fsm} \
+                   && grep -q 'are the same file' same.log && test \"$(cat same.v)\" = old \
+                   && { test ! -e /dev/full || { echo old > full.v \
+                        && ! $<TARGET_FILE:verilower> --sv -t plain --log /dev/null -o full.v \
+                             --state-map /dev/full ${_cli_plain} \
+                        && test ! -e full.v \
+                        && echo old > shared.v && ln shared.v shared_link.v \
+                        && ! $<TARGET_FILE:verilower> --sv -t plain --log /dev/null -o shared.v \
+                             --state-map /dev/full ${_cli_plain} \
+                        && test ! -s shared_link.v \
+                        && ! $<TARGET_FILE:veripp> --log /dev/null ${_cli_plain} > /dev/full; }; }")
+  set_tests_properties(test_cli_output_in_place PROPERTIES LABELS unittest TIMEOUT 60)
+
 endif()
