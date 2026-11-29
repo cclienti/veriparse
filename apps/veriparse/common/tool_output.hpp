@@ -65,4 +65,13 @@ bool write_output_file(const std::string &path, const std::string &text);
  */
 bool is_stream_output(const std::string &path);
 
+/**
+ * @brief Send the log to `log_file`, or to stderr when it is empty.
+ *
+ * A log file that cannot be opened is reported on stderr -- the log is not
+ * available yet -- and false is returned, for the tool to exit 1 before
+ * doing any work.
+ */
+bool setup_logging(const std::string &log_file);
+
 #endif

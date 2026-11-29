@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <regex>
 #include <system_error>
 
@@ -160,6 +161,21 @@ bool OutputFiles::commit()
             }
             return false;
         }
+    }
+    return true;
+}
+
+bool setup_logging(const std::string &log_file)
+{
+    Veriparse::Logger::remove_all_sinks();
+    if(log_file.empty()) {
+        Veriparse::Logger::add_stderr_sink();
+        return true;
+    }
+    if(const std::error_code error = Veriparse::Logger::add_text_sink(log_file)) {
+        std::cerr << "error: cannot write log file '" << log_file << "': " << error.message()
+                  << std::endl;
+        return false;
     }
     return true;
 }

@@ -53,6 +53,9 @@ unique names reproducible from run to run.
 `veriflat` exits 0 when it wrote the flattened module to `-o`, 1 when that
 file cannot be written, and non-zero on any other failure.
 
+A `--log` file that cannot be opened is an error too: the tool reports it on
+stderr and exits 1 before doing any work.
+
 Before writing, the tool checks that every output file can be opened for
 writing, without truncating any, and that no two outputs are the same file.
 If not — a directory does not exist, a file is read-only — the tool reports

@@ -181,6 +181,9 @@ state map. With `-o` naming a stream (`/dev/stdout`), the default state map
 `<output>.fsm.json` has nowhere to go and is not written; pass `--state-map`
 to get one.
 
+A `--log` file that cannot be opened is an error too: the tool reports it on
+stderr and exits 1 before doing any work.
+
 Before writing, the tool checks that every output file can be opened for
 writing, without truncating any, and that no two outputs are the same file.
 If not — a directory does not exist, a file is read-only — the tool reports
