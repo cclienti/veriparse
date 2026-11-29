@@ -75,11 +75,20 @@ static int veridump(int argc, char *argv[])
     pos.add("verilog-file", -1);
 
     boost::program_options::variables_map vm;
-    auto parsed = boost::program_options::command_line_parser(argc, argv)
-                      .options(desc_all)
-                      .positional(pos)
-                      .run();
-    boost::program_options::store(parsed, vm);
+    // A malformed command line -- an unknown option, a missing or invalid
+    // value -- throws here, before the logger is set up: report it on stderr
+    // with the usage and exit 1 instead of letting the exception abort.
+    try {
+        boost::program_options::store(boost::program_options::command_line_parser(argc, argv)
+                                          .options(desc_all)
+                                          .positional(pos)
+                                          .run(),
+                                      vm);
+    } catch(std::exception &e) {
+        std::cerr << "error: " << e.what() << std::endl;
+        show_usage(argv[0], desc);
+        return 1;
+    }
 
     //-----------------------------------------------------------
     // Prepare logger: --log FILE captures the log into FILE; otherwise
