@@ -680,4 +680,23 @@ if(NOT WIN32)
                         && ! $<TARGET_FILE:veripp> --log /dev/null ${_cli_plain} > /dev/full; }; }")
   set_tests_properties(test_cli_output_in_place PROPERTIES LABELS unittest TIMEOUT 60)
 
+  # A malformed command line -- an unknown option, a missing or an invalid
+  # value -- exits 1 with the error and the usage, never an abort on the
+  # uncaught exception (exit 134). Exit code 1 exactly.
+  add_test(NAME test_cli_bad_option
+           COMMAND sh -c "rejects() { \"$@\" > /dev/null 2>&1; test $? -eq 1; }; \
+                   for tool in $<TARGET_FILE:verilower> $<TARGET_FILE:veriflat> \
+                               $<TARGET_FILE:veriobf> $<TARGET_FILE:veridump> \
+                               $<TARGET_FILE:veripp>; do \
+                     rejects $tool --no-such-option ${_cli_plain} || exit 1; \
+                     rejects $tool --log || exit 1; \
+                   done; \
+                   for tool in $<TARGET_FILE:verilower> $<TARGET_FILE:veriflat> \
+                               $<TARGET_FILE:veriobf>; do \
+                     rejects $tool --seed not-a-number ${_cli_plain} || exit 1; \
+                   done; \
+                   rejects $<TARGET_FILE:veriobf> -t plain ${_cli_plain} \
+                   && rejects $<TARGET_FILE:veridump> -t plain ${_cli_plain}")
+  set_tests_properties(test_cli_bad_option PROPERTIES LABELS unittest)
+
 endif()
