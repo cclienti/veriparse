@@ -2,10 +2,12 @@
 // Copyright (C) 2013-2026 Christophe Clienti
 
 #include <gtest/gtest.h>
+#include <veriparse/logger/logger.hpp>
 #include <veriparse/parser/preprocessor.hpp>
 
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <string>
 
@@ -22,6 +24,28 @@ std::string run(const std::string &input, bool sv_mode = true)
     std::ostringstream out;
     EXPECT_EQ(pp.preprocess(in, "<inline>", out), 0);
     return out.str();
+}
+
+/// run(), with the log records it emits returned in `log`.
+std::string run_logged(const std::string &input, bool sv_mode, std::string &log)
+{
+    auto oss = std::make_shared<std::ostringstream>();
+    Veriparse::Logger::remove_all_sinks();
+    Veriparse::Logger::add_stream_sink(oss);
+    const std::string out = run(input, sv_mode);
+    Veriparse::Logger::flush();
+    Veriparse::Logger::remove_all_sinks();
+    log = oss->str();
+    return out;
+}
+
+size_t count(const std::string &text, const std::string &what)
+{
+    size_t n = 0;
+    for(size_t pos = text.find(what); pos != std::string::npos; pos = text.find(what, pos + 1)) {
+        ++n;
+    }
+    return n;
 }
 
 // ---------- `__FILE__ / `__LINE__ (§22.13) ---------------------------
@@ -232,6 +256,52 @@ TEST(PreprocessorSvMacro, RegularStringInBodyIsLiteral)
                                 "`D(hello);\n");
     EXPECT_NE(out.find("$display(\"x\")"), std::string::npos);
     EXPECT_EQ(out.find("\"hello\""), std::string::npos);
+}
+
+TEST(PreprocessorSvMacro, BodyEscapesInVerilogMode)
+{
+    // IEEE 1364-2005 §19.3.1 has no body escapes. They are processed
+    // in Verilog mode anyway, as iverilog does, with one warning per
+    // macro definition that uses them.
+    std::string log;
+    const std::string out = run_logged("`define STR(x) `\"x`\"\n"
+                                       "`define msg(x,y) `\"x: `\\`\"y`\\`\"`\"\n"
+                                       "`define append(f) f``_master\n"
+                                       "a = `STR(hello);\n"
+                                       "b = `STR(again);\n"
+                                       "$display(`msg(left side,right side));\n"
+                                       "wire `append(clock);\n",
+                                       /*sv_mode*/ false, log);
+    EXPECT_NE(out.find("a = \"hello\";"), std::string::npos);
+    EXPECT_NE(out.find("b = \"again\";"), std::string::npos);
+    EXPECT_NE(out.find("$display(\"left side: \\\"right side\\\"\");"), std::string::npos);
+    EXPECT_NE(out.find("wire clock_master;"), std::string::npos);
+    EXPECT_EQ(count(log, "is SystemVerilog-only (§22.5.1)"), 3u) << log;
+    EXPECT_NE(log.find("line 1: `\" in the body of macro 'STR'"), std::string::npos) << log;
+    EXPECT_NE(log.find("line 2: `\", `\\`\" in the body of macro 'msg'"), std::string::npos) << log;
+    EXPECT_NE(log.find("line 3: `` in the body of macro 'append'"), std::string::npos) << log;
+}
+
+TEST(PreprocessorSvMacro, BodyEscapesWarnOnlyInVerilogMode)
+{
+    std::string log;
+    const std::string out = run_logged("`define STR(x) `\"x`\"\n"
+                                       "a = `STR(hello);\n",
+                                       /*sv_mode*/ true, log);
+    EXPECT_NE(out.find("a = \"hello\";"), std::string::npos);
+    EXPECT_EQ(log.find("SystemVerilog-only"), std::string::npos) << log;
+}
+
+TEST(PreprocessorSvMacro, BacktickInRegularStringIsNoEscape)
+{
+    // §22.5.1: when " is followed by `", the " starts a string literal
+    // whose last character is ` -- no synthetic string, no warning.
+    std::string log;
+    const std::string out = run_logged("`define D(x) $display(\"x`\", x)\n"
+                                       "`D(v);\n",
+                                       /*sv_mode*/ false, log);
+    EXPECT_NE(out.find("$display(\"x`\", v)"), std::string::npos) << out;
+    EXPECT_EQ(log.find("SystemVerilog-only"), std::string::npos) << log;
 }
 
 // ---------- Default macro arguments (§22.5.1) ------------------------

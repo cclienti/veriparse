@@ -23,6 +23,20 @@ options:
   --log arg                 Log to FILE instead of stderr
 ```
 
+## Verilog mode
+
+Without `--sv`, the preprocessor follows IEEE 1364-2005, but still
+processes these IEEE 1800-2017 constructs, each with a warning:
+
+- the macro body escapes `` `" ``, `` `\`" `` and ` `` ` (§22.5.1),
+  warned once per macro definition that uses them. iverilog accepts them
+  in every mode too;
+- `` `__FILE__ `` and `` `__LINE__ `` (§22.13);
+- `` `undefineall `` (§22.5.3).
+
+A default value for a macro argument (§22.5.1) is reported as an error,
+and that `` `define `` is skipped.
+
 ## Exit status
 
 `veripp` exits 0 when preprocessing succeeded and its output was written, and
