@@ -9,6 +9,7 @@
 #include <veriparse/importers/yaml_importer.hpp>
 #include <gtest/gtest.h>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <string>
 
@@ -668,6 +669,62 @@ RegionPair parse_with_and_without_region(const std::string &header, const std::s
 }
 
 } // namespace
+
+// A character no scanner rule matches fails the parse with its line, instead
+// of being echoed to stdout and dropped by flex's default rule. Lexer errors
+// are reported at the line they are on.
+namespace
+{
+
+// parse_design(), with the log records and the stdout it produces.
+ParsedDesign parse_design_logged(const std::string &text, std::string &log, std::string &out)
+{
+    auto oss = std::make_shared<std::ostringstream>();
+    Logger::remove_all_sinks();
+    Logger::add_stream_sink(oss);
+    testing::internal::CaptureStdout();
+    ParsedDesign design = parse_design(text);
+    out = testing::internal::GetCapturedStdout();
+    Logger::flush();
+    Logger::remove_all_sinks();
+    log = oss->str();
+    return design;
+}
+
+} // namespace
+
+TEST(VerilogParserScanner, unexpected_character)
+{
+    std::string log, out;
+    const auto design = parse_design_logged("module m;\n"
+                                            "  initial $display(\"a\"); `\n"
+                                            "endmodule\n",
+                                            log, out);
+    EXPECT_NE(design.rc, 0);
+    EXPECT_NE(log.find("line 2, unexpected character '`'"), std::string::npos) << log;
+    EXPECT_EQ(out, "");
+}
+
+TEST(VerilogParserScanner, unexpected_control_character)
+{
+    std::string log, out;
+    const auto design = parse_design_logged("module m;\n\n  wire a\x01;\nendmodule\n", log, out);
+    EXPECT_NE(design.rc, 0);
+    EXPECT_NE(log.find("line 3, unexpected character 0x01"), std::string::npos) << log;
+    EXPECT_EQ(out, "");
+}
+
+TEST(VerilogParserScanner, timescale_error_line)
+{
+    std::string log, out;
+    const auto design = parse_design_logged("module a; endmodule\n"
+                                            "\n"
+                                            "`timescale 3ns/1ps\n"
+                                            "module b; endmodule\n",
+                                            log, out);
+    EXPECT_NE(design.rc, 0);
+    EXPECT_NE(log.find("line 3, invalid timescale"), std::string::npos) << log;
+}
 
 TEST(VerilogParserGenerate, bare_for)
 {

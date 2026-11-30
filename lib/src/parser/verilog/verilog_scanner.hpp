@@ -19,6 +19,8 @@
 #include <veriparse/AST/nodes.hpp>
 #include <veriparse/logger/logger.hpp>
 
+#include <iomanip>
+#include <sstream>
 #include <regex>
 #include <string>
 #include <vector>
@@ -120,12 +122,30 @@ private:
         return true;
     }
 
+    // Reports a character no rule matches, printable or by its code, and
+    // fails the parse. `line` comes from the rule: inside yylex, loc is the
+    // parser's location, which this member's loc is not.
+    void report_unexpected(char c, int line)
+    {
+        const unsigned char u = static_cast<unsigned char>(c);
+        std::ostringstream shown;
+        if(u >= 0x20 && u < 0x7f) {
+            shown << "'" << c << "'";
+        } else {
+            shown << "0x" << std::hex << std::setw(2) << std::setfill('0') << static_cast<int>(u);
+        }
+        LOG_ERROR << "file \"" << m_filename << "\", line " << line << ", unexpected character "
+                  << shown.str();
+        m_lexer_error = true;
+    }
+
     // Ends a `timescale directive: reports a lexer error unless its tokens
-    // form a valid value (IEEE 1800-2017 §22.7).
-    void check_timescale()
+    // form a valid value (IEEE 1800-2017 §22.7). `line` comes from the rule,
+    // as for report_unexpected.
+    void check_timescale(int line)
     {
         if(!set_timescale(m_vpp_queue)) {
-            LOG_ERROR << "file \"" << m_filename << "\", line " << loc->begin.line
+            LOG_ERROR << "file \"" << m_filename << "\", line " << line
                       << ", invalid timescale: expected <1|10|100> <s|ms|us|ns|ps|fs> / "
                       << "<1|10|100> <s|ms|us|ns|ps|fs> (IEEE 1800-2017 §22.7)";
             m_lexer_error = true;
