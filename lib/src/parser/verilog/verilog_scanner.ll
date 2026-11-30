@@ -24,6 +24,7 @@ using token = Veriparse::Parser::VerilogParser::token;
 %option yyclass="Veriparse::Parser::VerilogScanner"
 %option noyywrap
 %option c++
+%option nodefault
 
 %x VPP_LINE
 %x VPP_TIMESCALE
@@ -483,11 +484,11 @@ using token = Veriparse::Parser::VerilogParser::token;
 <VPP_TIMESCALE>[^ \t\r\n/]+|"/"  {m_vpp_queue.push_back(yytext);}
 
 <VPP_TIMESCALE>\n        {BEGIN(INITIAL);
-                          check_timescale();
+                          check_timescale(loc->begin.line);
                           loc->lines();}
 
 <VPP_TIMESCALE><<EOF>>   {BEGIN(INITIAL);
-                          check_timescale();
+                          check_timescale(loc->begin.line);
                           yyterminate();}
 
 <VPP_TIMESCALE>.
@@ -582,6 +583,16 @@ using token = Veriparse::Parser::VerilogParser::token;
 (\\)?[ \t\r]  /* remove whitespaces */
 
 (\\)?\n       {loc->lines();}
+
+
+	/**************************************************
+	 * Anything else
+	 **************************************************/
+
+	/* A character no rule above matches is reported and fails the parse,
+	   instead of being echoed to stdout and dropped by flex's default rule
+	   (disabled: nodefault). */
+.             {report_unexpected(yytext[0], loc->begin.line);}
 
 
 %%
