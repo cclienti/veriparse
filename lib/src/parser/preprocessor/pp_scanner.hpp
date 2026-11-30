@@ -65,12 +65,14 @@ public:
     void define_set_name(const char *name)
     {
         m_pending_name = name;
+        m_pending_line = yylineno;
         m_pending_has_args = false;
         m_pending_formals.clear();
     }
     void define_set_name_func(const char *name)
     {
         m_pending_name = name;
+        m_pending_line = yylineno;
         m_pending_has_args = true;
         m_pending_formals.clear();
     }
@@ -177,6 +179,7 @@ private:
 
     // Pending state for multi-token directives.
     std::string m_pending_name;
+    int m_pending_line{0}; ///< line of the `define, where the name is
     std::string m_pending_body;
     std::vector<Formal> m_pending_formals;
     bool m_pending_has_args{false};

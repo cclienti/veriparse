@@ -239,14 +239,59 @@ bool collect_actuals_textual(const std::string &body, size_t start,
     return true;
 }
 
+/// The §22.5.1 body escapes a macro body uses -- `", `\`" and `` --
+/// each once, in order of first appearance and separated by ", ", or
+/// an empty string when there is none. Regular string literals are
+/// skipped: a `" inside "..." belongs to the string (§22.5.1). Used to
+/// warn about these SystemVerilog-only escapes in Verilog mode.
+std::string sv_body_escapes(const std::string &body)
+{
+    std::string found;
+    const auto note = [&found](const char *escape) {
+        if(found.find(escape) == std::string::npos) {
+            found += found.empty() ? "" : ", ";
+            found += escape;
+        }
+    };
+    size_t i = 0;
+    while(i < body.size()) {
+        const char c = body[i];
+        if(c == '`' && i + 1 < body.size()) {
+            if(body.compare(i + 1, 3, "\\`\"") == 0) {
+                note("`\\`\"");
+                i += 4;
+            } else if(body[i + 1] == '"') {
+                note("`\"");
+                i += 2;
+            } else if(body[i + 1] == '`') {
+                note("``");
+                i += 2;
+            } else {
+                ++i;
+            }
+            continue;
+        }
+        if(c == '"') {
+            for(++i; i < body.size() && body[i] != '"'; ++i) {
+                if(body[i] == '\\') {
+                    ++i;
+                }
+            }
+        }
+        ++i;
+    }
+    return found;
+}
+
 /// Textual processing of a macro body before it gets pushed back into
 /// the input stream:
 ///   - identifier-aware substitution of formal arguments (§22.5.1)
-///   - SV-only body escapes:
+///   - body escapes, in both modes (see sv_body_escapes for the Verilog
+///     mode warning):
 ///       `"        emits a plain "  (synthetic string delimiter, §22.5.1)
 ///       `\`"      emits \"          (escaped quote inside a synthetic string)
 ///       ``        emits nothing     (token paste, no whitespace introduced)
-///   - SV-only nested-macro re-expansion inside `" ... `" synthetic
+///   - nested-macro re-expansion inside `" ... `" synthetic
 ///     strings (§22.5.1): an inner `IDENT is looked up in the macro
 ///     table and its body inlined. Outside synthetic strings, nested
 ///     `IDENT references are left in the emitted body so the Flex
@@ -263,7 +308,7 @@ bool collect_actuals_textual(const std::string &body, size_t start,
 /// Function-like nested refs inside a synthetic string are also
 /// expanded here, using collect_actuals_textual to mirror the Flex
 /// MACRO_CALL_ARGS rules on the body string.
-std::string expand_body(const Macro &macro, const std::vector<std::string> &actuals, bool sv_mode,
+std::string expand_body(const Macro &macro, const std::vector<std::string> &actuals,
                         MacroTable *table = nullptr, int recursion_depth = 0,
                         bool textual_expand_refs = false)
 {
@@ -289,10 +334,12 @@ std::string expand_body(const Macro &macro, const std::vector<std::string> &actu
     while(i < body.size()) {
         const char c = body[i];
 
-        // SV-only body escapes (§22.5.1). Checked before regular-string
+        // Body escapes (§22.5.1). Checked before regular-string
         // handling so a leading `" opens a synthetic-string region
         // rather than being treated as a stray backtick + " sequence.
-        if(sv_mode && c == '`' && i + 1 < body.size()) {
+        // IEEE 1364-2005 has no such escapes; they are processed in
+        // Verilog mode too, as iverilog does, and define_finish warns.
+        if(c == '`' && i + 1 < body.size()) {
             // `\`" — 4 chars: ` \ ` " → emit \" (does not toggle the
             // synthetic-string region — that's exactly what makes it
             // an *escape*).
@@ -411,7 +458,7 @@ std::string expand_body(const Macro &macro, const std::vector<std::string> &actu
                         i = end_pos;
                         continue;
                     }
-                    out += expand_body(*nested, rr.resolved, sv_mode, table, recursion_depth + 1,
+                    out += expand_body(*nested, rr.resolved, table, recursion_depth + 1,
                                        /*textual_expand_refs*/ true);
                     i = end_pos;
                     continue;
@@ -427,7 +474,7 @@ std::string expand_body(const Macro &macro, const std::vector<std::string> &actu
                     i = j;
                     continue;
                 }
-                out += expand_body(*nested, /*actuals*/ {}, sv_mode, table, recursion_depth + 1,
+                out += expand_body(*nested, /*actuals*/ {}, table, recursion_depth + 1,
                                    /*textual_expand_refs*/ true);
                 i = j;
                 continue;
@@ -628,7 +675,7 @@ void PreprocessorScanner::handle_backtick(const char *name_after_tick)
             expand_macro_call(m, /*from_include*/ false);
             return;
         }
-        // Object-like: route through expand_body so SV body escapes
+        // Object-like: route through expand_body so the body escapes
         // (`", `\`", ``) are processed even without formals.
         if(m->expansion_depth >= kMaxExpansionDepth) {
             LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno << ": macro '" << name
@@ -636,8 +683,7 @@ void PreprocessorScanner::handle_backtick(const char *name_after_tick)
                       << " — likely infinite recursion";
             return;
         }
-        const std::string expanded =
-            expand_body(*m, /*actuals*/ {}, m_driver.get_sv_mode(), &m_driver.macros());
+        const std::string expanded = expand_body(*m, /*actuals*/ {}, &m_driver.macros());
         auto stream = std::make_unique<std::istringstream>(expanded);
         push_buffer(std::move(stream), m_filename, m);
         return;
@@ -653,6 +699,14 @@ void PreprocessorScanner::define_finish()
 {
     if(m_pending_name.empty()) {
         return; // already reported
+    }
+    if(!m_driver.get_sv_mode()) {
+        const std::string escapes = sv_body_escapes(m_pending_body);
+        if(!escapes.empty()) {
+            LOG_WARNING << "file \"" << m_filename << "\", line " << m_pending_line << ": "
+                        << escapes << " in the body of macro '" << m_pending_name
+                        << "' is SystemVerilog-only (§22.5.1)";
+        }
     }
     m_driver.macros().define(m_pending_name, m_pending_has_args, m_pending_formals, m_pending_body,
                              m_filename, yylineno);
@@ -770,8 +824,7 @@ void PreprocessorScanner::expand_macro_call(Macro *m, bool from_include)
         return;
     }
 
-    const std::string expanded =
-        expand_body(*m, rr.resolved, m_driver.get_sv_mode(), &m_driver.macros());
+    const std::string expanded = expand_body(*m, rr.resolved, &m_driver.macros());
     auto stream = std::make_unique<std::istringstream>(expanded);
     push_buffer(std::move(stream), m_filename, m);
     // §22.5.1 last paragraph: a call that came from an `include argument
@@ -871,8 +924,7 @@ void PreprocessorScanner::include_expand_macro(const char *name_after_tick)
         expand_macro_call(m, /*from_include*/ true);
         return;
     }
-    const std::string expanded =
-        expand_body(*m, /*actuals*/ {}, m_driver.get_sv_mode(), &m_driver.macros());
+    const std::string expanded = expand_body(*m, /*actuals*/ {}, &m_driver.macros());
     auto stream = std::make_unique<std::istringstream>(expanded);
     push_buffer(std::move(stream), m_filename, m);
 }
