@@ -96,6 +96,9 @@ public:
             case AST::NodeType::IntConstN:
                 return render_intconstn(AST::cast_to<AST::IntConstN>(node));
 
+            case AST::NodeType::UnbasedUnsizedConst:
+                return render_unbasedunsizedconst(AST::cast_to<AST::UnbasedUnsizedConst>(node));
+
             case AST::NodeType::FloatConst:
                 return render_floatconst(AST::cast_to<AST::FloatConst>(node));
 
@@ -735,6 +738,17 @@ public:
      * @see GeneratorBase::render_intconstn(const AST::IntConstN::Ptr &node)
      */
     T render(const AST::IntConstN::Ptr node) const { return render_intconstn(node); }
+
+    /**
+     * Main rendering method for the UnbasedUnsizedConst node, we
+     * dispatch directly to the right rendering method.
+     *
+     * @see GeneratorBase::render_unbasedunsizedconst(const AST::UnbasedUnsizedConst::Ptr &node)
+     */
+    T render(const AST::UnbasedUnsizedConst::Ptr node) const
+    {
+        return render_unbasedunsizedconst(node);
+    }
 
     /**
      * Main rendering method for the FloatConst node, we
@@ -2178,6 +2192,15 @@ protected:
      * overloaded in a derived class to your needs.
      */
     virtual T render_intconstn(const AST::IntConstN::Ptr node) const { return T(); }
+
+    /**
+     * Render the UnbasedUnsizedConst node. This method must be
+     * overloaded in a derived class to your needs.
+     */
+    virtual T render_unbasedunsizedconst(const AST::UnbasedUnsizedConst::Ptr node) const
+    {
+        return T();
+    }
 
     /**
      * Render the FloatConst node. This method must be

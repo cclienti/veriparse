@@ -460,6 +460,25 @@ std::string VerilogGenerator::render_intconstn(const AST::IntConstN::Ptr node) c
     return ss.str();
 }
 
+std::string
+VerilogGenerator::render_unbasedunsizedconst(const AST::UnbasedUnsizedConst::Ptr node) const
+{
+    if(!node) {
+        return "";
+    }
+    switch(node->get_value()) {
+    case AST::UnbasedUnsizedConst::ValueEnum::ZERO:
+        return "'0";
+    case AST::UnbasedUnsizedConst::ValueEnum::ONE:
+        return "'1";
+    case AST::UnbasedUnsizedConst::ValueEnum::X:
+        return "'x";
+    case AST::UnbasedUnsizedConst::ValueEnum::Z:
+        return "'z";
+    }
+    return "";
+}
+
 std::string VerilogGenerator::render_floatconst(const AST::FloatConst::Ptr node) const
 {
     std::string result;

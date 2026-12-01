@@ -22,6 +22,7 @@
 #include <veriparse/AST/stringconst.hpp>
 #include <veriparse/AST/intconst.hpp>
 #include <veriparse/AST/intconstn.hpp>
+#include <veriparse/AST/unbasedunsizedconst.hpp>
 #include <veriparse/AST/floatconst.hpp>
 #include <veriparse/AST/datatype.hpp>
 #include <veriparse/AST/logictype.hpp>

@@ -49,6 +49,8 @@ const char *NodeTypeToString(NodeType node_type)
         return "IntConst";
     case NodeType::IntConstN:
         return "IntConstN";
+    case NodeType::UnbasedUnsizedConst:
+        return "UnbasedUnsizedConst";
     case NodeType::FloatConst:
         return "FloatConst";
     case NodeType::DataType:

@@ -565,6 +565,7 @@ AST::Port::ListPtr create_ports_decls(const std::list<port_info_t> &port_list,
 %token                  TK_DELAY        "'#'"
 %token                  TK_DOLLAR       "'$'"
 %token  <std::string>   TK_INTNUMBER    "'integer const'"
+%token  <std::string>   TK_UNBASED_UNSIZED "'unbased unsized literal'"
 %token  <std::string>   TK_FLOATNUMBER  "'floating const'"
 %token  <std::string>   TK_IDENTIFIER   "identifier"
 %token  <std::string>   TK_STRING       "string"
@@ -707,6 +708,7 @@ AST::Port::ListPtr create_ports_decls(const std::list<port_info_t> &port_list,
 %type   <AST::Node::Ptr>                     partselect
 %type   <AST::FloatConst::Ptr>               floatnumber
 %type   <AST::Node::Ptr>                     intnumber
+%type   <AST::UnbasedUnsizedConst::Ptr>      unbased_unsized
 %type   <AST::StringConst::Ptr>              stringliteral
 %type   <AST::SystemCall::Ptr>               systemcall
 %type   <AST::Node::ListPtr>                 sysargs
@@ -3904,6 +3906,11 @@ const_expression:
                     $$ = $1;
                 }
 
+        |       unbased_unsized
+                {
+                    $$ = AST::to_node($1);
+                }
+
         |       floatnumber
                 {
                     $$ = AST::to_node($1);
@@ -3947,6 +3954,22 @@ intnumber:      TK_INTNUMBER
                     else {
                         $$ = std::make_shared<AST::IntConst>($1, scanner.get_filename(), @1.begin.line);
                     }
+                }
+        ;
+
+
+// '0 / '1 / 'x / 'z (IEEE 1800-2017 §5.7.1, A.8.4 primary_literal). The
+// scanner only produces the token in SystemVerilog mode.
+unbased_unsized: TK_UNBASED_UNSIZED
+                {
+                    using Value = AST::UnbasedUnsizedConst::ValueEnum;
+                    const char c = $1[0];
+                    const Value v = (c == '0')             ? Value::ZERO
+                                    : (c == '1')           ? Value::ONE
+                                    : (c == 'x' || c == 'X') ? Value::X
+                                                           : Value::Z;
+                    $$ = std::make_shared<AST::UnbasedUnsizedConst>(v, scanner.get_filename(),
+                                                                    @1.begin.line);
                 }
         ;
 

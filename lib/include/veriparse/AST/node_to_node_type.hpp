@@ -32,6 +32,10 @@ template <> constexpr NodeType get_node_type<Constant>() { return NodeType::Cons
 template <> constexpr NodeType get_node_type<StringConst>() { return NodeType::StringConst; }
 template <> constexpr NodeType get_node_type<IntConst>() { return NodeType::IntConst; }
 template <> constexpr NodeType get_node_type<IntConstN>() { return NodeType::IntConstN; }
+template <> constexpr NodeType get_node_type<UnbasedUnsizedConst>()
+{
+    return NodeType::UnbasedUnsizedConst;
+}
 template <> constexpr NodeType get_node_type<FloatConst>() { return NodeType::FloatConst; }
 template <> constexpr NodeType get_node_type<DataType>() { return NodeType::DataType; }
 template <> constexpr NodeType get_node_type<LogicType>() { return NodeType::LogicType; }

@@ -611,6 +611,37 @@ YAML::Node YAMLGenerator::render_intconstn(const AST::IntConstN::Ptr node) const
     return node_intconstn;
 }
 
+YAML::Node YAMLGenerator::render_unbasedunsizedconst(const AST::UnbasedUnsizedConst::Ptr node) const
+{
+    YAML::Node node_unbasedunsizedconst;
+    YAML::Node content;
+
+    if(node) {
+        if(node->get_node_type() != AST::NodeType::UnbasedUnsizedConst) {
+            return render(AST::cast_to<AST::Node>(node));
+        }
+
+        content["filename"] = node->get_filename();
+        content["line"] = node->get_line();
+        switch(node->get_value()) {
+        case Veriparse::AST::UnbasedUnsizedConst::ValueEnum::ZERO:
+            content["value"] = "ZERO";
+            break;
+        case Veriparse::AST::UnbasedUnsizedConst::ValueEnum::ONE:
+            content["value"] = "ONE";
+            break;
+        case Veriparse::AST::UnbasedUnsizedConst::ValueEnum::X:
+            content["value"] = "X";
+            break;
+        default:
+            content["value"] = "Z";
+        }
+    }
+
+    node_unbasedunsizedconst["UnbasedUnsizedConst"] = content;
+    return node_unbasedunsizedconst;
+}
+
 YAML::Node YAMLGenerator::render_floatconst(const AST::FloatConst::Ptr node) const
 {
     YAML::Node node_floatconst;

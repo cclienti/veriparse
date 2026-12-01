@@ -2,11 +2,13 @@
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/parameter_inliner.hpp>
 #include <veriparse/passes/transformations/ast_replace.hpp>
+#include <veriparse/passes/transformations/unbased_unsized.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/logger/logger.hpp>
 
 #include <algorithm>
 #include <iterator>
+#include <set>
 
 namespace Veriparse
 {
@@ -106,20 +108,41 @@ int ParameterInliner::resolve_paramlist()
 
     // Inline parameters rvalue in all others parameters. The algorithm is
     // in O(n^2). For each parameter, we replace the parameter rvalue
-    // in all other parameters.
-    for(AST::Param::Ptr &pa : *m_paramlist) {
-        for(AST::Param::Ptr &pb : *m_paramlist) {
-            if(pa->get_name() != pb->get_name()) {
-                auto val = pa->get_value();
-                if(val) {
-                    auto var = AST::cast_to<AST::Rvalue>(val)->get_var();
-                    ASTReplace::replace_identifier(pb, pa->get_name(), var);
-                } else {
+    // in all other parameters. An unbased unsized literal value spreads only
+    // once the parameter's type, resolved by the first round, has sized it.
+    std::set<std::string> deferred;
+    auto spread = [&](bool literals) {
+        for(AST::Param::Ptr &pa : *m_paramlist) {
+            auto val = pa->get_value();
+            if(!val) {
+                if(!literals) {
                     LOG_WARNING_N(pa) << "missing value for parameter " << pa->get_name();
+                }
+                continue;
+            }
+            auto var = AST::cast_to<AST::Rvalue>(val)->get_var();
+            if(!literals && UnbasedUnsized::contains(var)) {
+                deferred.insert(pa->get_name());
+                continue;
+            }
+            if(literals && deferred.count(pa->get_name()) == 0) {
+                continue;
+            }
+            for(AST::Param::Ptr &pb : *m_paramlist) {
+                if(pa->get_name() != pb->get_name()) {
+                    ASTReplace::replace_identifier(pb, pa->get_name(), var);
                 }
             }
         }
+    };
+
+    spread(false);
+    for(const AST::Param::Ptr &p : *m_paramlist) {
+        if(UnbasedUnsized::size_param_value(p)) {
+            return 1;
+        }
     }
+    spread(true);
 
     return 0;
 }

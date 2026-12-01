@@ -30,6 +30,7 @@ enum class NodeType
     StringConst,
     IntConst,
     IntConstN,
+    UnbasedUnsizedConst,
     FloatConst,
     DataType,
     LogicType,
