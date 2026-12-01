@@ -161,10 +161,12 @@ static int veridump(int argc, char *argv[])
 
     Veriparse::Parser::Verilog verilog;
     verilog.set_sv_mode(sv_mode);
-    verilog.parse(preprocessed);
+    // A lexer error (an invalid `timescale, an unexpected character) fails
+    // the parse but still leaves a tree: the status decides.
+    const int parsed = verilog.parse(preprocessed);
 
     auto source = verilog.get_source();
-    if(!source) {
+    if(parsed != 0 || !source) {
         LOG_ERROR << "failed to parse input";
         return 1;
     }

@@ -167,8 +167,14 @@ static int veriobf(int argc, char *argv[])
 
     Veriparse::Parser::Verilog verilog;
     verilog.set_sv_mode(config.sv_mode);
-    verilog.parse(preprocessed);
+    // A lexer error (an invalid `timescale, an unexpected character) fails
+    // the parse but still leaves a tree: the status decides.
+    const int parsed = verilog.parse(preprocessed);
     auto source = verilog.get_source();
+    if(parsed != 0 || !source) {
+        LOG_ERROR << "failed to parse " << config.input;
+        return 1;
+    }
     Veriparse::Passes::Analysis::Module::get_module_dictionary(source, modules_map);
 
     //---------------------------------------------------------
