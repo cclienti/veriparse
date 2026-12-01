@@ -952,6 +952,42 @@ std::string DotGenerator::render_intconstn(const AST::IntConstN::Ptr node) const
     return ss.str();
 }
 
+std::string DotGenerator::render_unbasedunsizedconst(const AST::UnbasedUnsizedConst::Ptr node) const
+{
+    std::stringstream ss;
+
+    if(node) {
+        if(node->get_node_type() != AST::NodeType::UnbasedUnsizedConst) {
+            return render(AST::cast_to<AST::Node>(node));
+        }
+
+        uint64_t nodeID = reinterpret_cast<uint64_t>(node.get());
+
+        ss << "\tn" << nodeID
+           << " [label=< <TABLE BORDER=\"1\" CELLBORDER=\"1\" CELLSPACING=\"4\">\n"
+           << "\t\t<TR><TD PORT=\"p0\" BGCOLOR=\"gray10\">"
+           << "<FONT COLOR=\"white\">UnbasedUnsizedConst</FONT></TD></TR>\n"
+           << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">line: " << node->get_line() << "</TD></TR>\n";
+        switch(node->get_value()) {
+        case Veriparse::AST::UnbasedUnsizedConst::ValueEnum::ZERO:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">value: ZERO</TD></TR>\n";
+            break;
+        case Veriparse::AST::UnbasedUnsizedConst::ValueEnum::ONE:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">value: ONE</TD></TR>\n";
+            break;
+        case Veriparse::AST::UnbasedUnsizedConst::ValueEnum::X:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">value: X</TD></TR>\n";
+            break;
+        default:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">value: Z</TD></TR>\n";
+        }
+
+        ss << "\t\t</TABLE>>];" << std::endl;
+    }
+
+    return ss.str();
+}
+
 std::string DotGenerator::render_floatconst(const AST::FloatConst::Ptr node) const
 {
     std::stringstream ss;

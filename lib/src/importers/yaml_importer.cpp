@@ -109,6 +109,9 @@ AST::Node::Ptr YAMLImporter::convert(const YAML::Node node) const
         if(node["IntConstN"]) {
             return convert_intconstn(node["IntConstN"]);
         }
+        if(node["UnbasedUnsizedConst"]) {
+            return convert_unbasedunsizedconst(node["UnbasedUnsizedConst"]);
+        }
         if(node["FloatConst"]) {
             return convert_floatconst(node["FloatConst"]);
         }
@@ -1819,6 +1822,42 @@ AST::Node::Ptr YAMLImporter::convert_intconstn(const YAML::Node node) const
 
     // Return the result
     return AST::cast_to<AST::IntConstN>(result);
+}
+
+AST::Node::Ptr YAMLImporter::convert_unbasedunsizedconst(const YAML::Node node) const
+{
+    AST::UnbasedUnsizedConst::Ptr result;
+    if(node.IsMap()) {
+        if(node["filename"]) {
+            if(node["filename"].IsScalar()) {
+                if(!result) {
+                    result = std::make_shared<AST::UnbasedUnsizedConst>();
+                }
+                result->set_filename(node["filename"].as<std::string>());
+            }
+        }
+        if(node["line"]) {
+            if(node["line"].IsScalar()) {
+                if(!result) {
+                    result = std::make_shared<AST::UnbasedUnsizedConst>();
+                }
+                result->set_line(node["line"].as<int>());
+            }
+        }
+        // Manage property value
+        if(node["value"]) {
+            if(node["value"].IsScalar()) {
+
+                if(!result) {
+                    result = std::make_shared<AST::UnbasedUnsizedConst>();
+                }
+                result->set_value(node["value"].as<AST::UnbasedUnsizedConst::ValueEnum>());
+            }
+        }
+    }
+
+    // Return the result
+    return AST::cast_to<AST::UnbasedUnsizedConst>(result);
 }
 
 AST::Node::Ptr YAMLImporter::convert_floatconst(const YAML::Node node) const

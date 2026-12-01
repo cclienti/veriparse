@@ -472,6 +472,27 @@ TEST(YAMLImporter, IntConstN)
     ASSERT_TRUE(yaml["IntConstN"]["value"].as<mpz_class>() == 66);
 }
 
+TEST(YAMLImporter, UnbasedUnsizedConst)
+{
+    Logger::remove_all_sinks();
+    Logger::add_text_sink("YAMLImporter.UnbasedUnsizedConst.log");
+    Logger::add_stderr_sink();
+    std::string str("UnbasedUnsizedConst:\n"
+                    "  filename: unbasedunsizedconst.v\n"
+                    "  line: 19\n"
+                    "  value: Z\n");
+
+    AST::Node::Ptr ast = Importers::YAMLImporter().import(str);
+    YAML::Node yaml = Generators::YAMLGenerator().render(ast);
+
+    ASSERT_TRUE(yaml["UnbasedUnsizedConst"]);
+    ASSERT_TRUE(yaml["UnbasedUnsizedConst"]["filename"].as<std::string>() ==
+                "unbasedunsizedconst.v");
+    ASSERT_TRUE(yaml["UnbasedUnsizedConst"]["line"].as<int>() == 19);
+    ASSERT_TRUE(yaml["UnbasedUnsizedConst"]["value"].as<AST::UnbasedUnsizedConst::ValueEnum>() ==
+                AST::UnbasedUnsizedConst::ValueEnum::Z);
+}
+
 TEST(YAMLImporter, FloatConst)
 {
     Logger::remove_all_sinks();

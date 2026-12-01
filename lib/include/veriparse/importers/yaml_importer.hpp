@@ -42,6 +42,7 @@ private:
     AST::Node::Ptr convert_stringconst(const YAML::Node node) const;
     AST::Node::Ptr convert_intconst(const YAML::Node node) const;
     AST::Node::Ptr convert_intconstn(const YAML::Node node) const;
+    AST::Node::Ptr convert_unbasedunsizedconst(const YAML::Node node) const;
     AST::Node::Ptr convert_floatconst(const YAML::Node node) const;
     AST::Node::Ptr convert_datatype(const YAML::Node node) const;
     AST::Node::Ptr convert_logictype(const YAML::Node node) const;

@@ -368,6 +368,24 @@ TEST(YAMLGenerator, IntConstN)
     ASSERT_TRUE(yaml["IntConstN"]["value"].as<mpz_class>() == 66);
 }
 
+TEST(YAMLGenerator, UnbasedUnsizedConst)
+{
+    Logger::remove_all_sinks();
+    Logger::add_text_sink("YAMLGenerator.UnbasedUnsizedConst.log");
+    Logger::add_stderr_sink();
+
+    AST::UnbasedUnsizedConst::ValueEnum p_value = AST::UnbasedUnsizedConst::ValueEnum::Z;
+
+    AST::UnbasedUnsizedConst::Ptr m_unbasedunsizedconst(
+        new AST::UnbasedUnsizedConst(p_value, "filename", 0));
+
+    YAML::Node yaml = Generators::YAMLGenerator().render(m_unbasedunsizedconst);
+
+    ASSERT_TRUE(yaml["UnbasedUnsizedConst"]);
+    ASSERT_TRUE(yaml["UnbasedUnsizedConst"]["value"].as<AST::UnbasedUnsizedConst::ValueEnum>() ==
+                AST::UnbasedUnsizedConst::ValueEnum::Z);
+}
+
 TEST(YAMLGenerator, FloatConst)
 {
     Logger::remove_all_sinks();

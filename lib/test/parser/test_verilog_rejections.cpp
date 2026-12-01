@@ -50,6 +50,16 @@ int parse_verilog(const std::string &text) { return parse_mode(false, text); }
         EXPECT_EXIT(call, ::testing::ExitedWithCode(1), message_re);                               \
     } while(0)
 
+// An unbased unsized literal is one bit value right after the apostrophe
+// (IEEE 1800-2017 A.8.7): `'01` is `'0` followed by a stray number.
+TEST(VerilogParserRejection, sv_unbased_unsized_two_digits)
+{
+    const std::string src = "module m(output logic [7:0] a);\n"
+                            "  assign a = '01;\n"
+                            "endmodule\n";
+    EXPECT_PARSE_FATAL(parse_sv(src), "syntax error");
+}
+
 // §11.4.1 evaluates a left-hand index expression once; the ADR-0013
 // desugaring clones the lvalue, so an index containing a subroutine or
 // system call would be evaluated twice — rejected rather than mis-lowered.

@@ -443,6 +443,51 @@ template <> struct convert<Veriparse::AST::Package::LifetimeEnum>
         return false;
     }
 };
+template <> struct convert<Veriparse::AST::UnbasedUnsizedConst::ValueEnum>
+{
+    static Node encode(const Veriparse::AST::UnbasedUnsizedConst::ValueEnum &rhs)
+    {
+        switch(rhs) {
+        case Veriparse::AST::UnbasedUnsizedConst::ValueEnum::ZERO:
+            return Node("ZERO");
+        case Veriparse::AST::UnbasedUnsizedConst::ValueEnum::ONE:
+            return Node("ONE");
+        case Veriparse::AST::UnbasedUnsizedConst::ValueEnum::X:
+            return Node("X");
+        default:
+            return Node("Z");
+        }
+    }
+
+    static bool decode(const Node &node, Veriparse::AST::UnbasedUnsizedConst::ValueEnum &rhs)
+    {
+        if(!node.IsScalar()) {
+            return false;
+        }
+
+        if(node.as<std::string>() == "ZERO") {
+            rhs = Veriparse::AST::UnbasedUnsizedConst::ValueEnum::ZERO;
+            return true;
+        }
+
+        if(node.as<std::string>() == "ONE") {
+            rhs = Veriparse::AST::UnbasedUnsizedConst::ValueEnum::ONE;
+            return true;
+        }
+
+        if(node.as<std::string>() == "X") {
+            rhs = Veriparse::AST::UnbasedUnsizedConst::ValueEnum::X;
+            return true;
+        }
+
+        if(node.as<std::string>() == "Z") {
+            rhs = Veriparse::AST::UnbasedUnsizedConst::ValueEnum::Z;
+            return true;
+        }
+
+        return false;
+    }
+};
 template <> struct convert<Veriparse::AST::DataType::SigningEnum>
 {
     static Node encode(const Veriparse::AST::DataType::SigningEnum &rhs)

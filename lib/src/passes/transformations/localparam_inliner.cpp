@@ -2,11 +2,13 @@
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/localparam_inliner.hpp>
 #include <veriparse/passes/transformations/ast_replace.hpp>
+#include <veriparse/passes/transformations/unbased_unsized.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/logger/logger.hpp>
 
 #include <algorithm>
 #include <iterator>
+#include <set>
 
 namespace Veriparse
 {
@@ -53,20 +55,42 @@ int LocalparamInliner::resolve_localparamlist()
 {
     // Inline parameters rvalue in all others localparams. The
     // algorithm is in O(n^2). For each localparam, we replace
-    // the localparam rvalue in all other localparams.
-    for(const auto &pa : *m_localparamlist) {
-        for(const auto &pb : *m_localparamlist) {
-            if(pa->get_name() != pb->get_name()) {
-                auto val = pa->get_value();
-                if(val) {
-                    auto var = AST::cast_to<AST::Rvalue>(val)->get_var();
-                    ASTReplace::replace_identifier(pb, pa->get_name(), var);
-                } else {
+    // the localparam rvalue in all other localparams. An unbased unsized
+    // literal value spreads only once the localparam's type, resolved by the
+    // first round, has sized it.
+    std::set<std::string> deferred;
+    auto spread = [&](bool literals) {
+        for(const auto &pa : *m_localparamlist) {
+            auto val = pa->get_value();
+            if(!val) {
+                if(!literals) {
                     LOG_WARNING_N(pa) << "missing value for localparam " << pa->get_name();
+                }
+                continue;
+            }
+            auto var = AST::cast_to<AST::Rvalue>(val)->get_var();
+            if(!literals && UnbasedUnsized::contains(var)) {
+                deferred.insert(pa->get_name());
+                continue;
+            }
+            if(literals && deferred.count(pa->get_name()) == 0) {
+                continue;
+            }
+            for(const auto &pb : *m_localparamlist) {
+                if(pa->get_name() != pb->get_name()) {
+                    ASTReplace::replace_identifier(pb, pa->get_name(), var);
                 }
             }
         }
+    };
+
+    spread(false);
+    for(const auto &p : *m_localparamlist) {
+        if(UnbasedUnsized::size_param_value(p)) {
+            return 1;
+        }
     }
+    spread(true);
 
     return 0;
 }

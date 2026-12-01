@@ -677,13 +677,14 @@ namespace
 {
 
 // parse_design(), with the log records and the stdout it produces.
-ParsedDesign parse_design_logged(const std::string &text, std::string &log, std::string &out)
+ParsedDesign parse_design_logged(const std::string &text, std::string &log, std::string &out,
+                                 bool sv_mode = false)
 {
     auto oss = std::make_shared<std::ostringstream>();
     Logger::remove_all_sinks();
     Logger::add_stream_sink(oss);
     testing::internal::CaptureStdout();
-    ParsedDesign design = parse_design(text);
+    ParsedDesign design = parse_design(text, sv_mode);
     out = testing::internal::GetCapturedStdout();
     Logger::flush();
     Logger::remove_all_sinks();
@@ -724,6 +725,58 @@ TEST(VerilogParserScanner, timescale_error_line)
                                             log, out);
     EXPECT_NE(design.rc, 0);
     EXPECT_NE(log.find("line 3, invalid timescale"), std::string::npos) << log;
+}
+
+// Unbased unsized literals (IEEE 1800-2017 §5.7.1): each of '0 '1 'x 'z, in
+// either case, is one UnbasedUnsizedConst written back as it was, never a
+// decimal number with its apostrophe dropped.
+TEST(VerilogParserScanner, unbased_unsized)
+{
+    const auto design = parse_design("module m(output logic [7:0] a, b, c, d, e, f);\n"
+                                     "  assign a = '0;\n"
+                                     "  assign b = '1;\n"
+                                     "  assign c = 'x;\n"
+                                     "  assign d = 'X;\n"
+                                     "  assign e = 'z;\n"
+                                     "  assign f = 'Z ^ ~'1;\n"
+                                     "endmodule\n",
+                                     /*sv_mode*/ true);
+    ASSERT_EQ(design.rc, 0);
+    ASSERT_EQ(design.modules.size(), 1u);
+    const auto out = Generators::VerilogGenerator().render(design.modules[0]);
+    EXPECT_NE(out.find("assign a = '0;"), std::string::npos) << out;
+    EXPECT_NE(out.find("assign b = '1;"), std::string::npos) << out;
+    EXPECT_NE(out.find("assign c = 'x;"), std::string::npos) << out;
+    EXPECT_NE(out.find("assign d = 'x;"), std::string::npos) << out;
+    EXPECT_NE(out.find("assign e = 'z;"), std::string::npos) << out;
+    EXPECT_NE(out.find("assign f = 'z ^ ~'1;"), std::string::npos) << out;
+}
+
+// Verilog-1364 has no unbased unsized literal: the apostrophe is a character
+// no rule matches, and the parse fails at its line.
+TEST(VerilogParserScanner, unbased_unsized_verilog_mode)
+{
+    std::string log, out;
+    const auto design = parse_design_logged("module m(output [7:0] a);\n"
+                                            "  assign a = '1;\n"
+                                            "endmodule\n",
+                                            log, out);
+    EXPECT_NE(design.rc, 0);
+    EXPECT_NE(log.find("line 2, unexpected character '''"), std::string::npos) << log;
+    EXPECT_TRUE(out.empty()) << out;
+}
+
+// No white space after the apostrophe (A.8.7, footnote 48): the lone
+// apostrophe is a character no rule matches.
+TEST(VerilogParserScanner, unbased_unsized_white_space)
+{
+    std::string log, out;
+    const auto design = parse_design_logged("module m(output logic [7:0] a);\n"
+                                            "  assign a = ' 1;\n"
+                                            "endmodule\n",
+                                            log, out, /*sv_mode*/ true);
+    EXPECT_NE(design.rc, 0);
+    EXPECT_NE(log.find("line 2, unexpected character '''"), std::string::npos) << log;
 }
 
 TEST(VerilogParserGenerate, bare_for)

@@ -40,6 +40,7 @@ private:
     virtual std::string render_stringconst(const AST::StringConst::Ptr node) const;
     virtual std::string render_intconst(const AST::IntConst::Ptr node) const;
     virtual std::string render_intconstn(const AST::IntConstN::Ptr node) const;
+    virtual std::string render_unbasedunsizedconst(const AST::UnbasedUnsizedConst::Ptr node) const;
     virtual std::string render_floatconst(const AST::FloatConst::Ptr node) const;
     virtual std::string render_datatype(const AST::DataType::Ptr node) const;
     virtual std::string render_logictype(const AST::LogicType::Ptr node) const;

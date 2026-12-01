@@ -65,6 +65,9 @@ std::ostream &operator<<(std::ostream &os, const Node &p)
     case NodeType::IntConstN:
         os << static_cast<const AST::IntConstN &>(p);
         break;
+    case NodeType::UnbasedUnsizedConst:
+        os << static_cast<const AST::UnbasedUnsizedConst &>(p);
+        break;
     case NodeType::FloatConst:
         os << static_cast<const AST::FloatConst &>(p);
         break;

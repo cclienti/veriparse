@@ -156,6 +156,7 @@ Resolves enum item ordinal values in-place. **Must run after `ConstantFolding`.*
 
 - Walks every `EnumDef` node in declaration order.
 - If an item has an explicit `IntConstN` value, that value becomes the running counter base.
+- An explicit `'0` / `'1` / `'x` / `'z` (ADR-0019) is replaced by the sized literal filling the enum's base type (`int` when unspecified); `'0`/`'1` set the counter, `'x`/`'z` behave as any x/z value. A base type whose width does not fold is an error.
 - If an item has no value, injects an unsized `IntConstN` with the current counter value.
 - Increments the counter after each item.
 - Errors if an explicit value is not yet an `IntConstN` (i.e. `ConstantFolding` was not run first).
@@ -263,6 +264,7 @@ Inlines `parameter` values into the module body.
 
 - Accepts an optional `ParamArg::ListPtr` (instantiation overrides); falls back to default parameter values.
 - Resolves inter-parameter dependencies (O(n²) substitution).
+- A value that is an unbased unsized literal (`'0`/`'1`/`'x`/`'z`, ADR-0019) is first replaced by the sized literal of the parameter's width, and only then spreads to other parameters and the body. Untyped, it is one bit. A width that does not fold, or a literal nested in a larger value expression, is an error.
 - Removes parameter declarations after inlining.
 
 ---
@@ -271,6 +273,7 @@ Inlines `parameter` values into the module body.
 Same as `ParameterInliner` but for `localparam` declarations.
 
 - Resolves inter-localparam dependencies.
+- Sizes an unbased unsized literal value the same way (ADR-0019).
 - Removes localparam declarations after inlining.
 
 ---

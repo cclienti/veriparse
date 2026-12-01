@@ -397,6 +397,18 @@ using token = Veriparse::Parser::VerilogParser::token;
 	return token::TK_INTNUMBER;
 }
 
+	/* Unbased unsized literal (IEEE 1800-2017 §5.7.1, A.8.7): no white space
+	   after the apostrophe. Not a Verilog-1364 number, where the apostrophe
+	   is reported like any other character no rule matches. */
+\'[01xXzZ] {
+   if(m_sv_mode) {
+      yylval->build<std::string>(yytext + 1);
+      return token::TK_UNBASED_UNSIZED;
+   }
+   report_unexpected(yytext[0], loc->begin.line);
+   yyless(1);
+}
+
 	/**************************************************
 	 * Float number
 	 **************************************************/

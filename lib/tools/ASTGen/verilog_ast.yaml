@@ -210,6 +210,16 @@ IntConstN:
     value: mpz_class
   children:
 
+# SystemVerilog unbased unsized literal '0 / '1 / 'x / 'z (IEEE 1800-2017
+# §5.7.1, ADR-0019): every bit set to `value`, the width taken from the context
+# (1 bit, unsigned, when self-determined). Kept apart from IntConstN, which has
+# a width of its own, and from IntConst, whose bits are unknown.
+UnbasedUnsizedConst:
+  inherit: Constant
+  properties:
+    value: enum(ZERO, ONE, X, Z)
+  children:
+
 FloatConst:
   inherit: Constant
   properties:
