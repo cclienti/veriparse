@@ -699,6 +699,22 @@ if(NOT WIN32)
                    && rejects $<TARGET_FILE:veridump> -t plain ${_cli_plain}")
   set_tests_properties(test_cli_bad_option PROPERTIES LABELS unittest)
 
+  # A lexer error -- here an invalid `timescale unit -- fails the parse even
+  # though the parser still builds a tree: every tool exits 1, names the
+  # failure in its log and writes no output, instead of transforming what
+  # the lexer let through.
+  set(_cli_lexer ${CMAKE_CURRENT_SOURCE_DIR}/test/cli/lexer_error.sv)
+  set(_cli_lexer_dir ${CMAKE_CURRENT_BINARY_DIR}/cli_lexer)
+  add_test(NAME test_cli_lexer_error
+           COMMAND sh -c "rm -rf ${_cli_lexer_dir} && mkdir ${_cli_lexer_dir} && cd ${_cli_lexer_dir} \
+                   && fails() { \"$@\" --log run.log -o out.v ${_cli_lexer} > /dev/null 2>&1; \
+                        test $? -eq 1 && test ! -e out.v && grep -q 'lexer error' run.log; } \
+                   && fails $<TARGET_FILE:verilower> --sv -t lexer_error \
+                   && fails $<TARGET_FILE:veriflat> --sv -t lexer_error \
+                   && fails $<TARGET_FILE:veriobf> --sv \
+                   && fails $<TARGET_FILE:veridump> --sv")
+  set_tests_properties(test_cli_lexer_error PROPERTIES LABELS unittest)
+
   # A --log file that cannot be opened is an error too: the tool says so on
   # stderr and exits 1 before doing any work, instead of dropping every
   # record in silence and exiting 0. A writable one receives the log, under

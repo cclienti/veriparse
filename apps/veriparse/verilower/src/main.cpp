@@ -175,9 +175,11 @@ static int verilower(int argc, char *argv[])
         }
         Veriparse::Parser::Verilog verilog;
         verilog.set_sv_mode(config.sv_mode);
-        verilog.parse(preprocessed);
+        // A lexer error (an invalid `timescale, an unexpected character)
+        // fails the parse but still leaves a tree: the status decides.
+        const int parsed = verilog.parse(preprocessed);
         auto source = verilog.get_source();
-        if(!source) {
+        if(parsed != 0 || !source) {
             LOG_ERROR << "parsing failed for " << input;
             return 1;
         }
