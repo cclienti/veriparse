@@ -4,9 +4,12 @@
 #include <veriparse/passes/transformations/ast_replace.hpp>
 #include <veriparse/passes/transformations/annotate_declaration.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
+#include <veriparse/passes/transformations/unbased_unsized.hpp>
 #include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/logger/logger.hpp>
 
+#include <algorithm>
+#include <cstdint>
 #include <vector>
 
 namespace Veriparse
@@ -15,6 +18,22 @@ namespace Passes
 {
 namespace Transformations
 {
+
+namespace
+{
+
+// Width of an evaluated integral constant: an unsized number is 32 bits
+// (IEEE 1800-2017 §5.7.1); anything else contributes no width.
+std::uint64_t constant_width(const AST::Node::Ptr &value)
+{
+    if(!value || !value->is_node_type(AST::NodeType::IntConstN)) {
+        return 1;
+    }
+    const int size = AST::cast_to<AST::IntConstN>(value)->get_size();
+    return size < 0 ? 32 : static_cast<std::uint64_t>(size);
+}
+
+} // namespace
 
 BranchSelection::BranchSelection(const FunctionMap &function_map) : m_function_map(function_map) {}
 
@@ -233,7 +252,26 @@ int BranchSelection::process(AST::Node::Ptr node, AST::Node::Ptr parent)
             ExpressionEvaluation(m_function_map).evaluate_node(case_stmt_node->get_comp());
 
         if(comp_value) {
+            // The case expression and every item are sized to the longest of
+            // them (IEEE 1800-2017 §12.5): an unbased unsized item takes that
+            // width.
+            std::uint64_t width = constant_width(comp_value);
+            for(const auto &cases_node : *case_stmt_node->get_caselist()) {
+                const auto &conds = cases_node->get_cond();
+                if(!conds) {
+                    continue;
+                }
+                for(const auto &cond : *conds) {
+                    if(cond && !cond->is_node_type(AST::NodeType::UnbasedUnsizedConst)) {
+                        width = std::max(
+                            width, constant_width(
+                                       ExpressionEvaluation(m_function_map).evaluate_node(cond)));
+                    }
+                }
+            }
+
             AST::Node::Ptr selected_case = nullptr;
+            bool unresolved = false;
 
             for(const auto &cases_node : *case_stmt_node->get_caselist()) {
                 const auto &conds = cases_node->get_cond();
@@ -249,20 +287,40 @@ int BranchSelection::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 
                 // Normal case
                 for(const auto &cond : *conds) {
-                    auto cond_value = ExpressionEvaluation(m_function_map).evaluate_node(cond);
-                    const auto &equal_node = std::make_shared<AST::Eq>(
-                        comp_value, cond_value, cases_node->get_filename(), cases_node->get_line());
-                    auto result = ExpressionEvaluation(m_function_map).evaluate_node(equal_node);
-                    if(!result) {
+                    AST::Node::Ptr cond_value;
+                    if(cond && cond->is_node_type(AST::NodeType::UnbasedUnsizedConst)) {
+                        cond_value = UnbasedUnsized::sized(
+                            AST::cast_to<AST::UnbasedUnsizedConst>(cond), width, false);
+                    } else {
+                        cond_value = ExpressionEvaluation(m_function_map).evaluate_node(cond);
+                    }
+                    // An item with x or z bits never matches a known value.
+                    if((cond && cond->is_node_type(AST::NodeType::IntConst)) ||
+                       (cond_value && cond_value->is_node_type(AST::NodeType::IntConst))) {
                         continue;
                     }
-                    if(!result->is_node_type(AST::NodeType::IntConstN)) {
-                        continue;
+                    AST::Node::Ptr result;
+                    if(cond_value) {
+                        const auto &equal_node = std::make_shared<AST::Eq>(
+                            comp_value, cond_value, cases_node->get_filename(),
+                            cases_node->get_line());
+                        result = ExpressionEvaluation(m_function_map).evaluate_node(equal_node);
+                    }
+                    if(!result || !result->is_node_type(AST::NodeType::IntConstN)) {
+                        // An item that does not evaluate may be the one that
+                        // matches: no branch can be chosen.
+                        unresolved = true;
+                        break;
                     }
                     if(AST::cast_to<AST::IntConstN>(result)->get_value() != 0) {
                         stop = true;
                         break;
                     }
+                }
+
+                if(unresolved) {
+                    selected_case = nullptr;
+                    break;
                 }
 
                 if(stop) {

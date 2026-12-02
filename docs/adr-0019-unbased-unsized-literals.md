@@ -2,7 +2,9 @@
 
 - **Status**: Implemented (2026-11-30: scanner token, grammar,
   `UnbasedUnsizedConst` AST node, Verilog generator, parameter and enum
-  sizing, tests).
+  sizing, tests. 2026-12-01, after review: nested and unresolved parameter
+  values cast to the parameter's width, comparisons and generate `case`
+  items evaluated, `genvar i = '0`, task arguments sized, output ports).
 - **Date**: 2026-11-30
 - **Scope**: the SystemVerilog parse mode and every tool built on it —
   `verilower`, `veriflat`, `veriobf`, `veridump`. Verilog-1364 has no such
@@ -10,8 +12,10 @@
 - **Normative reference** — IEEE 1800-2017 §5.7.1 (integer literal
   constants), A.8.4 (`primary_literal`), A.8.7 (`unbased_unsized_literal`,
   footnote 48), §6.11 (integer data types), §6.19 (enumerations), §6.20.2
-  (value parameters), §11.6.1 (expression bit lengths), §23.3.3.5 (arrays
-  of instances), checked against `docs/1800-2017.pdf` (2026-11-30).
+  (value parameters), §6.24.1 (cast operator), §11.6.1 (expression bit
+  lengths), §12.5 (case statement), §13.3 (tasks), §23.3.3.2 (port
+  connection rules for variables), §23.3.3.5 (arrays of instances),
+  checked against `docs/1800-2017.pdf` (2026-11-30, 2026-12-01).
 
 ## 1. Problem
 
@@ -54,7 +58,10 @@ The generator writes the literal back as `'0` `'1` `'x` `'z`. Every tool
 emits SystemVerilog for a SystemVerilog input, and a literal that stays in
 the expression it was written in keeps its context, hence its value: an
 assignment, an operand, a case item, a port connection to a single
-instance (which becomes an assignment to a wire of the port's width).
+instance input (which becomes an assignment to a wire of the port's
+width). An output port connects to a variable, a net or a concatenation
+(§23.3.3.2): the flattener refuses a literal there, as it refuses any
+other constant.
 
 ## 4. Decision 3 — sized when a parameter moves it
 
@@ -86,13 +93,22 @@ rule is read as covering unsized numbers (`12`), which §5.7.1 itself makes
 self-determined width, 1 bit, in the same clause. A parameter's value
 expression is self-determined, so an untyped `P = '1` is `1'b1`.
 
-Refused, with an error naming the parameter:
+Two cases do not fit a sized literal, and use a cast instead, which
+returns what an `[n-1:0]` vector holds once assigned its operand
+(§6.24.1) — so every context-sized literal inside the operand fills `n`:
 
-- a literal nested in a larger value expression (`P = ~'0`): its width
-  depends on the operators around it and on the parameter's type, and
-  that sizing is not implemented;
-- a type whose width does not fold here (a non-integral type, a range that
-  depends on something not yet inlined).
+- **a range that does not fold yet** — a `genvar`, or a parameter inlined
+  later: `localparam logic [i:0] M = '1` becomes a size cast whose width
+  is an expression over the bounds, `|i - 0| + 1`, written as a `?:`;
+  after unrolling, each block reads `1'('1)`, `2'('1)`, …;
+- **a literal nested in a larger value** (`~'0`, `SEL ? '1 : '0`): the
+  whole value is cast, `8'(~'0)`, wrapped in `signed'()` for a signed
+  type, so it keeps the parameter's width wherever it lands. Untyped,
+  the width is the whole expression's own, which the literal inside it
+  depends on: refused.
+
+Also refused, with an error naming the parameter: a non-integral type,
+and a type with a non-range packed dimension.
 
 ## 5. Decision 4 — enum items fill the base type
 
@@ -101,20 +117,38 @@ the sized literal of the enum's base type, `int` when unspecified (§6.19).
 `'0` and `'1` then seed the auto-increment like any explicit number, so
 `enum {X0 = '1, X1}` gives `X1 = 0`; `'x` and `'z` behave as any x/z item.
 
-## 6. Consequences
+## 6. Decision 5 — evaluated where the other side sets the width
+
+`ExpressionEvaluation` sizes a literal operand of a comparison (`==`,
+`!=`, `===`, `!==`, `<`, `<=`, `>`, `>=`) to the other operand: both are
+sized to the wider of the two (§11.6.1), and a lone literal is one bit.
+`BranchSelection` sizes a literal generate `case` item to the longest of
+the case expression and the items (§12.5). So `if (P == '1)` and
+`case (MODE) '0: …` resolve as written. An item that does not evaluate at
+all no longer falls through to `default`, which could elaborate the wrong
+branch: the generate `case` is kept unresolved. `LoopUnrolling` starts
+`genvar i = '0` at 0, the one value independent of the variable's width.
+
+An input formal is copied in at the start of a task (§13.3): when
+`FsmTaskInliner` substitutes a constant actual for the formal, a literal
+actual first takes the formal's width (`put('1)` with `input logic [7:0]
+a` reads `8'hff` in the body); when that width is unknown, the formal
+keeps its capture register.
+
+## 7. Consequences
 
 - The 83 FSM goldens whose sources wrote `'0` now hold
   `UnbasedUnsizedConst` where they held `IntConstN 0`; each was checked to
   differ in nothing else.
-- `ExpressionEvaluation` does not fold the literal. `'1`, `'x` and `'z`
-  cannot be folded without their context. `'0` is equivalent to `1'b0`
-  everywhere, but folding it would hand expressions such as `~'0` to
-  `ConstantFolding`, which evaluates every operand self-determined: `~'0`
-  in a 16-bit context would become `1'b1` (the same happens today to
-  `~1'b0`). A `genvar i = '0` loop is therefore kept as a generate loop
-  instead of being unrolled; it stays correct SystemVerilog.
+- Outside a comparison, `ExpressionEvaluation` does not fold the literal.
+  `'1`, `'x` and `'z` cannot be folded without their context. `'0` is
+  equivalent to `1'b0` everywhere, but folding it would hand expressions
+  such as `~'0` to `ConstantFolding`, which evaluates every operand
+  self-determined: `~'0` in a 16-bit context would become `1'b1` (the
+  same happens today to `~1'b0`). The size casts of Decision 3 are not
+  folded either, and stay in the output.
 
-## 7. Alternatives rejected
+## 8. Alternatives rejected
 
 - **An `IntConstN` with a sentinel size.** Every consumer of `IntConstN`
   reads `size` as a width; a sentinel would have to be special-cased in
@@ -123,21 +157,24 @@ the sized literal of the enum's base type, `int` when unspecified (§6.19).
   context width is only known after parameters, typedefs and structs are
   resolved, and the output would lose the form the designer wrote.
 - **Cast a parameter value to its type (`T'('1)`).** Correct for any type
-  (§6.24.1), but `logic [7:0]` is not a `casting_type`, so a sized literal
-  is needed for ranges anyway. A parameter typed by a typedef would need
-  the cast, but the grammar does not yet accept such a declaration
+  (§6.24.1), but `logic [7:0]` is not a `casting_type`, so ranges take a
+  size cast or a sized literal. A parameter typed by a typedef would need
+  the type cast, but the grammar does not yet accept such a declaration
   (`localparam byte_t P = …` is a syntax error); the cast is the intended
   extension once it does.
+- **Refuse every nested literal and unresolved range.** The first version
+  did; `SEL ? '1 : '0` and generate-local parameters sized by a `genvar`
+  are common, and worked (by luck, for `'0`) before the literal existed.
 
-## 8. Not covered
+## 9. Not covered
 
 - A literal connected to an **array of instances** (`sub u[3:0] (.d('1))`)
   is measured as 1 bit and rejected by the §23.3.3.5 width rule. Whether
   it should connect to each instance is not settled by the clause.
-- A literal nested in a parameter value expression (Decision 3).
-- Folding, as explained in §6.
+- A literal nested in the value of an untyped parameter (Decision 3).
+- Folding outside comparisons, and of size casts, as explained in §7.
 
-## 9. Tests
+## 10. Tests
 
 - `VerilogParserScanner.unbased_unsized` — all four values, both cases,
   written back as written; `unbased_unsized_verilog_mode` — rejected at
@@ -145,7 +182,12 @@ the sized literal of the enum's base type, `int` when unspecified (§6.19).
   `VerilogParserRejection.sv_unbased_unsized_two_digits` — malformed
   forms rejected.
 - `PassesTransformation_UnbasedUnsized.*` — typed, untyped, signed, `int`,
-  dependent-range and overridden parameters; `'x`/`'z`; the nested
-  refusal; literals kept in place; enum items.
+  dependent-range, `genvar`-range and overridden parameters; `'x`/`'z`;
+  nested values cast, and refused when untyped; literals kept in place;
+  enum items and the enum width bound; generate `if`/`case` selection and
+  an unresolved `case`; `genvar i = '0`; a task argument.
+- `PassesTransformation_ModuleFlattener.flat_err_output_unbased0` — a
+  literal on an output port is refused.
+- `test_flat_param_map_unbased` — a `--sv` `-p` value `'1`.
 - The `verilower`/`veriflat` cosim designs that reset with `'0` build and
   pass again.

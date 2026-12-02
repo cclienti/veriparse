@@ -204,6 +204,7 @@ Evaluates `if`/`case` conditions that are constant after folding and replaces th
 
 - Depends on `ExpressionEvaluation`.
 - Accepts an optional `FunctionMap`.
+- A `case` item `'0`/`'1` takes the width of the longest of the case expression and the items (§12.5, ADR-0019); an item that does not evaluate leaves the `case` unresolved rather than selecting `default`.
 - Dissolving the selected block of a generate conditional moves its
   declarations into the enclosing scope, so they are renamed after the
   block first — `blk__x`, or `genblk<n>__x` for an unnamed block (the
@@ -264,7 +265,7 @@ Inlines `parameter` values into the module body.
 
 - Accepts an optional `ParamArg::ListPtr` (instantiation overrides); falls back to default parameter values.
 - Resolves inter-parameter dependencies (O(n²) substitution).
-- A value that is an unbased unsized literal (`'0`/`'1`/`'x`/`'z`, ADR-0019) is first replaced by the sized literal of the parameter's width, and only then spreads to other parameters and the body. Untyped, it is one bit. A width that does not fold, or a literal nested in a larger value expression, is an error.
+- A value that is an unbased unsized literal (`'0`/`'1`/`'x`/`'z`, ADR-0019) is first replaced by the sized literal of the parameter's width (a size cast over the range when it does not fold yet), and only then spreads to other parameters and the body; a larger value holding one is cast whole to that width. Untyped, a bare literal is one bit and a nested one an error.
 - Removes parameter declarations after inlining.
 
 ---
@@ -298,6 +299,7 @@ Core expression evaluator (not a pass — used by other passes).
 - Supports a `ReplaceMap` to substitute identifiers with constants.
 - Supports a `FunctionMap` to evaluate function calls.
 - Handles system calls (`$clog2`, `$unsigned`, `$signed`).
+- An unbased unsized operand of a comparison takes the width of the other operand (§11.6.1, ADR-0019); elsewhere the literal does not evaluate.
 
 ---
 

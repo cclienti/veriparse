@@ -72,6 +72,11 @@ int EnumElaboration::elaborate_enumdef(const AST::EnumType::Ptr &enumdef)
                 }
                 const auto sized = UnbasedUnsized::sized(
                     AST::cast_to<AST::UnbasedUnsizedConst>(val), width, is_signed);
+                if(!sized) {
+                    LOG_ERROR_N(item) << "enum item '" << item->get_name()
+                                      << "': invalid base type width " << width;
+                    return 1;
+                }
                 item->set_value(sized);
                 if(sized->is_node_type(AST::NodeType::IntConst)) {
                     unknown_value = true;
