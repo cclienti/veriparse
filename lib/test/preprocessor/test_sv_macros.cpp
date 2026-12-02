@@ -26,6 +26,18 @@ std::string run(const std::string &input, bool sv_mode = true)
     return out.str();
 }
 
+// run() for an input that holds a preprocessor error: the run still
+// produces its output, and reports the failure.
+std::string run_failing(const std::string &input, bool sv_mode = true)
+{
+    Veriparse::Parser::Preprocessor pp;
+    pp.set_sv_mode(sv_mode);
+    std::istringstream in(input);
+    std::ostringstream out;
+    EXPECT_NE(pp.preprocess(in, "<inline>", out), 0);
+    return out.str();
+}
+
 /// run(), with the log records it emits returned in `log`.
 std::string run_logged(const std::string &input, bool sv_mode, std::string &log)
 {
@@ -134,19 +146,29 @@ TEST(PreprocessorSvMacro, FormalAndNestedRefShareSyntheticString)
     EXPECT_NE(out.find("$display(\"v42: boot\")"), std::string::npos);
 }
 
+// A function-like macro used without its '(' inside a synthetic string is
+// an error, as it is outside one.
+TEST(PreprocessorSvMacro, FunctionLikeInSyntheticWithoutParenIsError)
+{
+    const std::string out = run_failing("`define S `\"a`f b`\"\n"
+                                        "`define f(x) x\n"
+                                        "v = `S;\n");
+    EXPECT_NE(out.find("v = "), std::string::npos) << out;
+}
+
 TEST(PreprocessorSvMacro, RecursiveNestedRefInSyntheticIsDepthCapped)
 {
     // A defined in terms of itself via a synthetic string. Without the
     // depth cap the textual recursion (in expand_body) and the Flex
-    // re-scan (push_buffer) would each loop forever. We only assert
-    // that the run terminates: preprocess returns 0 and the output is
-    // bounded.
+    // re-scan (push_buffer) would each loop forever. The run reports the
+    // runaway recursion as an error, and terminates with a bounded
+    // output.
     Veriparse::Parser::Preprocessor pp;
     pp.set_sv_mode(true);
     std::istringstream in("`define A `\"`A`\"\n"
                           "v = `A;\n");
     std::ostringstream out;
-    EXPECT_EQ(pp.preprocess(in, "<inline>", out), 0);
+    EXPECT_NE(pp.preprocess(in, "<inline>", out), 0);
     EXPECT_LT(out.str().size(), size_t{64 * 1024});
 }
 
@@ -216,9 +238,9 @@ TEST(PreprocessorSvMacro, FunctionLikeInSyntheticDefaultArg)
 // processing the rest of the synthetic body.
 TEST(PreprocessorSvMacro, FunctionLikeInSyntheticTooManyActualsRecovers)
 {
-    const std::string out = run("`define one(x) x\n"
-                                "`define S `\"head-`one(a, b)-tail`\"\n"
-                                "v = `S;\n");
+    const std::string out = run_failing("`define one(x) x\n"
+                                        "`define S `\"head-`one(a, b)-tail`\"\n"
+                                        "v = `S;\n");
     // "tail" still reaches the output (no crash, no infinite loop).
     // The bare `one (without its args) is what the error path emits;
     // we don't assert on it directly to keep the test focused on the
@@ -335,9 +357,9 @@ TEST(PreprocessorSvMacro, MissingTrailingActualUsesDefault)
 TEST(PreprocessorSvMacro, MissingActualWithoutDefaultIsError)
 {
     // `define M(a, b) ...   `M(1) -> error, b has no default
-    const std::string out = run("`define M(a,b) a+b\n"
-                                "bad = `M(1);\n"
-                                "good = ok;\n");
+    const std::string out = run_failing("`define M(a,b) a+b\n"
+                                        "bad = `M(1);\n"
+                                        "good = ok;\n");
     EXPECT_NE(out.find("good = ok;"), std::string::npos);
 }
 
@@ -358,7 +380,7 @@ TEST(PreprocessorSvMacro, DefaultArgsRequireSvMode)
                           "v = `M(1);\n"
                           "ok = done;\n");
     std::ostringstream out;
-    EXPECT_EQ(pp.preprocess(in, "<inline>", out), 0);
+    EXPECT_NE(pp.preprocess(in, "<inline>", out), 0);
     // Should still recover and continue past the bad directive.
     EXPECT_NE(out.str().find("ok = done;"), std::string::npos);
 }
@@ -471,7 +493,7 @@ TEST_F(IncludeMacroFixture, FunctionLikeMacroMissingActualRecovers)
                           "`include `hdr(only_one)\n"
                           "after;\n");
     std::ostringstream out;
-    EXPECT_EQ(pp.preprocess(in, "<inline>", out), 0);
+    EXPECT_NE(pp.preprocess(in, "<inline>", out), 0);
     EXPECT_NE(out.str().find("after;"), std::string::npos);
 }
 
@@ -556,7 +578,7 @@ TEST_F(IncludeMacroFixture, FunctionLikeMacroTooManyActualsRecovers)
                           "`include `hdr(one, two)\n"
                           "after;\n");
     std::ostringstream out;
-    EXPECT_EQ(pp.preprocess(in, "<inline>", out), 0);
+    EXPECT_NE(pp.preprocess(in, "<inline>", out), 0);
     EXPECT_NE(out.str().find("after;"), std::string::npos);
 }
 
@@ -575,7 +597,7 @@ TEST_F(IncludeMacroFixture, FunctionLikeMacroErrorDropsTrailingComment)
                           "`include `hdr(too, many) // leaking_comment\n"
                           "after;\n");
     std::ostringstream out;
-    EXPECT_EQ(pp.preprocess(in, "<inline>", out), 0);
+    EXPECT_NE(pp.preprocess(in, "<inline>", out), 0);
     EXPECT_NE(out.str().find("after;"), std::string::npos);
     EXPECT_EQ(out.str().find("leaking_comment"), std::string::npos);
 }
@@ -593,7 +615,7 @@ TEST_F(IncludeMacroFixture, FunctionLikeMacroNoParenDropsTrailingComment)
                           "`include `hdr ! // leaking_comment\n"
                           "after;\n");
     std::ostringstream out;
-    EXPECT_EQ(pp.preprocess(in, "<inline>", out), 0);
+    EXPECT_NE(pp.preprocess(in, "<inline>", out), 0);
     EXPECT_NE(out.str().find("after;"), std::string::npos);
     EXPECT_EQ(out.str().find("leaking_comment"), std::string::npos);
 }
@@ -628,7 +650,7 @@ TEST_F(IncludeMacroFixture, FunctionLikeIncludeNoParenStraddlingNewline)
                           "`include `hdr\n"
                           "module foo; endmodule\n");
     std::ostringstream out;
-    EXPECT_EQ(pp.preprocess(in, "<inline>", out), 0);
+    EXPECT_NE(pp.preprocess(in, "<inline>", out), 0);
     EXPECT_NE(out.str().find("module foo; endmodule"), std::string::npos);
 }
 
@@ -645,7 +667,7 @@ TEST_F(IncludeMacroFixture, IncludeUndefinedMacroDropsRestOfLine)
     std::istringstream in("`include `UNDEFINED // leaking_comment\n"
                           "after;\n");
     std::ostringstream out;
-    EXPECT_EQ(pp.preprocess(in, "<inline>", out), 0);
+    EXPECT_NE(pp.preprocess(in, "<inline>", out), 0);
     EXPECT_NE(out.str().find("after;"), std::string::npos);
     EXPECT_EQ(out.str().find("leaking_comment"), std::string::npos);
 }

@@ -45,6 +45,11 @@ produced, and a failed write to it exits 1. A `--log` file that cannot be
 opened is an error too: the tool reports it on stderr and exits 1 before
 doing any work.
 
+A preprocessing error (an `` `include `` file that does not exist, a
+misplaced `` `else ``, a malformed `` `define ``) is reported with its file and
+line and makes the run exit 1. Preprocessing goes on past an error, so one run
+reports them all; without `-o`, the text already streamed stays on stdout.
+
 With `-o`, the file is written only by a successful run:
 
 Before writing, the tool checks that every output file can be opened for

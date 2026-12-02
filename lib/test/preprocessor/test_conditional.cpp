@@ -98,4 +98,16 @@ TEST(PreprocessorConditional, BacktickInsideStringNotADirectiveInSkip)
     EXPECT_NE(out.find("after;"), std::string::npos);
 }
 
+// A misplaced directive is reported and fails the run (§22.6): the
+// preprocessor goes on to report the rest, but never returns success.
+TEST(PreprocessorConditional, UnmatchedDirectivesFail)
+{
+    for(const char *text : {"`endif\n", "`else\n", "`elsif A\n"}) {
+        Veriparse::Parser::Preprocessor pp;
+        std::istringstream in(text);
+        std::ostringstream out;
+        EXPECT_NE(pp.preprocess(in, "<inline>", out), 0) << text;
+    }
+}
+
 } // namespace

@@ -53,6 +53,12 @@ unique names reproducible from run to run.
 `veriflat` exits 0 when it wrote the flattened module to `-o`, 1 when that
 file cannot be written, and non-zero on any other failure.
 
+A design the tool cannot read fails the run with exit 1 and no output: a
+preprocessing error (an `` `include `` file that does not exist, a misplaced
+`` `else ``, a malformed `` `define ``) or a lexer error (a character no rule
+matches, an invalid `` `timescale ``). Each is reported with its file and
+line; preprocessing goes on past an error, so one run reports them all.
+
 A `--log` file that cannot be opened is an error too: the tool reports it on
 stderr and exits 1 before doing any work.
 

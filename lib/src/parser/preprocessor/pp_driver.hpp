@@ -38,6 +38,10 @@ public:
 
     // --- exposed to the scanner ---
 
+    /// Record an error the scanner reported: preprocessing goes on, so
+    /// that one run reports them all, but the run fails.
+    void note_error() { ++m_errors; }
+
     MacroTable &macros() { return m_macros; }
     ConditionalStack &conditionals() { return m_conditionals; }
 
@@ -57,6 +61,7 @@ private:
     void install_predefines();
 
     bool m_sv_mode{false};
+    int m_errors{0};
     std::vector<std::string> m_include_dirs;
     std::map<std::string, std::string> m_predefines;
 
