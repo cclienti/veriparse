@@ -670,7 +670,8 @@ bool ModuleFlattener::check_output_rvalue_wire(const AST::Node::Ptr &node)
     case AST::NodeType::FloatConst:
     case AST::NodeType::IntConst:
     case AST::NodeType::IntConstN:
-        LOG_ERROR << "Invalid expression in an output port";
+    case AST::NodeType::UnbasedUnsizedConst:
+        LOG_ERROR_N(node) << "Invalid expression in an output port";
         ret = false;
         break;
 

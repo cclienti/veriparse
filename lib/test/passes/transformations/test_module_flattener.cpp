@@ -560,3 +560,11 @@ TEST(KnownGap_ModuleFlattener, DISABLED_generate_block_hierarchical_name)
     EXPECT_NE(r.text.find("assign y0 = blk__m;"), std::string::npos) << r.text;
     EXPECT_NE(r.text.find("assign y1 = blk__m;"), std::string::npos) << r.text;
 }
+
+// An output port connects to a variable, a net or a concatenation of them
+// (IEEE 1800-2017 §23.3.3.2): an unbased unsized literal is a constant like
+// any other, never the target of the generated assignment.
+TEST(PassesTransformation_ModuleFlattener, flat_err_output_unbased0)
+{
+    TEST_ERROR_SV_MSG("Invalid expression in an output port");
+}
