@@ -63,6 +63,19 @@ TEST_F(IncludeFixture, QuotedIncludeInsertsFileContent)
     EXPECT_NE(out.find("after;"), std::string::npos);
 }
 
+// A UTF-8 byte order mark encodes the file, it is not source text: dropped
+// at the start of the top-level input and of an included file alike.
+TEST_F(IncludeFixture, Utf8BomDropped)
+{
+    mkdir_unique();
+    write_file("bom.vh", "\xEF\xBB\xBFwire from_header;\n");
+    const std::string out = run("\xEF\xBB\xBF"
+                                "before;\n`include \"bom.vh\"\n");
+    EXPECT_EQ(out.find("\xEF\xBB\xBF"), std::string::npos) << out;
+    EXPECT_NE(out.find("before;"), std::string::npos) << out;
+    EXPECT_NE(out.find("wire from_header;"), std::string::npos) << out;
+}
+
 TEST_F(IncludeFixture, IncludeEmitsLineMarkers)
 {
     mkdir_unique();

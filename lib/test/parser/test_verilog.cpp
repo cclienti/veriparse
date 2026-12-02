@@ -779,6 +779,31 @@ TEST(VerilogParserScanner, unbased_unsized_white_space)
     EXPECT_NE(log.find("line 2, unexpected character '''"), std::string::npos) << log;
 }
 
+// A form feed is white space (IEEE 1800-2017 §5.3, IEEE 1364-2005 §3.2),
+// also where it ends an escaped identifier (§5.6.1).
+TEST(VerilogParserScanner, form_feed)
+{
+    std::string log, out;
+    const auto design = parse_design_logged("module m(output y);\n"
+                                            "\f\n"
+                                            "  wire \\w$1 \f;\n"
+                                            "  assign y = \\w$1 ;\n"
+                                            "endmodule\n",
+                                            log, out);
+    EXPECT_EQ(design.rc, 0) << log;
+}
+
+// A UTF-8 byte order mark in front of the source is not source text.
+TEST(VerilogParserScanner, utf8_bom)
+{
+    std::string log, out;
+    const auto design = parse_design_logged("\xEF\xBB\xBF"
+                                            "module m; endmodule\n",
+                                            log, out);
+    EXPECT_EQ(design.rc, 0) << log;
+    EXPECT_EQ(design.modules.size(), 1u);
+}
+
 TEST(VerilogParserGenerate, bare_for)
 {
     const auto pair =

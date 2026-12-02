@@ -10,6 +10,7 @@
 #include <parser/preprocessor/pp_scanner.hpp>
 #include <parser/preprocessor/pp_driver.hpp>
 #include <veriparse/logger/logger.hpp>
+#include <veriparse/misc/bom.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -877,6 +878,7 @@ void PreprocessorScanner::include_open(const char *quoted_or_angled)
         LOG_ERROR << "could not open include file \"" << resolved << "\"";
         return;
     }
+    Misc::skip_utf8_bom(*stream);
 
     // §22.12: emit a level-1 line marker so downstream diagnostics point
     // into the included file.
