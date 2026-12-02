@@ -7,6 +7,8 @@
 #include <parser/preprocessor/pp_scanner.hpp>
 #include <veriparse/logger/logger.hpp>
 
+#include <veriparse/misc/bom.hpp>
+
 #include <filesystem>
 #include <fstream>
 #include <ostream>
@@ -49,6 +51,7 @@ int PreprocessorDriver::run_scanner(std::istream &in, const std::string &filenam
                                     std::ostream &out)
 {
     install_predefines();
+    Misc::skip_utf8_bom(in);
     emit_line_marker(out, 1, filename, 0);
 
     PreprocessorScanner scanner(&in, &out, filename, *this);

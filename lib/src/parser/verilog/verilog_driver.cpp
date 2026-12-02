@@ -5,6 +5,7 @@
 #include <cassert>
 
 #include "./verilog_driver.hpp"
+#include <veriparse/misc/bom.hpp>
 
 namespace Veriparse
 {
@@ -42,6 +43,8 @@ int VerilogDriver::parse(std::istream &stream)
 
 int VerilogDriver::parse_helper(std::istream &stream, const std::string &filename)
 {
+    Misc::skip_utf8_bom(stream);
+
     delete(scanner);
     try {
         scanner = new VerilogScanner(&stream, filename, m_sv_mode);

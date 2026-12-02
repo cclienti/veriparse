@@ -432,7 +432,7 @@ using token = Veriparse::Parser::VerilogParser::token;
 	return token::TK_IDENTIFIER;
 }
 
-\\[^ \t\r\n]+ {
+\\[^ \t\r\n\f]+ {
    yylval->build<std::string>(yytext);
 	return token::TK_IDENTIFIER;
 }
@@ -592,7 +592,9 @@ using token = Veriparse::Parser::VerilogParser::token;
 	 * Whitespaces
 	 **************************************************/
 
-(\\)?[ \t\r]  /* remove whitespaces */
+	/* White space: blanks, tabs, newlines and form feeds (IEEE 1800-2017
+	   §5.3, IEEE 1364-2005 §3.2). */
+(\\)?[ \t\r\f]  /* remove whitespaces */
 
 (\\)?\n       {loc->lines();}
 
