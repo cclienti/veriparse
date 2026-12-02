@@ -12,7 +12,7 @@
 #include <sstream>
 
 Veriparse::AST::ParamArg::ListPtr overload_parameters(const std::string &parameters_string,
-                                                      bool &success)
+                                                      bool sv_mode, bool &success)
 {
     YAML::Node node;
 
@@ -32,7 +32,10 @@ Veriparse::AST::ParamArg::ListPtr overload_parameters(const std::string &paramet
             ssparams << "module params;";
             for(auto param : node) {
                 if(param.second.IsScalar()) {
-                    ssparams << "parameter " << param.first << " = " << param.second << ";";
+                    // The scalar as written: streaming the node would quote a
+                    // value YAML cannot leave plain, such as '1.
+                    ssparams << "parameter " << param.first.Scalar() << " = "
+                             << param.second.Scalar() << ";";
                 } else if(param.second.IsNull()) {
                     ssparams << "parameter " << param.first << ";";
                 } else {
@@ -44,6 +47,7 @@ Veriparse::AST::ParamArg::ListPtr overload_parameters(const std::string &paramet
             ssparams << "endmodule";
 
             Veriparse::Parser::Verilog verilog;
+            verilog.set_sv_mode(sv_mode);
             if(verilog.parse(ssparams) != 0 || !verilog.get_source()) {
                 LOG_ERROR << "could not parse the command-line parameter map "
                           << "as parameter declarations";

@@ -8,12 +8,14 @@
 /**
  * @brief Parse the string to extract the list of overloaded parameters.
  *
+ * The values are parsed in the mode of the design they override:
+ * SystemVerilog when @p sv_mode is set, so that `'1` is a value there.
  * Success is set to false if something failed during string parsing.
  *
  * @return nullptr if the string is empty, else the list of ParamArg to apply.
  */
 Veriparse::AST::ParamArg::ListPtr overload_parameters(const std::string &parameters_string,
-                                                      bool &success);
+                                                      bool sv_mode, bool &success);
 
 /**
  * @brief Check that every overloaded/kept parameter names one the top

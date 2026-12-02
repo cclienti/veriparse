@@ -269,7 +269,7 @@ static int verilower(int argc, char *argv[])
 
     bool overloaded;
     Veriparse::AST::ParamArg::ListPtr param_args =
-        overload_parameters(config.param_map, overloaded);
+        overload_parameters(config.param_map, config.sv_mode, overloaded);
     if(!overloaded) {
         return 1;
     }
