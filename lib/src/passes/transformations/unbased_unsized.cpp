@@ -2,10 +2,13 @@
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/unbased_unsized.hpp>
 #include <veriparse/passes/analysis/dimensions.hpp>
+#include <veriparse/passes/transformations/expression_evaluation.hpp>
 #include <veriparse/passes/transformations/expression_operators.hpp>
 #include <veriparse/logger/logger.hpp>
 #include <veriparse/misc/bignum.hpp>
+#include <veriparse/misc/math.hpp>
 
+#include <cstdint>
 #include <string>
 
 namespace Veriparse
@@ -16,6 +19,84 @@ namespace Transformations
 {
 namespace UnbasedUnsized
 {
+
+namespace
+{
+
+AST::Node::Ptr unsized_number(std::uint64_t value, const AST::Node::Ptr &where)
+{
+    return std::make_shared<AST::IntConstN>(10, -1, false, Misc::Math::u64_to_mpz(value),
+                                            where->get_filename(), where->get_line());
+}
+
+// Width of one packed range as an expression: |left - right| + 1, folded to a
+// number when both bounds fold.
+AST::Node::Ptr range_width_expr(const AST::Dimension::Ptr &dim)
+{
+    if(!dim || !dim->is_node_type(AST::NodeType::RangeDim)) {
+        return nullptr;
+    }
+    const auto range = AST::cast_to<AST::RangeDim>(dim);
+    const auto &left = range->get_left();
+    const auto &right = range->get_right();
+    if(!left || !right) {
+        return nullptr;
+    }
+
+    mpz_class l, r;
+    if(ExpressionEvaluation().evaluate_node(left, l) &&
+       ExpressionEvaluation().evaluate_node(right, r)) {
+        const mpz_class width = (l > r ? l - r : r - l) + 1;
+        return std::make_shared<AST::IntConstN>(10, -1, false, width, dim->get_filename(),
+                                                dim->get_line());
+    }
+
+    const auto &fn = dim->get_filename();
+    const auto ln = dim->get_line();
+    auto one = [&]() { return unsized_number(1, dim); };
+    auto down = std::make_shared<AST::Plus>(
+        std::make_shared<AST::Minus>(left->clone(), right->clone(), fn, ln), one(), fn, ln);
+    auto up = std::make_shared<AST::Plus>(
+        std::make_shared<AST::Minus>(right->clone(), left->clone(), fn, ln), one(), fn, ln);
+    return std::make_shared<AST::Cond>(
+        std::make_shared<AST::GreaterEq>(left->clone(), right->clone(), fn, ln), down, up, fn, ln);
+}
+
+// Width of an integral type as an expression over its packed ranges, for a
+// range that does not fold yet (a genvar, a parameter inlined later).
+AST::Node::Ptr width_expr(const AST::DataType::Ptr &type, std::uint64_t base_width)
+{
+    AST::Node::Ptr width = unsized_number(base_width, type);
+    const auto &dims = type->get_packed_dims();
+    if(dims) {
+        for(const auto &dim : *dims) {
+            auto dim_width = range_width_expr(dim);
+            if(!dim_width) {
+                return nullptr;
+            }
+            width = std::make_shared<AST::Times>(width, dim_width, type->get_filename(),
+                                                 type->get_line());
+        }
+    }
+    return width;
+}
+
+// W'(expr), signed'(W'(expr)) for a signed type: the cast returns what an
+// [W-1:0] vector holds once assigned the expression (IEEE 1800-2017 §6.24.1),
+// so every context-sized literal inside fills the parameter's width.
+AST::Node::Ptr cast_to_width(const AST::Node::Ptr &width, const AST::Node::Ptr &expr,
+                             bool is_signed)
+{
+    AST::Node::Ptr cast =
+        std::make_shared<AST::SizeCast>(width, expr, expr->get_filename(), expr->get_line());
+    if(is_signed) {
+        cast = std::make_shared<AST::SigningCast>(cast, AST::SigningCast::SigningEnum::SIGNED,
+                                                  expr->get_filename(), expr->get_line());
+    }
+    return cast;
+}
+
+} // namespace
 
 bool contains(const AST::Node::Ptr &node)
 {
@@ -34,6 +115,23 @@ bool contains(const AST::Node::Ptr &node)
         }
     }
     return false;
+}
+
+bool is_comparison(AST::NodeType type)
+{
+    switch(type) {
+    case AST::NodeType::LessThan:
+    case AST::NodeType::GreaterThan:
+    case AST::NodeType::LessEq:
+    case AST::NodeType::GreaterEq:
+    case AST::NodeType::Eq:
+    case AST::NodeType::NotEq:
+    case AST::NodeType::Eql:
+    case AST::NodeType::NotEql:
+        return true;
+    default:
+        return false;
+    }
 }
 
 bool type_width(const AST::DataType::Ptr &type, std::uint64_t &width, bool &is_signed)
@@ -61,6 +159,10 @@ bool type_width(const AST::DataType::Ptr &type, std::uint64_t &width, bool &is_s
 
 AST::Node::Ptr sized(const AST::UnbasedUnsizedConst::Ptr &lit, std::uint64_t width, bool is_signed)
 {
+    if(!lit || width == 0 || width > static_cast<std::uint64_t>(INT32_MAX)) {
+        return nullptr;
+    }
+
     using Value = AST::UnbasedUnsizedConst::ValueEnum;
     const int size = static_cast<int>(width);
     const auto &filename = lit->get_filename();
@@ -93,6 +195,27 @@ AST::Node::Ptr sized(const AST::UnbasedUnsizedConst::Ptr &lit, std::uint64_t wid
     return nullptr;
 }
 
+AST::Node::Ptr sized_to(const AST::UnbasedUnsizedConst::Ptr &lit, const AST::DataType::Ptr &type)
+{
+    if(!lit) {
+        return nullptr;
+    }
+    std::uint64_t width = 0;
+    bool is_signed = false;
+    if(type_width(type, width, is_signed)) {
+        return sized(lit, width, is_signed);
+    }
+    std::uint64_t base_width = 1;
+    if(!Analysis::Dimensions::integral_base(type, base_width, is_signed)) {
+        return nullptr;
+    }
+    const auto width_node = width_expr(type, base_width);
+    if(!width_node) {
+        return nullptr;
+    }
+    return cast_to_width(width_node, lit->clone(), is_signed);
+}
+
 int size_param_value(const AST::Param::Ptr &param)
 {
     if(!param) {
@@ -108,39 +231,64 @@ int size_param_value(const AST::Param::Ptr &param)
         return 0;
     }
 
-    if(!var->is_node_type(AST::NodeType::UnbasedUnsizedConst)) {
-        LOG_ERROR_N(param) << "parameter '" << param->get_name()
-                           << "': an unbased unsized literal inside the value expression takes "
-                              "the width of wherever the parameter is used; give it a size "
-                              "(IEEE 1800-2017 §5.7.1)";
-        return 1;
-    }
-
-    const auto lit = AST::cast_to<AST::UnbasedUnsizedConst>(var);
     const auto &type = param->get_type();
+    const bool bare = var->is_node_type(AST::NodeType::UnbasedUnsizedConst);
 
-    // No type, or only a signing: the value is self-determined (§6.20.2).
+    // No type, or only a signing: the value is self-determined (§6.20.2), and
+    // a lone unbased unsized literal is one bit wide (§5.7.1).
     const bool untyped = !type || (type->is_node_type(AST::NodeType::ImplicitType) &&
                                    (!type->get_packed_dims() || type->get_packed_dims()->empty()));
+    if(untyped) {
+        if(!bare) {
+            LOG_ERROR_N(param) << "parameter '" << param->get_name()
+                               << "': an unbased unsized literal inside the value of an untyped "
+                                  "parameter takes a width that depends on the whole expression; "
+                                  "give the parameter a type or the literal a size "
+                                  "(IEEE 1800-2017 §5.7.1, §6.20.2)";
+            return 1;
+        }
+        const bool is_signed = type && type->get_signing() == AST::DataType::SigningEnum::SIGNED;
+        rv->set_var(sized(AST::cast_to<AST::UnbasedUnsizedConst>(var), 1, is_signed));
+        return 0;
+    }
 
+    if(bare) {
+        const auto value = sized_to(AST::cast_to<AST::UnbasedUnsizedConst>(var), type);
+        if(!value) {
+            LOG_ERROR_N(param) << "parameter '" << param->get_name()
+                               << "': cannot size its unbased unsized literal value, the width "
+                                  "of its type is unknown (IEEE 1800-2017 §5.7.1)";
+            return 1;
+        }
+        rv->set_var(value);
+        return 0;
+    }
+
+    // A larger expression: cast it whole to the parameter's width, so that the
+    // literals inside take that width (§6.24.1) and the value keeps it
+    // wherever the parameter is inlined.
     std::uint64_t width = 0;
     bool is_signed = false;
-    if(untyped) {
-        width = 1;
-        is_signed = type && type->get_signing() == AST::DataType::SigningEnum::SIGNED;
-    } else if(!type_width(type, width, is_signed)) {
+    AST::Node::Ptr width_node;
+    if(type_width(type, width, is_signed)) {
+        if(width == 0 || width > static_cast<std::uint64_t>(INT32_MAX)) {
+            width_node = nullptr;
+        } else {
+            width_node = unsized_number(width, type);
+        }
+    } else {
+        std::uint64_t base_width = 1;
+        if(Analysis::Dimensions::integral_base(type, base_width, is_signed)) {
+            width_node = width_expr(type, base_width);
+        }
+    }
+    if(!width_node) {
         LOG_ERROR_N(param) << "parameter '" << param->get_name()
-                           << "': cannot size its unbased unsized literal value, the width of "
-                              "its type is unknown (IEEE 1800-2017 §5.7.1)";
+                           << "': cannot size the unbased unsized literals of its value, the "
+                              "width of its type is unknown (IEEE 1800-2017 §5.7.1)";
         return 1;
     }
-
-    if(width == 0 || width > static_cast<std::uint64_t>(INT32_MAX)) {
-        LOG_ERROR_N(param) << "parameter '" << param->get_name() << "': invalid width " << width;
-        return 1;
-    }
-
-    rv->set_var(sized(lit, width, is_signed));
+    rv->set_var(cast_to_width(width_node, var, is_signed));
     return 0;
 }
 

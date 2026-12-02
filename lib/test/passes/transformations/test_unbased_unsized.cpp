@@ -32,7 +32,8 @@ struct Resolved
 };
 
 Resolved resolve(const std::string &text, const std::string &top,
-                 const AST::ParamArg::ListPtr &params = AST::ParamArg::ListPtr())
+                 const AST::ParamArg::ListPtr &params = AST::ParamArg::ListPtr(),
+                 bool fsm_elaboration = false)
 {
     Resolved result;
     auto oss = std::make_shared<std::ostringstream>();
@@ -46,7 +47,8 @@ Resolved resolve(const std::string &text, const std::string &top,
         Passes::Analysis::Module::ModulesMap modules_map;
         Passes::Analysis::Module::get_module_dictionary(verilog.get_source(), modules_map);
         if(modules_map.count(top) == 1) {
-            Passes::Transformations::ResolveModule resolve_module(params, modules_map);
+            Passes::Transformations::ResolveModule resolve_module(params, modules_map, true,
+                                                                  fsm_elaboration);
             result.rc = resolve_module.run(modules_map[top]);
             result.verilog = Generators::VerilogGenerator().render(modules_map[top]);
         }
@@ -142,19 +144,57 @@ TEST(PassesTransformation_UnbasedUnsized, x_and_z)
     EXPECT_NE(r.verilog.find("assign v = 4'bz;"), std::string::npos) << r.verilog;
 }
 
-// A literal inside a larger value expression has no width of its own to give
-// it: reported, never inlined with the width of wherever it lands.
-TEST(PassesTransformation_UnbasedUnsized, nested_literal_rejected)
+// A larger value expression is cast whole to the parameter's width: the
+// literals inside fill it (§6.24.1), and the value keeps it where it lands.
+TEST(PassesTransformation_UnbasedUnsized, nested_literal_cast)
+{
+    const auto r = resolve("module top #(parameter SEL = 1)\n"
+                           "           (output logic [15:0] w, v, output logic [31:0] s);\n"
+                           "  localparam logic [7:0] P = ~'0;\n"
+                           "  localparam logic [7:0] Q = SEL ? '1 : '0;\n"
+                           "  localparam int S = SEL ? '1 : '0;\n"
+                           "  assign w = P;\n"
+                           "  assign v = Q;\n"
+                           "  assign s = S;\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign w = 8'(~'0);"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign v = 8'((1) ? '1 : '0);"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign s = signed'(32'((1) ? '1 : '0));"), std::string::npos)
+        << r.verilog;
+}
+
+// Untyped, the parameter takes the width of its whole value expression
+// (§6.20.2), which the literal inside it depends on: reported.
+TEST(PassesTransformation_UnbasedUnsized, nested_literal_untyped_rejected)
 {
     const auto r = resolve("module top(output logic [15:0] w);\n"
-                           "  localparam logic [7:0] P = ~'0;\n"
+                           "  localparam P = ~'0;\n"
                            "  assign w = P;\n"
                            "endmodule\n",
                            "top");
     EXPECT_NE(r.rc, 0);
-    EXPECT_NE(r.log.find("parameter 'P': an unbased unsized literal inside the value"),
+    EXPECT_NE(r.log.find("parameter 'P': an unbased unsized literal inside the value of an "
+                         "untyped parameter"),
               std::string::npos)
         << r.log;
+}
+
+// A range that does not fold yet — a genvar — sizes the literal with a cast
+// whose width is the range's: each unrolled block gets its own width.
+TEST(PassesTransformation_UnbasedUnsized, genvar_range)
+{
+    const auto r = resolve("module top(output logic [15:0] y);\n"
+                           "  for (genvar i = 0; i < 4; i++) begin : g\n"
+                           "    localparam logic [i:0] M = '1;\n"
+                           "    assign y[4*i+3:4*i] = M;\n"
+                           "  end\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign y[3:0] = 1'('1);"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign y[15:12] = 4'('1);"), std::string::npos) << r.verilog;
 }
 
 // Outside parameters the literal stays as written: its context is where it
@@ -193,4 +233,101 @@ TEST(PassesTransformation_UnbasedUnsized, enum_items)
     ASSERT_EQ(r.rc, 0) << r.log;
     EXPECT_NE(r.verilog.find("s <= (s == 2'd0) ? 2'b11 : 1;"), std::string::npos) << r.verilog;
     EXPECT_NE(r.verilog.find("t <= 0;"), std::string::npos) << r.verilog;
+}
+
+// An enum base type wider than a constant can hold is reported, never
+// truncated into a narrower literal.
+TEST(PassesTransformation_UnbasedUnsized, enum_width_bound)
+{
+    const auto r = resolve("module top(output logic y);\n"
+                           "  typedef enum bit [64'd4294967296:0] {A = '1} e_t;\n"
+                           "  assign y = 1'b0;\n"
+                           "endmodule\n",
+                           "top");
+    EXPECT_NE(r.rc, 0);
+    EXPECT_NE(r.log.find("enum item 'A': invalid base type width"), std::string::npos) << r.log;
+}
+
+// Generate selection compares with the literal sized to the other side
+// (§11.6.1) or to the widest case item (§12.5): the '0 item matches MODE = 0,
+// '1 matches 8'hff, never the default branch instead.
+TEST(PassesTransformation_UnbasedUnsized, generate_selection)
+{
+    const auto r = resolve("module top #(parameter MODE = 0, parameter logic [7:0] M = 8'hff)\n"
+                           "           (output logic [3:0] a, b, c);\n"
+                           "  case (MODE)\n"
+                           "    '0: begin : za assign a = 4'd1; end\n"
+                           "    default: begin : zd assign a = 4'd2; end\n"
+                           "  endcase\n"
+                           "  case (M)\n"
+                           "    8'h0f: begin : ma assign b = 4'd3; end\n"
+                           "    '1: begin : mb assign b = 4'd1; end\n"
+                           "    default: begin : md assign b = 4'd2; end\n"
+                           "  endcase\n"
+                           "  if (M == '1) begin : ia assign c = 4'd1; end\n"
+                           "  else begin : ib assign c = 4'd2; end\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign a = 4'd1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign b = 4'd1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign c = 4'd1;"), std::string::npos) << r.verilog;
+    EXPECT_EQ(r.verilog.find("4'd2"), std::string::npos) << r.verilog;
+}
+
+// A case item that does not evaluate may be the matching one: the generate
+// case is left unresolved rather than handed to its default branch.
+TEST(PassesTransformation_UnbasedUnsized, generate_case_unresolved)
+{
+    const auto r = resolve("module top #(parameter MODE = 0) (input logic x,\n"
+                           "                                  output logic [3:0] a);\n"
+                           "  case (MODE)\n"
+                           "    x: begin : za assign a = 4'd1; end\n"
+                           "    default: begin : zd assign a = 4'd2; end\n"
+                           "  endcase\n"
+                           "endmodule\n",
+                           "top");
+    EXPECT_NE(r.verilog.find("case(0)"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("x: begin: za"), std::string::npos) << r.verilog;
+}
+
+// `genvar i = '0` starts at zero: the loop unrolls.
+TEST(PassesTransformation_UnbasedUnsized, genvar_init)
+{
+    const auto r = resolve("module top(input logic [3:0] a, output logic [3:0] y);\n"
+                           "  for (genvar i = '0; i < 4; i++) begin : g\n"
+                           "    assign y[i] = a[3 - i];\n"
+                           "  end\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign y[0] = a[3];"), std::string::npos) << r.verilog;
+    EXPECT_EQ(r.verilog.find("for"), std::string::npos) << r.verilog;
+}
+
+// A task inlined into an FSM takes a '1 argument at the formal's width: the
+// body's 16-bit use reads 16'h00ff, not all ones.
+TEST(PassesTransformation_UnbasedUnsized, task_argument)
+{
+    const auto r = resolve("module top(input logic clk, input logic rst_n,\n"
+                           "           output logic [15:0] r16, output logic done);\n"
+                           "  task put(input logic [7:0] a);\n"
+                           "    begin\n"
+                           "      r16 <= a;\n"
+                           "      @(posedge clk);\n"
+                           "    end\n"
+                           "  endtask\n"
+                           "  (* veriparse_fsm *)\n"
+                           "  initial begin\n"
+                           "    r16 <= '0; done <= 1'b0;\n"
+                           "    @(posedge clk);\n"
+                           "    put('1);\n"
+                           "    done <= 1'b1;\n"
+                           "    @(posedge clk);\n"
+                           "  end\n"
+                           "endmodule\n",
+                           "top", AST::ParamArg::ListPtr(), /*fsm_elaboration*/ true);
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("r16 <= 8'hff;"), std::string::npos) << r.verilog;
+    EXPECT_EQ(r.verilog.find("r16 <= '1;"), std::string::npos) << r.verilog;
 }

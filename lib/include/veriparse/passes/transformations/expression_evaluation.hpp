@@ -79,6 +79,15 @@ public:
 
 private:
     /**
+     * Evaluate both operands of a comparison, an unbased unsized literal
+     * operand taking the width of the other one.
+     *
+     * @return false when an operand does not evaluate
+     */
+    bool evaluate_comparison_operands(const AST::Operator::Ptr &node, AST::Node::Ptr &left,
+                                      AST::Node::Ptr &right);
+
+    /**
      * Evaluate unary system call
      */
     AST::Node::Ptr evaluate_system_call(const std::string &call, const AST::Node::ListPtr args,

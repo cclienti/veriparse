@@ -687,8 +687,16 @@ LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Pt
         return nullptr;
     }
 
-    AST::Node::Ptr loop_pre_rvalue = ExpressionEvaluation(m_function_map)
-                                         .evaluate_node(LoopUnrolling::get_cond_rvalue(pre_subst));
+    // `i = '0` starts at zero whatever the width of i (IEEE 1800-2017
+    // §5.7.1); '1, 'x and 'z depend on that width, unknown here.
+    const auto pre_rvalue = LoopUnrolling::get_cond_rvalue(pre_subst);
+    AST::Node::Ptr loop_pre_rvalue =
+        (pre_rvalue && pre_rvalue->is_node_type(AST::NodeType::UnbasedUnsizedConst) &&
+         AST::cast_to<AST::UnbasedUnsizedConst>(pre_rvalue)->get_value() ==
+             AST::UnbasedUnsizedConst::ValueEnum::ZERO)
+            ? std::make_shared<AST::IntConstN>(10, -1, false, mpz_class(0),
+                                               pre_rvalue->get_filename(), pre_rvalue->get_line())
+            : ExpressionEvaluation(m_function_map).evaluate_node(pre_rvalue);
     if(!loop_pre_rvalue) {
         LOG_WARNING_N(for_node) << "pre-condition rvalue is not constant, could not unroll loop";
         return nullptr;

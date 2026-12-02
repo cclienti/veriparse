@@ -4,6 +4,7 @@
 #include <veriparse/passes/transformations/function_evaluation.hpp>
 #include <veriparse/passes/transformations/expression_operators.hpp>
 #include <veriparse/passes/transformations/expression_operators_dispatcher.hpp>
+#include <veriparse/passes/transformations/unbased_unsized.hpp>
 #include <veriparse/logger/logger.hpp>
 #include <veriparse/misc/math.hpp>
 #include <veriparse/AST/nodes.hpp>
@@ -97,6 +98,16 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_node(const AST::Node::Ptr node)
             return evaluate_constant_node(unary_node->get_node_type(), right);
         } else if(node->is_node_category(AST::NodeType::Operator)) {
             AST::Operator::Ptr binary_node = AST::cast_to<AST::Operator>(node);
+            if(UnbasedUnsized::is_comparison(binary_node->get_node_type())) {
+                // The operands of a comparison are sized to the wider of the
+                // two (IEEE 1800-2017 §11.6.1): an unbased unsized operand
+                // takes the width of the other one.
+                AST::Node::Ptr left, right;
+                if(evaluate_comparison_operands(binary_node, left, right)) {
+                    return evaluate_constant_node(binary_node->get_node_type(), left, right);
+                }
+                return nullptr;
+            }
             AST::Node::Ptr left = evaluate_node(binary_node->get_left());
             AST::Node::Ptr right = evaluate_node(binary_node->get_right());
             return evaluate_constant_node(binary_node->get_node_type(), left, right);
@@ -178,6 +189,38 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_node(const AST::Node::Ptr node)
         }
     }
     return nullptr;
+}
+
+bool ExpressionEvaluation::evaluate_comparison_operands(const AST::Operator::Ptr &node,
+                                                        AST::Node::Ptr &left, AST::Node::Ptr &right)
+{
+    const auto &raw_left = node->get_left();
+    const auto &raw_right = node->get_right();
+    const bool lit_left = raw_left && raw_left->is_node_type(AST::NodeType::UnbasedUnsizedConst);
+    const bool lit_right = raw_right && raw_right->is_node_type(AST::NodeType::UnbasedUnsizedConst);
+
+    left = lit_left ? nullptr : evaluate_node(raw_left);
+    right = lit_right ? nullptr : evaluate_node(raw_right);
+
+    // Self-determined, a lone unbased unsized literal is one bit (§5.7.1).
+    std::uint64_t width = 1;
+    if(lit_left != lit_right) {
+        const auto &other = lit_left ? right : left;
+        if(!other || !other->is_node_type(AST::NodeType::IntConstN)) {
+            return false;
+        }
+        const int size = AST::cast_to<AST::IntConstN>(other)->get_size();
+        width = size < 0 ? 32 : static_cast<std::uint64_t>(size);
+    }
+    if(lit_left) {
+        left =
+            UnbasedUnsized::sized(AST::cast_to<AST::UnbasedUnsizedConst>(raw_left), width, false);
+    }
+    if(lit_right) {
+        right =
+            UnbasedUnsized::sized(AST::cast_to<AST::UnbasedUnsizedConst>(raw_right), width, false);
+    }
+    return left && right;
 }
 
 AST::Node::Ptr ExpressionEvaluation::evaluate_system_call(const std::string &call,

@@ -17,8 +17,9 @@ namespace Transformations
 /**
  * Helpers for the unbased unsized literals '0 / '1 / 'x / 'z (IEEE 1800-2017
  * §5.7.1, ADR-0019). Such a literal takes its width from the context it sits
- * in; moving it to another context, as inlining a parameter does, changes its
- * value unless it is first given the width of the context it leaves.
+ * in; moving it to another context, as inlining a parameter or a task
+ * argument does, changes its value unless it is first given the width of the
+ * context it leaves.
  */
 namespace UnbasedUnsized
 {
@@ -27,6 +28,12 @@ namespace UnbasedUnsized
  * @return true when @p node is, or holds, an unbased unsized literal.
  */
 bool contains(const AST::Node::Ptr &node);
+
+/**
+ * @return true for the relational and equality operators, whose two operands
+ * are sized to the wider of the two (§11.6.1).
+ */
+bool is_comparison(AST::NodeType type);
 
 /**
  * Width and signedness that a declaration of type @p type gives its value:
@@ -43,14 +50,26 @@ bool type_width(const AST::DataType::Ptr &type, std::uint64_t &width, bool &is_s
  * '0 -> W'd0, '1 -> W ones (hex when W is a multiple of 4, binary otherwise;
  * the value -1 when signed), 'x/'z -> W'bx / W'bz (a leading x or z pads to
  * the left, §5.7.1).
+ *
+ * @return nullptr when @p width is 0 or does not fit an int
  */
 AST::Node::Ptr sized(const AST::UnbasedUnsizedConst::Ptr &lit, std::uint64_t width, bool is_signed);
 
 /**
- * Give an unbased unsized literal parameter value the width of the parameter,
- * so that it keeps its value wherever the parameter is inlined: the sized
- * literal of that width. A width that cannot be computed, or a literal nested
- * in a larger value expression, is reported.
+ * @p lit as a value of the integral type @p type: the sized literal when the
+ * width folds, a size cast whose width is an expression over the packed
+ * ranges otherwise (§6.24.1).
+ *
+ * @return nullptr when @p type is not integral or has a non-range dimension
+ */
+AST::Node::Ptr sized_to(const AST::UnbasedUnsizedConst::Ptr &lit, const AST::DataType::Ptr &type);
+
+/**
+ * Give a parameter value holding unbased unsized literals the width of the
+ * parameter, so that it keeps its value wherever the parameter is inlined:
+ * a bare literal becomes the sized literal (sized_to); a larger expression is
+ * cast whole to the parameter's width. An untyped parameter sizes a bare
+ * literal to one bit and reports a nested one.
  *
  * @return zero on success
  */

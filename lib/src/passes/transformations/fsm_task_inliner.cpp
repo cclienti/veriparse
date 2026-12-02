@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/fsm_task_inliner.hpp>
+#include <veriparse/passes/transformations/unbased_unsized.hpp>
 #include "implicit_fsm_detail.hpp"
 
 namespace Veriparse
@@ -458,9 +459,19 @@ int FsmTaskInliner::lower_input_formal(FormalContext &ctx)
     if(ctx.actual->is_node_category(AST::NodeType::Constant) && !ctx.nba_written &&
        !ctx.induced_written) {
         // A written formal is storage, never a substitutable constant —
-        // the capture register below takes it.
-        (*ctx.subst)[ctx.fname] = ctx.actual;
-        return 0;
+        // the capture register below takes it. An unbased unsized actual
+        // takes the formal's width first (IEEE 1800-2017 §5.7.1): its uses
+        // in the body sit in other contexts; when that width is unknown,
+        // the capture register below holds the value instead.
+        AST::Node::Ptr value = ctx.actual;
+        if(value->is_node_type(AST::NodeType::UnbasedUnsizedConst)) {
+            value = UnbasedUnsized::sized_to(AST::cast_to<AST::UnbasedUnsizedConst>(value),
+                                             ctx.formal->get_type());
+        }
+        if(value) {
+            (*ctx.subst)[ctx.fname] = value;
+            return 0;
+        }
     }
     if(hoist_declaration(ctx.rname, AST::to_node(ctx.formal->get_type()), fn, ln)) {
         return 1;
