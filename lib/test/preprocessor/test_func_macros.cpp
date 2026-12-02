@@ -20,6 +20,18 @@ std::string run(const std::string &input, bool sv_mode = false)
     return out.str();
 }
 
+// run() for an input that holds a preprocessor error: the run still
+// produces its output, and reports the failure.
+std::string run_failing(const std::string &input, bool sv_mode = false)
+{
+    Veriparse::Parser::Preprocessor pp;
+    pp.set_sv_mode(sv_mode);
+    std::istringstream in(input);
+    std::ostringstream out;
+    EXPECT_NE(pp.preprocess(in, "<inline>", out), 0);
+    return out.str();
+}
+
 TEST(PreprocessorFuncMacro, SingleArgExpansion)
 {
     // §22.5.1 first example: `define var_nand(dly) nand #dly
@@ -90,10 +102,10 @@ TEST(PreprocessorFuncMacro, FormalSubstitutionIsWholeIdent)
 
 TEST(PreprocessorFuncMacro, ArgCountMismatchReportsError)
 {
-    // preprocess should still return 0 and continue past the bad call.
-    const std::string out = run("`define M(a,b) a+b\n"
-                                "after_bad = `M(only_one);\n"
-                                "good = ok;\n");
+    // The bad call fails the run, and preprocessing continues past it.
+    const std::string out = run_failing("`define M(a,b) a+b\n"
+                                        "after_bad = `M(only_one);\n"
+                                        "good = ok;\n");
     EXPECT_NE(out.find("good = ok;"), std::string::npos);
 }
 
@@ -129,8 +141,8 @@ TEST(PreprocessorFuncMacro, RecursiveMacroDepthCapped)
 {
     // `define M(x) `M(x) — straight self-recursion. Must terminate
     // (not hang) by hitting the depth limit.
-    const std::string out = run("`define M(x) `M(x)\n"
-                                "v = `M(1);\n");
+    const std::string out = run_failing("`define M(x) `M(x)\n"
+                                        "v = `M(1);\n");
     EXPECT_FALSE(out.empty());
 }
 

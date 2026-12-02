@@ -19,6 +19,17 @@ std::string run(const std::string &input)
     return out.str();
 }
 
+// run() for an input that holds a preprocessor error: the run still
+// produces its output, and reports the failure.
+std::string run_failing(const std::string &input)
+{
+    Veriparse::Parser::Preprocessor pp;
+    std::istringstream in(input);
+    std::ostringstream out;
+    EXPECT_NE(pp.preprocess(in, "<inline>", out), 0);
+    return out.str();
+}
+
 TEST(PreprocessorDefine, ObjectLikeMacroExpands)
 {
     const std::string out = run("`define W 8\nreg [`W-1:0] x;\n");
@@ -72,7 +83,7 @@ TEST(PreprocessorDefine, DirectRecursionIsRejected)
     // §22.5.1: direct/indirect self-expansion is an error.
     // We don't have a way to observe LOG_ERROR from the test, but the
     // preprocessor must terminate without hanging.
-    const std::string out = run("`define A `A\nv = `A;\n");
+    const std::string out = run_failing("`define A `A\nv = `A;\n");
     // The macro use should expand once then be detected as recursive.
     // We mostly care that we don't hang and produce some output.
     EXPECT_FALSE(out.empty());
@@ -80,8 +91,16 @@ TEST(PreprocessorDefine, DirectRecursionIsRejected)
 
 TEST(PreprocessorDefine, IndirectRecursionIsRejected)
 {
-    const std::string out = run("`define A `B\n`define B `A\nv = `A;\n");
+    const std::string out = run_failing("`define A `B\n`define B `A\nv = `A;\n");
     EXPECT_FALSE(out.empty());
+}
+
+// A malformed `define or `undef is reported and fails the run.
+TEST(PreprocessorDefine, MalformedDirectivesFail)
+{
+    for(const char *text : {"`define\n", "`define 1A x\n", "`undef\n"}) {
+        run_failing(text);
+    }
 }
 
 } // namespace

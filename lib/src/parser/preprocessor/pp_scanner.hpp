@@ -133,6 +133,18 @@ public:
     /// scanning should continue (there is still a buffer to read from).
     bool on_eof();
 
+    /// True when the buffer that ended is a file, not a macro expansion.
+    bool at_file_end() const;
+
+    /// End of a file in start condition @p state: completes the directive
+    /// left open on its last line (a `define body, a pending `include) or
+    /// reports it, and returns to INITIAL so the including file does not
+    /// inherit it. Returns true when a pending `include pushed its file.
+    bool finish_directive_at_eof(int state);
+
+    /// Report @p what, a construct the end of the file left open.
+    void error_at_eof(const char *what);
+
     // State-entry helpers. Defined in pp_scanner.ll's user-code section
     // where the Flex %x state constants are visible. Called from
     // directive handlers in pp_scanner_impl.cpp.

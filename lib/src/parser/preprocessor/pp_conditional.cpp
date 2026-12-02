@@ -40,12 +40,14 @@ void ConditionalStack::push_ifndef(bool defined, const std::string &filename, in
 bool ConditionalStack::handle_elsif(bool defined, const std::string &filename, int line)
 {
     if(m_stack.empty()) {
+        ++m_errors;
         LOG_ERROR << "file \"" << filename << "\", line " << line
                   << ": `elsif with no matching `ifdef/`ifndef";
         return false;
     }
     CondFrame &top = m_stack.back();
     if(top.in_else) {
+        ++m_errors;
         LOG_ERROR << "file \"" << filename << "\", line " << line
                   << ": `elsif after `else (opened at \"" << top.opened_filename << "\", line "
                   << top.opened_line << ")";
@@ -67,12 +69,14 @@ bool ConditionalStack::handle_elsif(bool defined, const std::string &filename, i
 bool ConditionalStack::handle_else(const std::string &filename, int line)
 {
     if(m_stack.empty()) {
+        ++m_errors;
         LOG_ERROR << "file \"" << filename << "\", line " << line
                   << ": `else with no matching `ifdef/`ifndef";
         return false;
     }
     CondFrame &top = m_stack.back();
     if(top.in_else) {
+        ++m_errors;
         LOG_ERROR << "file \"" << filename << "\", line " << line
                   << ": duplicate `else (opened at \"" << top.opened_filename << "\", line "
                   << top.opened_line << ")";
@@ -95,6 +99,7 @@ bool ConditionalStack::handle_else(const std::string &filename, int line)
 bool ConditionalStack::handle_endif(const std::string &filename, int line)
 {
     if(m_stack.empty()) {
+        ++m_errors;
         LOG_ERROR << "file \"" << filename << "\", line " << line
                   << ": `endif with no matching `ifdef/`ifndef";
         return false;

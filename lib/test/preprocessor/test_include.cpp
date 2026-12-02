@@ -8,6 +8,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -50,6 +51,20 @@ protected:
         return out.str();
     }
 
+    // run() for an input that holds a preprocessor error: the run still
+    // produces its output, and reports the failure.
+    std::string run_failing(const std::string &input, bool add_search_dir = true)
+    {
+        Veriparse::Parser::Preprocessor pp;
+        if(add_search_dir) {
+            pp.add_include_dir(m_dir.string());
+        }
+        std::istringstream in(input);
+        std::ostringstream out;
+        EXPECT_NE(pp.preprocess(in, "<inline>", out), 0);
+        return out.str();
+    }
+
     fs::path m_dir;
 };
 
@@ -76,6 +91,66 @@ TEST_F(IncludeFixture, Utf8BomDropped)
     EXPECT_NE(out.find("wire from_header;"), std::string::npos) << out;
 }
 
+// The end of a file ends its last line: an `include there, with no
+// newline after it, is still processed — the file is read, or its absence
+// fails the run.
+TEST_F(IncludeFixture, IncludeOnLastLineWithoutNewline)
+{
+    mkdir_unique();
+    write_file("hdr.vh", "wire from_header;\n");
+    const std::string out = run("before;\n`include \"hdr.vh\"");
+    EXPECT_NE(out.find("wire from_header;"), std::string::npos) << out;
+
+    const std::string missing = run_failing("before;\n`include \"nope.vh\"");
+    EXPECT_NE(missing.find("before;"), std::string::npos) << missing;
+}
+
+// A CRLF line end is white space after the `include argument.
+TEST_F(IncludeFixture, IncludeWithCrlfLineEnds)
+{
+    mkdir_unique();
+    write_file("hdr.vh", "wire from_header;\r\n");
+    const std::string out = run("before;\r\n`include \"hdr.vh\"\r\nafter;\r\n");
+    EXPECT_NE(out.find("wire from_header;"), std::string::npos) << out;
+    EXPECT_NE(out.find("after;"), std::string::npos) << out;
+}
+
+// A `define on the last line of a header with no newline ends with the
+// header: the including file's next line is not swallowed into its body.
+TEST_F(IncludeFixture, DefineOnLastLineOfHeader)
+{
+    mkdir_unique();
+    write_file("lastdef.vh", "`define X 1");
+    const std::string out = run("`include \"lastdef.vh\"\nwire w = `X;\n");
+    EXPECT_NE(out.find("wire w = 1;"), std::string::npos) << out;
+}
+
+// A block comment left open by a header is reported, never carried into
+// the including file, whose text would vanish into it.
+TEST_F(IncludeFixture, UnterminatedCommentInHeader)
+{
+    mkdir_unique();
+    write_file("open.vh", "/* open\n");
+    const std::string out = run_failing("`include \"open.vh\"\nwire after;\n");
+    EXPECT_NE(out.find("wire after;"), std::string::npos) << out;
+}
+
+// Every input file is preprocessed, so that one run reports the errors of
+// all of them; the run fails.
+TEST_F(IncludeFixture, ErrorsOfEveryFileReported)
+{
+    mkdir_unique();
+    write_file("a.v", "`include \"nope.vh\"\nwire a;\n");
+    write_file("b.v", "wire b;\n");
+    Veriparse::Parser::Preprocessor pp;
+    std::ostringstream out;
+    EXPECT_NE(
+        pp.preprocess(std::vector<std::string>{(m_dir / "a.v").string(), (m_dir / "b.v").string()},
+                      out),
+        0);
+    EXPECT_NE(out.str().find("wire b;"), std::string::npos) << out.str();
+}
+
 TEST_F(IncludeFixture, IncludeEmitsLineMarkers)
 {
     mkdir_unique();
@@ -90,9 +165,9 @@ TEST_F(IncludeFixture, IncludeEmitsLineMarkers)
 TEST_F(IncludeFixture, MissingIncludeReturnsError)
 {
     mkdir_unique();
-    // File "nope.vh" doesn't exist; preprocessor should not crash. It
-    // logs an error and continues with the rest of the input.
-    const std::string out = run("`include \"nope.vh\"\nafter;\n");
+    // File "nope.vh" doesn't exist: the preprocessor logs an error,
+    // continues with the rest of the input, and the run fails.
+    const std::string out = run_failing("`include \"nope.vh\"\nafter;\n");
     EXPECT_NE(out.find("after;"), std::string::npos);
 }
 
@@ -123,7 +198,7 @@ TEST_F(IncludeFixture, AngleBracketIncludeRequiresSvMode)
         pp.add_include_dir(m_dir.string());
         std::istringstream in("`include <hdr.vh>\n");
         std::ostringstream out;
-        EXPECT_EQ(pp.preprocess(in, "<inline>", out), 0);
+        EXPECT_NE(pp.preprocess(in, "<inline>", out), 0);
         EXPECT_EQ(out.str().find("ok"), std::string::npos);
     }
     // With SV mode → resolves like the quoted form for this test.

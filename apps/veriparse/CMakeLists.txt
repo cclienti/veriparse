@@ -724,6 +724,25 @@ if(NOT WIN32)
                    && fails $<TARGET_FILE:veridump> --sv")
   set_tests_properties(test_cli_lexer_error PROPERTIES LABELS unittest)
 
+  # A preprocessor error -- here an `include file that does not exist --
+  # fails the run like a lexer error: every tool, veripp included, exits 1
+  # and writes no output, instead of transforming the design without the
+  # missing text.
+  set(_cli_missing ${CMAKE_CURRENT_SOURCE_DIR}/test/cli/missing_include.v)
+  set(_cli_missing_dir ${CMAKE_CURRENT_BINARY_DIR}/cli_missing_include)
+  add_test(NAME test_cli_missing_include
+           COMMAND sh -c "rm -rf ${_cli_missing_dir} && mkdir ${_cli_missing_dir} \
+                   && cd ${_cli_missing_dir} \
+                   && fails() { \"$@\" --log run.log -o out.v ${_cli_missing} > /dev/null 2>&1; \
+                        test $? -eq 1 && test ! -e out.v \
+                        && grep -q 'cannot find include file' run.log; } \
+                   && fails $<TARGET_FILE:verilower> -t missing_include \
+                   && fails $<TARGET_FILE:veriflat> -t missing_include \
+                   && fails $<TARGET_FILE:veriobf> \
+                   && fails $<TARGET_FILE:veridump> \
+                   && fails $<TARGET_FILE:veripp>")
+  set_tests_properties(test_cli_missing_include PROPERTIES LABELS unittest)
+
   # A --log file that cannot be opened is an error too: the tool says so on
   # stderr and exits 1 before doing any work, instead of dropping every
   # record in silence and exiting 0. A writable one receives the log, under

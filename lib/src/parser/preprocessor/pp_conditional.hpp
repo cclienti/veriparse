@@ -60,10 +60,14 @@ public:
     bool emitting() const;
 
     bool empty() const { return m_stack.empty(); }
+
+    /// Number of misplaced or unmatched directives reported so far.
+    int errors() const { return m_errors; }
     const CondFrame &top() const { return m_stack.back(); }
 
 private:
     std::vector<CondFrame> m_stack;
+    int m_errors{0};
 };
 
 } // namespace Parser

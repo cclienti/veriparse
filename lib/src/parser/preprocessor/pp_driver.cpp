@@ -30,12 +30,15 @@ int PreprocessorDriver::preprocess(const std::string &filename, std::ostream &ou
 
 int PreprocessorDriver::preprocess(const std::vector<std::string> &filenames, std::ostream &out)
 {
+    // Every file is preprocessed, so that one run reports the errors of all
+    // of them; any error fails the run.
+    int rc = 0;
     for(const auto &filename : filenames) {
         if(preprocess(filename, out) != 0) {
-            return 1;
+            rc = 1;
         }
     }
-    return 0;
+    return rc;
 }
 
 int PreprocessorDriver::preprocess(std::istream &in, const std::string &filename, std::ostream &out)
@@ -54,6 +57,7 @@ int PreprocessorDriver::run_scanner(std::istream &in, const std::string &filenam
     Misc::skip_utf8_bom(in);
     emit_line_marker(out, 1, filename, 0);
 
+    const int errors_before = m_errors + m_conditionals.errors();
     PreprocessorScanner scanner(&in, &out, filename, *this);
     const int rc = scanner.yylex();
 
@@ -61,6 +65,11 @@ int PreprocessorDriver::run_scanner(std::istream &in, const std::string &filenam
         LOG_ERROR << "unterminated `ifdef/`ifndef at end of input (opened at \""
                   << m_conditionals.top().opened_filename << "\", line "
                   << m_conditionals.top().opened_line << ")";
+        return 1;
+    }
+    // Every error the scanner or the conditional stack reported fails the
+    // run, a missing `include file among them.
+    if(m_errors + m_conditionals.errors() != errors_before) {
         return 1;
     }
     return rc;

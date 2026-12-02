@@ -311,7 +311,7 @@ std::string sv_body_escapes(const std::string &body)
 /// MACRO_CALL_ARGS rules on the body string.
 std::string expand_body(const Macro &macro, const std::vector<std::string> &actuals,
                         MacroTable *table = nullptr, int recursion_depth = 0,
-                        bool textual_expand_refs = false)
+                        bool textual_expand_refs = false, PreprocessorDriver *driver = nullptr)
 {
     const std::string &body = macro.body;
     const std::vector<Formal> &formals = macro.formals;
@@ -396,10 +396,13 @@ std::string expand_body(const Macro &macro, const std::vector<std::string> &actu
                         ++k;
                     }
                     if(k >= body.size() || body[k] != '(') {
-                        LOG_WARNING << "file \"" << macro.defined_filename << "\", line "
-                                    << macro.defined_line << ": in body of macro '" << macro.name
-                                    << "', function-like macro '" << ident
-                                    << "' inside a synthetic string is missing its '('";
+                        if(driver) {
+                            driver->note_error();
+                        }
+                        LOG_ERROR << "file \"" << macro.defined_filename << "\", line "
+                                  << macro.defined_line << ": in body of macro '" << macro.name
+                                  << "', function-like macro '" << ident
+                                  << "' inside a synthetic string is missing its '('";
                         out += '`';
                         out += ident;
                         i = j;
@@ -413,6 +416,9 @@ std::string expand_body(const Macro &macro, const std::vector<std::string> &actu
                     std::vector<std::string> raw_actuals;
                     size_t end_pos = 0;
                     if(!collect_actuals_textual(body, k + 1, raw_actuals, &end_pos)) {
+                        if(driver) {
+                            driver->note_error();
+                        }
                         LOG_ERROR << "file \"" << macro.defined_filename << "\", line "
                                   << macro.defined_line << ": in body of macro '" << macro.name
                                   << "', unterminated call to '" << ident
@@ -429,6 +435,9 @@ std::string expand_body(const Macro &macro, const std::vector<std::string> &actu
                     // location of the actual textual error.
                     auto rr = resolve_actuals(*nested, std::move(raw_actuals));
                     if(rr.status == ResolveActualsResult::Status::TooMany) {
+                        if(driver) {
+                            driver->note_error();
+                        }
                         LOG_ERROR << "file \"" << macro.defined_filename << "\", line "
                                   << macro.defined_line << ": in body of macro '" << macro.name
                                   << "', macro '" << ident << "' expects " << nested->formals.size()
@@ -439,6 +448,9 @@ std::string expand_body(const Macro &macro, const std::vector<std::string> &actu
                         continue;
                     }
                     if(rr.status == ResolveActualsResult::Status::MissingNoDefault) {
+                        if(driver) {
+                            driver->note_error();
+                        }
                         LOG_ERROR << "file \"" << macro.defined_filename << "\", line "
                                   << macro.defined_line << ": in body of macro '" << macro.name
                                   << "', macro '" << ident << "' missing argument '"
@@ -449,6 +461,9 @@ std::string expand_body(const Macro &macro, const std::vector<std::string> &actu
                         continue;
                     }
                     if(recursion_depth + 1 >= kMaxExpansionDepth) {
+                        if(driver) {
+                            driver->note_error();
+                        }
                         LOG_ERROR << "file \"" << macro.defined_filename << "\", line "
                                   << macro.defined_line << ": in body of macro '" << macro.name
                                   << "', macro '" << ident << "' synthetic-string expansion "
@@ -460,11 +475,14 @@ std::string expand_body(const Macro &macro, const std::vector<std::string> &actu
                         continue;
                     }
                     out += expand_body(*nested, rr.resolved, table, recursion_depth + 1,
-                                       /*textual_expand_refs*/ true);
+                                       /*textual_expand_refs*/ true, driver);
                     i = end_pos;
                     continue;
                 }
                 if(recursion_depth + 1 >= kMaxExpansionDepth) {
+                    if(driver) {
+                        driver->note_error();
+                    }
                     LOG_ERROR << "file \"" << macro.defined_filename << "\", line "
                               << macro.defined_line << ": in body of macro '" << macro.name
                               << "', macro '" << ident << "' synthetic-string expansion depth "
@@ -476,7 +494,7 @@ std::string expand_body(const Macro &macro, const std::vector<std::string> &actu
                     continue;
                 }
                 out += expand_body(*nested, /*actuals*/ {}, table, recursion_depth + 1,
-                                   /*textual_expand_refs*/ true);
+                                   /*textual_expand_refs*/ true, driver);
                 i = j;
                 continue;
             }
@@ -679,12 +697,14 @@ void PreprocessorScanner::handle_backtick(const char *name_after_tick)
         // Object-like: route through expand_body so the body escapes
         // (`", `\`", ``) are processed even without formals.
         if(m->expansion_depth >= kMaxExpansionDepth) {
+            m_driver.note_error();
             LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno << ": macro '" << name
                       << "' expansion depth exceeded " << kMaxExpansionDepth
                       << " — likely infinite recursion";
             return;
         }
-        const std::string expanded = expand_body(*m, /*actuals*/ {}, &m_driver.macros());
+        const std::string expanded =
+            expand_body(*m, /*actuals*/ {}, &m_driver.macros(), 0, false, &m_driver);
         auto stream = std::make_unique<std::istringstream>(expanded);
         push_buffer(std::move(stream), m_filename, m);
         return;
@@ -762,6 +782,7 @@ void PreprocessorScanner::expand_macro_call(Macro *m, bool from_include)
         c = next();
     }
     if(c != '(') {
+        m_driver.note_error();
         LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno << ": function-like macro '"
                   << m->name << "' requires '(' after its name";
         if(c == '\n') {
@@ -784,6 +805,7 @@ void PreprocessorScanner::expand_macro_call(Macro *m, bool from_include)
 
     std::vector<std::string> raw;
     if(scan_actuals(next, raw) != ArgScan::Ok) {
+        m_driver.note_error();
         LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno
                   << ": unterminated call to '" << m->name << "'";
         if(from_include) {
@@ -799,6 +821,7 @@ void PreprocessorScanner::expand_macro_call(Macro *m, bool from_include)
     // the rest of the line, a regular call just returns to INITIAL.
     auto rr = resolve_actuals(*m, std::move(raw));
     if(rr.status == ResolveActualsResult::Status::TooMany) {
+        m_driver.note_error();
         LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno << ": macro '" << m->name
                   << "' expects " << m->formals.size() << " argument(s), got " << rr.actual_count;
         if(from_include) {
@@ -807,6 +830,7 @@ void PreprocessorScanner::expand_macro_call(Macro *m, bool from_include)
         return;
     }
     if(rr.status == ResolveActualsResult::Status::MissingNoDefault) {
+        m_driver.note_error();
         LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno << ": macro '" << m->name
                   << "' missing argument '" << rr.missing_formal << "' (no default specified)";
         if(from_include) {
@@ -816,6 +840,7 @@ void PreprocessorScanner::expand_macro_call(Macro *m, bool from_include)
     }
 
     if(m->expansion_depth >= kMaxExpansionDepth) {
+        m_driver.note_error();
         LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno << ": macro '" << m->name
                   << "' expansion depth exceeded " << kMaxExpansionDepth
                   << " — likely infinite recursion";
@@ -825,7 +850,8 @@ void PreprocessorScanner::expand_macro_call(Macro *m, bool from_include)
         return;
     }
 
-    const std::string expanded = expand_body(*m, rr.resolved, &m_driver.macros());
+    const std::string expanded =
+        expand_body(*m, rr.resolved, &m_driver.macros(), 0, false, &m_driver);
     auto stream = std::make_unique<std::istringstream>(expanded);
     push_buffer(std::move(stream), m_filename, m);
     // §22.5.1 last paragraph: a call that came from an `include argument
@@ -841,6 +867,7 @@ void PreprocessorScanner::include_open(const char *quoted_or_angled)
 {
     std::string raw(quoted_or_angled);
     if(raw.size() < 2) {
+        m_driver.note_error();
         LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno
                   << ": malformed `include argument";
         return;
@@ -848,11 +875,13 @@ void PreprocessorScanner::include_open(const char *quoted_or_angled)
     const bool is_angle = (raw.front() == '<' && raw.back() == '>');
     const bool is_quote = (raw.front() == '"' && raw.back() == '"');
     if(!is_angle && !is_quote) {
+        m_driver.note_error();
         LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno
                   << ": `include argument must be \"file\" or <file>";
         return;
     }
     if(is_angle && !m_driver.get_sv_mode()) {
+        m_driver.note_error();
         LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno
                   << ": angle-bracket `include <...> requires SystemVerilog mode (§22.4)";
         return;
@@ -861,12 +890,14 @@ void PreprocessorScanner::include_open(const char *quoted_or_angled)
     const std::string name = raw.substr(1, raw.size() - 2);
     const std::string resolved = m_driver.resolve_quoted_include(name);
     if(resolved.empty()) {
+        m_driver.note_error();
         LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno
                   << ": cannot find include file \"" << name << "\"";
         return;
     }
 
     if(static_cast<int>(m_frames.size()) >= m_driver.max_include_depth()) {
+        m_driver.note_error();
         LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno
                   << ": `include nesting depth exceeds limit (" << m_driver.max_include_depth()
                   << ")";
@@ -875,6 +906,7 @@ void PreprocessorScanner::include_open(const char *quoted_or_angled)
 
     auto stream = std::make_unique<std::ifstream>(resolved);
     if(!stream->good()) {
+        m_driver.note_error();
         LOG_ERROR << "could not open include file \"" << resolved << "\"";
         return;
     }
@@ -901,6 +933,7 @@ void PreprocessorScanner::include_expand_macro(const char *name_after_tick)
     const auto bail = [this]() { begin_skip_to_eol(); };
     const std::string name(name_after_tick);
     if(!m_driver.get_sv_mode()) {
+        m_driver.note_error();
         LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno
                   << ": macro-as-filename in `include is SystemVerilog-only (§22.5.1)";
         bail();
@@ -908,12 +941,14 @@ void PreprocessorScanner::include_expand_macro(const char *name_after_tick)
     }
     Macro *m = m_driver.macros().find(name);
     if(!m) {
+        m_driver.note_error();
         LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno << ": undefined macro '"
                   << name << "' in `include argument";
         bail();
         return;
     }
     if(m->expansion_depth >= kMaxExpansionDepth) {
+        m_driver.note_error();
         LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno << ": macro '" << name
                   << "' expansion depth exceeded " << kMaxExpansionDepth;
         bail();
@@ -926,7 +961,8 @@ void PreprocessorScanner::include_expand_macro(const char *name_after_tick)
         expand_macro_call(m, /*from_include*/ true);
         return;
     }
-    const std::string expanded = expand_body(*m, /*actuals*/ {}, &m_driver.macros());
+    const std::string expanded =
+        expand_body(*m, /*actuals*/ {}, &m_driver.macros(), 0, false, &m_driver);
     auto stream = std::make_unique<std::istringstream>(expanded);
     push_buffer(std::move(stream), m_filename, m);
 }

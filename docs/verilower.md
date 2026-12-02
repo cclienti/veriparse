@@ -181,6 +181,12 @@ state map. With `-o` naming a stream (`/dev/stdout`), the default state map
 `<output>.fsm.json` has nowhere to go and is not written; pass `--state-map`
 to get one.
 
+A design the tool cannot read fails the run with exit 1 and no output: a
+preprocessing error (an `` `include `` file that does not exist, a misplaced
+`` `else ``, a malformed `` `define ``) or a lexer error (a character no rule
+matches, an invalid `` `timescale ``). Each is reported with its file and
+line; preprocessing goes on past an error, so one run reports them all.
+
 A `--log` file that cannot be opened is an error too: the tool reports it on
 stderr and exits 1 before doing any work.
 
