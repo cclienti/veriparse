@@ -70,10 +70,10 @@ DWS [ \t\f\r]
 <DEFINE_NAME>{DWS}+   {/* skip whitespace between `define and name */}
 <DEFINE_NAME>{ID}/"(" {define_set_name_func(yytext); BEGIN(DEFINE_FORMALS);}
 <DEFINE_NAME>{ID}     {define_set_name(yytext); BEGIN(DEFINE_BODY_LEAD);}
-<DEFINE_NAME>\n       {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << yylineno
+<DEFINE_NAME>\n       {emit_line_end(); m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << source_line()
                                  << ": `define with no macro name";
                        BEGIN(INITIAL);}
-<DEFINE_NAME>.        {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << yylineno
+<DEFINE_NAME>.        {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << source_line()
                                  << ": invalid character '" << yytext << "' after `define";
                        BEGIN(SKIP_TO_EOL);}
 
@@ -85,7 +85,7 @@ DWS [ \t\f\r]
 <DEFINE_FORMALS>{ID}   {define_add_formal(yytext);}
 <DEFINE_FORMALS>"="    {if(!m_driver.get_sv_mode()) {
                           m_driver.note_error();
-                          LOG_ERROR << "file \"" << get_filename() << "\", line " << yylineno
+                          LOG_ERROR << "file \"" << get_filename() << "\", line " << source_line()
                                     << ": default macro argument values are SystemVerilog-only (§22.5.1)";
                           BEGIN(SKIP_TO_EOL);
                        } else {
@@ -94,10 +94,10 @@ DWS [ \t\f\r]
                        }}
 <DEFINE_FORMALS>","    {/* next formal */}
 <DEFINE_FORMALS>")"    {BEGIN(DEFINE_BODY_LEAD);}
-<DEFINE_FORMALS>\n     {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << yylineno
+<DEFINE_FORMALS>\n     {emit_line_end(); m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << source_line()
                                   << ": newline in `define formal-argument list";
                         BEGIN(INITIAL);}
-<DEFINE_FORMALS>.      {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << yylineno
+<DEFINE_FORMALS>.      {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << source_line()
                                   << ": invalid character '" << yytext
                                   << "' in `define formal-argument list";
                         BEGIN(SKIP_TO_EOL);}
@@ -122,13 +122,13 @@ DWS [ \t\f\r]
                              }}
 <DEFINE_FORMAL_DEFAULT>"\""             {define_append_default_char('"'); BEGIN(DEFINE_FORMAL_DEFAULT_STRING);}
 <DEFINE_FORMAL_DEFAULT>\\[^ \t\r\n]+    {define_append_default(yytext);}
-<DEFINE_FORMAL_DEFAULT>\n               {define_append_default_char('\n');}
+<DEFINE_FORMAL_DEFAULT>\n               {define_append_default_char('\n'); emit_line_end();}
 <DEFINE_FORMAL_DEFAULT>.                {define_append_default_char(yytext[0]);}
 
 <DEFINE_FORMAL_DEFAULT_STRING>\\\"  {define_append_default(yytext);}
 <DEFINE_FORMAL_DEFAULT_STRING>\\\\  {define_append_default(yytext);}
 <DEFINE_FORMAL_DEFAULT_STRING>"\""  {define_append_default_char('"'); BEGIN(DEFINE_FORMAL_DEFAULT);}
-<DEFINE_FORMAL_DEFAULT_STRING>\n    {define_append_default_char('\n');}
+<DEFINE_FORMAL_DEFAULT_STRING>\n    {define_append_default_char('\n'); emit_line_end();}
 <DEFINE_FORMAL_DEFAULT_STRING>.     {define_append_default_char(yytext[0]);}
 
 	/* Strip whitespace and stripped // comments between the macro name
@@ -137,7 +137,7 @@ DWS [ \t\f\r]
 	 * between name and body is not part of the body. */
 <DEFINE_BODY_LEAD>{DWS}+      {/* skip leading whitespace before body */}
 <DEFINE_BODY_LEAD>"//"[^\n]*  {/* §22.5.1: line comment stripped */}
-<DEFINE_BODY_LEAD>\n          {define_finish(); BEGIN(INITIAL);}
+<DEFINE_BODY_LEAD>\n          {define_finish(); emit_line_end(); BEGIN(INITIAL);}
 <DEFINE_BODY_LEAD>.           {yyless(0); BEGIN(DEFINE_BODY);}
 
 	/* `define body. §22.5.1:
@@ -145,10 +145,10 @@ DWS [ \t\f\r]
 	 *   - // comment stripped from stored body
 	 *   - first unescaped newline terminates the body
 	 *   - strings inside the body are kept verbatim (sub-state) */
-<DEFINE_BODY>\\\r?\n     {define_append_body_char('\n');}
+<DEFINE_BODY>\\\r?\n     {define_append_body_char('\n'); emit_line_end();}
 <DEFINE_BODY>"//"[^\n]*  {/* §22.5.1: line comment stripped */}
 <DEFINE_BODY>"\""        {define_append_body_char('"'); BEGIN(DEFINE_BODY_STRING);}
-<DEFINE_BODY>\n          {define_finish(); BEGIN(INITIAL);}
+<DEFINE_BODY>\n          {define_finish(); emit_line_end(); BEGIN(INITIAL);}
 <DEFINE_BODY>.           {define_append_body(yytext);}
 
 	/* String literal inside a macro body — preserve all characters as
@@ -157,18 +157,18 @@ DWS [ \t\f\r]
 <DEFINE_BODY_STRING>\\\"  {define_append_body(yytext);}
 <DEFINE_BODY_STRING>\\\\  {define_append_body(yytext);}
 <DEFINE_BODY_STRING>"\""  {define_append_body_char('"'); BEGIN(DEFINE_BODY);}
-<DEFINE_BODY_STRING>\n    {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << yylineno
+<DEFINE_BODY_STRING>\n    {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << source_line()
                                      << ": unterminated string in macro body";
-                           define_finish(); BEGIN(INITIAL);}
+                           define_finish(); emit_line_end(); BEGIN(INITIAL);}
 <DEFINE_BODY_STRING>.     {define_append_body(yytext);}
 
 	/* `undef NAME (§22.5.2) */
 <UNDEF_NAME>{DWS}+  {/* skip */}
 <UNDEF_NAME>{ID}    {undef_apply(yytext); BEGIN(SKIP_TO_EOL);}
-<UNDEF_NAME>\n      {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << yylineno
+<UNDEF_NAME>\n      {emit_line_end(); m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << source_line()
                                << ": `undef with no macro name";
                      BEGIN(INITIAL);}
-<UNDEF_NAME>.       {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << yylineno
+<UNDEF_NAME>.       {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << source_line()
                                << ": invalid character '" << yytext << "' after `undef";
                      BEGIN(SKIP_TO_EOL);}
 
@@ -182,10 +182,10 @@ DWS [ \t\f\r]
 <INCLUDE_ARG>"\""[^"\n]*"\""   {m_pending_name = yytext; BEGIN(INCLUDE_TAIL);}
 <INCLUDE_ARG>"<"[^>\n]*">"     {m_pending_name = yytext; BEGIN(INCLUDE_TAIL);}
 <INCLUDE_ARG>"`"{ID}           {include_expand_macro(yytext + 1);}
-<INCLUDE_ARG>\n                {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << yylineno
+<INCLUDE_ARG>\n                {emit_line_end(); m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << source_line()
                                           << ": missing `include argument";
                                 BEGIN(INITIAL);}
-<INCLUDE_ARG>.                 {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << yylineno
+<INCLUDE_ARG>.                 {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << source_line()
                                           << ": invalid character '" << yytext
                                           << "' after `include";
                                 BEGIN(SKIP_TO_EOL);}
@@ -195,8 +195,12 @@ DWS [ \t\f\r]
 <INCLUDE_TAIL>\n               {const std::string arg = m_pending_name;
                                 m_pending_name.clear();
                                 BEGIN(INITIAL);
-                                include_open(arg.c_str());}
-<INCLUDE_TAIL>.                {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << yylineno
+                                const auto depth = m_frames.size();
+                                include_open(arg.c_str());
+                                if(m_frames.size() == depth) {
+                                    emit_line_end();
+                                }}
+<INCLUDE_TAIL>.                {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << source_line()
                                           << ": unexpected text after `include argument";
                                 m_pending_name.clear();
                                 BEGIN(SKIP_TO_EOL);}
@@ -204,10 +208,10 @@ DWS [ \t\f\r]
 	/* `ifdef NAME / `ifndef NAME / `elsif NAME (§22.6) */
 <COND_NAME>{DWS}+  {/* skip */}
 <COND_NAME>{ID}    {cond_apply_name(yytext); BEGIN(INITIAL);}
-<COND_NAME>\n      {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << yylineno
+<COND_NAME>\n      {emit_line_end(); m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << source_line()
                               << ": missing macro name after `ifdef/`ifndef/`elsif";
                     BEGIN(INITIAL);}
-<COND_NAME>.       {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << yylineno
+<COND_NAME>.       {m_driver.note_error(); LOG_ERROR << "file \"" << get_filename() << "\", line " << source_line()
                               << ": invalid character '" << yytext
                               << "' after `ifdef/`ifndef/`elsif";
                     BEGIN(SKIP_TO_EOL);}
@@ -215,8 +219,8 @@ DWS [ \t\f\r]
 	/* Skip the rest of a directive line (used in inactive `ifdef
 	 * branches, after error recovery, and after directives whose
 	 * trailing args we want to discard). */
-<SKIP_TO_EOL>\\\r?\n {/* line continuation, keep skipping */}
-<SKIP_TO_EOL>\n    {BEGIN(INITIAL);}
+<SKIP_TO_EOL>\\\r?\n {emit_line_end(); /* line continuation, keep skipping */}
+<SKIP_TO_EOL>\n    {emit_line_end(); BEGIN(INITIAL);}
 <SKIP_TO_EOL>.     {/* discard */}
 
 	/* Function-like macro calls (regular and `include arguments) no
@@ -255,7 +259,7 @@ bool PreprocessorScanner::at_file_end() const
 void PreprocessorScanner::error_at_eof(const char *what)
 {
     m_driver.note_error();
-    LOG_ERROR << "file \"" << get_filename() << "\", line " << yylineno << ": " << what
+    LOG_ERROR << "file \"" << get_filename() << "\", line " << source_line() << ": " << what
               << " at end of file";
 }
 
