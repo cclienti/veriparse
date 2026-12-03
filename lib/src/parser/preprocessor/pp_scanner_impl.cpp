@@ -573,16 +573,47 @@ bool PreprocessorScanner::emitting() const { return m_driver.conditionals().emit
 
 void PreprocessorScanner::emit(const char *text)
 {
-    if(emitting()) {
-        LexerOutput(text, static_cast<int>(std::char_traits<char>::length(text)));
+    write_text(text, std::char_traits<char>::length(text));
+}
+
+void PreprocessorScanner::emit(const std::string &text) { write_text(text.data(), text.size()); }
+
+void PreprocessorScanner::write_text(const char *data, size_t n)
+{
+    const bool in_expansion = !at_file_end();
+    if(!emitting()) {
+        if(!in_expansion) {
+            emit_line_end(static_cast<int>(std::count(data, data + n, '\n')));
+        }
+        return;
+    }
+    LexerOutput(data, static_cast<int>(n));
+    if(in_expansion) {
+        m_line_drift += static_cast<int>(std::count(data, data + n, '\n'));
+    } else if(m_line_drift != 0 && n == 1 && data[0] == '\n') {
+        // The line that starts here is source line yylineno: say so.
+        m_driver.emit_line_marker(*m_output, yylineno, m_filename, 0);
+        m_line_drift = 0;
     }
 }
 
-void PreprocessorScanner::emit(const std::string &text)
+void PreprocessorScanner::emit_line_end(int count)
 {
-    if(emitting()) {
-        LexerOutput(text.data(), static_cast<int>(text.size()));
+    if(!at_file_end()) {
+        return;
     }
+    for(int i = 0; i < count; ++i) {
+        LexerOutput("\n", 1);
+    }
+}
+
+int PreprocessorScanner::source_line() const
+{
+    int line = yylineno;
+    for(auto it = m_frames.rbegin(); it != m_frames.rend() && it->expanding_macro; ++it) {
+        line = it->saved_line;
+    }
+    return line;
 }
 
 void PreprocessorScanner::handle_backtick(const char *name_after_tick)
@@ -641,7 +672,7 @@ void PreprocessorScanner::handle_backtick(const char *name_after_tick)
         // §22.13: SV-only. Expand to the path of the current input
         // file, as a quoted string literal.
         if(!m_driver.get_sv_mode()) {
-            LOG_WARNING << "file \"" << m_filename << "\", line " << yylineno
+            LOG_WARNING << "file \"" << m_filename << "\", line " << source_line()
                         << ": `__FILE__ is SystemVerilog-only (§22.13)";
         }
         emit(std::string("\"") + m_filename + "\"");
@@ -651,16 +682,16 @@ void PreprocessorScanner::handle_backtick(const char *name_after_tick)
         // §22.13: SV-only. Expand to the current input line number, as
         // a simple decimal number.
         if(!m_driver.get_sv_mode()) {
-            LOG_WARNING << "file \"" << m_filename << "\", line " << yylineno
+            LOG_WARNING << "file \"" << m_filename << "\", line " << source_line()
                         << ": `__LINE__ is SystemVerilog-only (§22.13)";
         }
-        emit(std::to_string(yylineno));
+        emit(std::to_string(source_line()));
         return;
     }
     if(name == "undefineall") {
         // §22.5.3, SV-only.
         if(!m_driver.get_sv_mode()) {
-            LOG_WARNING << "file \"" << m_filename << "\", line " << yylineno
+            LOG_WARNING << "file \"" << m_filename << "\", line " << source_line()
                         << ": `undefineall is SystemVerilog-only (§22.5.3)";
         }
         m_driver.macros().undef_all();
@@ -698,8 +729,8 @@ void PreprocessorScanner::handle_backtick(const char *name_after_tick)
         // (`", `\`", ``) are processed even without formals.
         if(m->expansion_depth >= kMaxExpansionDepth) {
             m_driver.note_error();
-            LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno << ": macro '" << name
-                      << "' expansion depth exceeded " << kMaxExpansionDepth
+            LOG_ERROR << "file \"" << m_filename << "\", line " << source_line() << ": macro '"
+                      << name << "' expansion depth exceeded " << kMaxExpansionDepth
                       << " — likely infinite recursion";
             return;
         }
@@ -710,7 +741,7 @@ void PreprocessorScanner::handle_backtick(const char *name_after_tick)
         return;
     }
 
-    LOG_WARNING << "file \"" << m_filename << "\", line " << yylineno
+    LOG_WARNING << "file \"" << m_filename << "\", line " << source_line()
                 << ": unknown compiler directive '`" << name << "' — passing through";
     emit("`");
     emit(name);
@@ -730,7 +761,7 @@ void PreprocessorScanner::define_finish()
         }
     }
     m_driver.macros().define(m_pending_name, m_pending_has_args, m_pending_formals, m_pending_body,
-                             m_filename, yylineno);
+                             m_filename, source_line());
     m_pending_name.clear();
     m_pending_body.clear();
     m_pending_formals.clear();
@@ -756,6 +787,16 @@ void PreprocessorScanner::define_finish()
 
 void PreprocessorScanner::expand_macro_call(Macro *m, bool from_include)
 {
+    // A call whose actuals span lines consumes source newlines: the next
+    // source newline makes them up with a `line marker.
+    m_consumed_newlines = 0;
+    expand_macro_call_impl(m, from_include);
+    m_line_drift -= m_consumed_newlines;
+    m_consumed_newlines = 0;
+}
+
+void PreprocessorScanner::expand_macro_call_impl(Macro *m, bool from_include)
+{
     // Character source over the live buffer. yyinput() returns 0 at the
     // end of the current buffer; pop to the parent (mirroring the old
     // <<EOF>> rule the MACRO_CALL states relied on) so a call whose '('
@@ -765,6 +806,9 @@ void PreprocessorScanner::expand_macro_call(Macro *m, bool from_include)
         for(;;) {
             const int c = yyinput();
             if(c != 0) {
+                if(c == '\n' && at_file_end()) {
+                    ++m_consumed_newlines;
+                }
                 return c;
             }
             if(!on_eof()) {
@@ -783,8 +827,8 @@ void PreprocessorScanner::expand_macro_call(Macro *m, bool from_include)
     }
     if(c != '(') {
         m_driver.note_error();
-        LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno << ": function-like macro '"
-                  << m->name << "' requires '(' after its name";
+        LOG_ERROR << "file \"" << m_filename << "\", line " << source_line()
+                  << ": function-like macro '" << m->name << "' requires '(' after its name";
         if(c == '\n') {
             // Newline before '(' — reachable only for an `include call;
             // the directive line ends here. Emit it and return to INITIAL
@@ -806,7 +850,7 @@ void PreprocessorScanner::expand_macro_call(Macro *m, bool from_include)
     std::vector<std::string> raw;
     if(scan_actuals(next, raw) != ArgScan::Ok) {
         m_driver.note_error();
-        LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno
+        LOG_ERROR << "file \"" << m_filename << "\", line " << source_line()
                   << ": unterminated call to '" << m->name << "'";
         if(from_include) {
             begin_skip_to_eol();
@@ -822,8 +866,9 @@ void PreprocessorScanner::expand_macro_call(Macro *m, bool from_include)
     auto rr = resolve_actuals(*m, std::move(raw));
     if(rr.status == ResolveActualsResult::Status::TooMany) {
         m_driver.note_error();
-        LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno << ": macro '" << m->name
-                  << "' expects " << m->formals.size() << " argument(s), got " << rr.actual_count;
+        LOG_ERROR << "file \"" << m_filename << "\", line " << source_line() << ": macro '"
+                  << m->name << "' expects " << m->formals.size() << " argument(s), got "
+                  << rr.actual_count;
         if(from_include) {
             begin_skip_to_eol();
         }
@@ -831,8 +876,9 @@ void PreprocessorScanner::expand_macro_call(Macro *m, bool from_include)
     }
     if(rr.status == ResolveActualsResult::Status::MissingNoDefault) {
         m_driver.note_error();
-        LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno << ": macro '" << m->name
-                  << "' missing argument '" << rr.missing_formal << "' (no default specified)";
+        LOG_ERROR << "file \"" << m_filename << "\", line " << source_line() << ": macro '"
+                  << m->name << "' missing argument '" << rr.missing_formal
+                  << "' (no default specified)";
         if(from_include) {
             begin_skip_to_eol();
         }
@@ -841,8 +887,8 @@ void PreprocessorScanner::expand_macro_call(Macro *m, bool from_include)
 
     if(m->expansion_depth >= kMaxExpansionDepth) {
         m_driver.note_error();
-        LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno << ": macro '" << m->name
-                  << "' expansion depth exceeded " << kMaxExpansionDepth
+        LOG_ERROR << "file \"" << m_filename << "\", line " << source_line() << ": macro '"
+                  << m->name << "' expansion depth exceeded " << kMaxExpansionDepth
                   << " — likely infinite recursion";
         if(from_include) {
             begin_skip_to_eol();
@@ -868,7 +914,7 @@ void PreprocessorScanner::include_open(const char *quoted_or_angled)
     std::string raw(quoted_or_angled);
     if(raw.size() < 2) {
         m_driver.note_error();
-        LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno
+        LOG_ERROR << "file \"" << m_filename << "\", line " << source_line()
                   << ": malformed `include argument";
         return;
     }
@@ -876,13 +922,13 @@ void PreprocessorScanner::include_open(const char *quoted_or_angled)
     const bool is_quote = (raw.front() == '"' && raw.back() == '"');
     if(!is_angle && !is_quote) {
         m_driver.note_error();
-        LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno
+        LOG_ERROR << "file \"" << m_filename << "\", line " << source_line()
                   << ": `include argument must be \"file\" or <file>";
         return;
     }
     if(is_angle && !m_driver.get_sv_mode()) {
         m_driver.note_error();
-        LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno
+        LOG_ERROR << "file \"" << m_filename << "\", line " << source_line()
                   << ": angle-bracket `include <...> requires SystemVerilog mode (§22.4)";
         return;
     }
@@ -891,14 +937,14 @@ void PreprocessorScanner::include_open(const char *quoted_or_angled)
     const std::string resolved = m_driver.resolve_quoted_include(name);
     if(resolved.empty()) {
         m_driver.note_error();
-        LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno
+        LOG_ERROR << "file \"" << m_filename << "\", line " << source_line()
                   << ": cannot find include file \"" << name << "\"";
         return;
     }
 
     if(static_cast<int>(m_frames.size()) >= m_driver.max_include_depth()) {
         m_driver.note_error();
-        LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno
+        LOG_ERROR << "file \"" << m_filename << "\", line " << source_line()
                   << ": `include nesting depth exceeds limit (" << m_driver.max_include_depth()
                   << ")";
         return;
@@ -916,6 +962,7 @@ void PreprocessorScanner::include_open(const char *quoted_or_angled)
     // into the included file.
     if(emitting()) {
         m_driver.emit_line_marker(*m_output, 1, resolved, 1);
+        m_line_drift = 0;
     }
     push_buffer(std::move(stream), resolved, nullptr);
 }
@@ -934,7 +981,7 @@ void PreprocessorScanner::include_expand_macro(const char *name_after_tick)
     const std::string name(name_after_tick);
     if(!m_driver.get_sv_mode()) {
         m_driver.note_error();
-        LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno
+        LOG_ERROR << "file \"" << m_filename << "\", line " << source_line()
                   << ": macro-as-filename in `include is SystemVerilog-only (§22.5.1)";
         bail();
         return;
@@ -942,14 +989,14 @@ void PreprocessorScanner::include_expand_macro(const char *name_after_tick)
     Macro *m = m_driver.macros().find(name);
     if(!m) {
         m_driver.note_error();
-        LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno << ": undefined macro '"
-                  << name << "' in `include argument";
+        LOG_ERROR << "file \"" << m_filename << "\", line " << source_line()
+                  << ": undefined macro '" << name << "' in `include argument";
         bail();
         return;
     }
     if(m->expansion_depth >= kMaxExpansionDepth) {
         m_driver.note_error();
-        LOG_ERROR << "file \"" << m_filename << "\", line " << yylineno << ": macro '" << name
+        LOG_ERROR << "file \"" << m_filename << "\", line " << source_line() << ": macro '" << name
                   << "' expansion depth exceeded " << kMaxExpansionDepth;
         bail();
         return;
@@ -972,25 +1019,25 @@ void PreprocessorScanner::cond_apply_name(const char *name)
     const bool defined = m_driver.macros().is_defined(name);
     switch(m_pending_cond_kind) {
     case CondKind::Ifdef:
-        m_driver.conditionals().push_ifdef(defined, m_filename, yylineno);
+        m_driver.conditionals().push_ifdef(defined, m_filename, source_line());
         break;
     case CondKind::Ifndef:
-        m_driver.conditionals().push_ifndef(defined, m_filename, yylineno);
+        m_driver.conditionals().push_ifndef(defined, m_filename, source_line());
         break;
     case CondKind::Elsif:
-        m_driver.conditionals().handle_elsif(defined, m_filename, yylineno);
+        m_driver.conditionals().handle_elsif(defined, m_filename, source_line());
         break;
     }
 }
 
 void PreprocessorScanner::cond_apply_else()
 {
-    m_driver.conditionals().handle_else(m_filename, yylineno);
+    m_driver.conditionals().handle_else(m_filename, source_line());
 }
 
 void PreprocessorScanner::cond_apply_endif()
 {
-    m_driver.conditionals().handle_endif(m_filename, yylineno);
+    m_driver.conditionals().handle_endif(m_filename, source_line());
 }
 
 void PreprocessorScanner::push_buffer(std::unique_ptr<std::istream> stream,
@@ -1032,12 +1079,14 @@ bool PreprocessorScanner::on_eof()
         // Returning from a `include — emit a level-2 marker (§22.12).
         if(emitting()) {
             m_driver.emit_line_marker(*m_output, f.saved_line, f.filename, 2);
+            m_line_drift = 0;
         }
     }
 
     yypop_buffer_state();
     m_filename = f.filename;
     yylineno = f.saved_line;
+
     // We still have frames? Then there is another pushed buffer beneath.
     // Otherwise we are back to the top-level buffer (still scannable).
     return true;

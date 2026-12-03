@@ -7,6 +7,13 @@ veriparse tools embed the same preprocessor, so `veripp` exists for
 inspection and pipelines: seeing exactly what the parser will consume, or
 feeding a preprocessed file to an external tool.
 
+The output keeps the source line numbers, so that a tool reading it reports
+errors at their source line. A line that a directive consumes (`` `define ``,
+`` `undef ``) or that an inactive `` `ifdef `` branch skips is left blank. An
+`` `include `` is framed by `` `line `` markers (§22.12), and so are the
+lines a multi-line macro expansion adds or a macro call spread over several
+lines removes: a marker at the next source line restores the numbering.
+
 ## Command-line reference
 
 ```

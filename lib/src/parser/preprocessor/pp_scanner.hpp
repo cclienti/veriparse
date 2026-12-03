@@ -52,9 +52,24 @@ public:
 
     // --- helpers called from Flex rule actions ---
 
-    /// Emit text to the output, gated on emitting().
+    /// Emit text to the output, gated on emitting(). The output keeps the
+    /// source line numbers: in a skipped region the newlines of the text
+    /// are still written; the lines a macro expansion adds or a multi-line
+    /// macro call removes are made up by a `line marker at the next source
+    /// newline (§22.12).
     void emit(const char *text);
     void emit(const std::string &text);
+
+    /// Write the end of a source line that a directive consumed (a
+    /// `define, an `undef, a skipped line), whether emitting or not, so
+    /// that the lines after it keep their numbers. Nothing inside a macro
+    /// expansion, whose text stays on one output line.
+    void emit_line_end(int count = 1);
+
+    /// The source line diagnostics refer to: inside a macro expansion, the
+    /// line of the outermost macro use in the file, not a line of the
+    /// expansion text.
+    int source_line() const;
 
     /// Dispatch on a `<ident> seen in INITIAL state. May change start
     /// condition (for multi-line directives) or push a new buffer
@@ -164,6 +179,10 @@ private:
     /// stack. `from_include` routes the expansion back through INCLUDE_ARG
     /// and drops the directive line on error (§22.5.1 last paragraph).
     void expand_macro_call(Macro *m, bool from_include);
+    void expand_macro_call_impl(Macro *m, bool from_include);
+
+    /// Write @p n bytes of @p data, applying the line rules of emit().
+    void write_text(const char *data, size_t n);
 
     enum class CondKind
     {
@@ -188,6 +207,11 @@ private:
     std::ostream *m_output;
     std::string m_filename;
     std::vector<Frame> m_frames;
+    /// Newlines read from a file buffer while collecting a macro call.
+    int m_consumed_newlines{0};
+    /// Output lines minus source lines since the last `line marker: the
+    /// newlines macro expansions wrote, less those multi-line calls read.
+    int m_line_drift{0};
 
     // Pending state for multi-token directives.
     std::string m_pending_name;
