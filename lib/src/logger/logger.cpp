@@ -149,22 +149,37 @@ bool trace_enabled(void) { return boost::log::trivial::trace >= severity_level; 
 
 std::string get_class_name(const std::string &funcname)
 {
-    size_t paren = funcname.rfind("(");
-    std::string reduced1 = funcname.substr(0, paren);
-
-    size_t semi1 = reduced1.rfind("::");
-    std::string reduced2 = reduced1.substr(0, semi1);
-
-    size_t semi2 = reduced2.rfind("::");
-    std::string reduced3 = reduced2.substr(semi2 + 2, reduced2.size() - 1);
-
-    size_t semi3 = reduced3.rfind(" ");
-    if(semi3 != std::string::npos) {
-        std::string reduced4 = reduced3.substr(semi3 + 1, reduced3.size() - 1);
-        return reduced4;
+    // An anonymous namespace names no class: drop it, as GCC
+    // ("{anonymous}::") and Clang ("(anonymous namespace)::") spell it, so
+    // that a free function in one is tagged with its own name.
+    std::string name = funcname;
+    for(const std::string anonymous : {"{anonymous}::", "(anonymous namespace)::"}) {
+        for(size_t pos = name.find(anonymous); pos != std::string::npos;
+            pos = name.find(anonymous)) {
+            name.erase(pos, anonymous.size());
+        }
     }
 
-    return reduced3;
+    // "<return type> <scope>::<class>::<function>(<args>)": the class is the
+    // last scope before the function; a free function outside any namespace
+    // is tagged with its own name.
+    const size_t paren = name.rfind('(');
+    std::string reduced = name.substr(0, paren);
+
+    const size_t last = reduced.rfind("::");
+    if(last != std::string::npos) {
+        reduced = reduced.substr(0, last);
+        const size_t before = reduced.rfind("::");
+        if(before != std::string::npos) {
+            reduced = reduced.substr(before + 2);
+        }
+    }
+
+    const size_t space = reduced.rfind(' ');
+    if(space != std::string::npos) {
+        reduced = reduced.substr(space + 1);
+    }
+    return reduced;
 }
 
 } // namespace Logger
