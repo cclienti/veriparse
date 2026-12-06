@@ -527,7 +527,11 @@ Source:
                               sign: false
                               value: 4
                       pass_statement: null
-                      fail_statement: null
+                      fail_statement:
+                        Block:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 19
+                          scope: ''
                   - ImmediateAssume:
                       filename: ../../test/parser/testcases/sv_assert0.sv
                       line: 20

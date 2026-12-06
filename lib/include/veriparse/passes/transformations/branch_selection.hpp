@@ -33,6 +33,21 @@ public:
      */
     virtual int run(AST::Node::Ptr node) override;
 
+    /// Block name → the name each declaration of the block was given.
+    using Dissolved = std::map<std::string, std::map<std::string, std::string>>;
+
+    /**
+     * @return the named generate blocks the last run dissolved, each with
+     * the new name of the declarations it held. A block name dissolved more
+     * than once is left out and listed by ambiguous().
+     */
+    Dissolved dissolved() const;
+
+    /**
+     * @return the block names the last run dissolved more than once
+     */
+    const std::set<std::string> &ambiguous() const { return m_ambiguous; }
+
 private:
     /**
      * @return zero on success.
@@ -64,7 +79,7 @@ private:
     /// The named generate blocks dissolved so far: block name → the new
     /// name of each declaration it held. A name dissolved more than once is
     /// ambiguous and maps to nothing.
-    std::map<std::string, std::map<std::string, std::string>> m_dissolved;
+    Dissolved m_dissolved;
     std::set<std::string> m_ambiguous;
 
     /// Rewrites the hierarchical names that go through a dissolved block.

@@ -81,3 +81,11 @@ TEST(PassesAnalysis_OutputCheck, output_check_block_twice0)
     PARSE_SV_SOURCE;
     ASSERT_EQ(2, Passes::Analysis::OutputCheck::check(source));
 }
+
+// A path through a kept instance that shares its name with a block
+// elsewhere is left to the instance.
+TEST(PassesAnalysis_OutputCheck, output_check_instance_path0)
+{
+    PARSE_SV_SOURCE;
+    ASSERT_EQ(0, Passes::Analysis::OutputCheck::check(source));
+}

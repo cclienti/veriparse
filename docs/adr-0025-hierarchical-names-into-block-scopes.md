@@ -75,10 +75,15 @@ A hierarchical name is resolved from the record, per IEEE 1800-2017 §23.6:
      the part of the path this module renamed: the labels and the name after
      it belong to another module and stay as written
      (`u.u_bb.inner` → `u_u_bb.inner`);
-   - any other label is a generate block dissolved when the instance's
-     module was resolved (Decision 2). It leaves the path, and the name
-     that follows it directly is looked up as `<label>__<name>`
-     (`u.g.w` → `u_g__w`, `u.g.kept.z` → `u_kept.z`).
+   - a generate block dissolved when the instance's module was resolved
+     (Decision 2) leaves the path, and the name that follows it directly
+     takes the name the block gave that declaration
+     (`u.g.w` → `u_g__w`, `u.g.kept.z` → `u_kept.z`). `BranchSelection`
+     reports those names and the instance records them: the name is not
+     rebuilt as `<label>__<name>`, which is wrong when the module already
+     had a `g__w` and the block's `w` was moved aside;
+   - any other label names nothing the instance declares, and is an error.
+     So is a block name dissolved more than once in the module.
 3. The name the path ends on, when no kept instance was crossed, takes its
    recorded name (`u.blk.tmp` → `u_blk.u_tmp`).
 
@@ -98,7 +103,8 @@ left dangling.
 ending on a name its block does not declare passed. The check now records
 what each named block declares and follows the path block by block:
 `'gone' is not declared in block 'blk' of the output`. A step through
-anything else (a kept instance) ends the check. The name of the module is a
+anything else (a kept instance) ends the check, and so does a label that is
+the name of a kept instance and of a block elsewhere. The name of the module is a
 legal first label (§23.8) and is followed like a block.
 
 ## 6. Not covered
@@ -110,6 +116,8 @@ legal first label (§23.8) and is followed like a block.
 | a reference to a sibling block of an unrolled generate loop (`scope3.v`) | unchanged, rejected (ADR-0021 §6) | `LoopUnrolling` scope map |
 | a path through an instance into a block of its generate loop (`u.gl[1].v`) | error in `ModuleFlattener`: the name `LoopUnrolling` gave the declaration is not recorded | record the unrolled names like the instance's |
 | a named block inside an unrolled loop (`for … begin : gl always_comb begin : pb`) | the block is copied under the same name by each iteration; rejected by `OutputCheck` (ADR-0021: `block 'pb' is declared twice`), and so is a reference into it (`gl[0].pb.q`) | `LoopUnrolling`: rename the blocks of an iteration with its declarations |
+| a path from the module name into a dissolved generate block (`m.g.w`) | not rewritten by `BranchSelection`; rejected by `OutputCheck` | skip the module's own name before matching the block |
+| a path through an unnamed generate block of an instance (`u.genblk1.w`) | error in `ModuleFlattener`: the §27.6 numbering is not kept | number the unnamed blocks as §27.6 does |
 | upward and `$root` references | unchanged (ADR-0006) | — |
 
 ## 7. Tests
@@ -120,6 +128,9 @@ legal first label (§23.8) and is followed like a block.
   (formerly a disabled known gap); `hier_same_flat_name` (`u.v_t` against
   `u.v.t`); `hier_kept_instance_and_own_paths` (a kept instance on the path,
   a kept instance of a dissolved block, the module's own references, a path
-  from the module name); `hier_dollar_instance_name`; `hier_err_unresolved`.
+  from the module name); `hier_dollar_instance_name`; `hier_err_unresolved`;
+  `hier_dissolved_block_renamed` (a block declaration moved aside, a nested
+  dissolved block, an unknown label).
 - `test_output_check`: `output_check_path0` (one legal path, one violation),
-  `output_check_module_root0` (the same from the module name).
+  `output_check_module_root0` (the same from the module name),
+  `output_check_instance_path0` (a kept instance named like a block).

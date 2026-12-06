@@ -257,18 +257,6 @@ static inline AST::Dimension::ListPtr lengths_to_widths(const AST::Dimension::Li
 	 return dims ? AST::Dimension::clone_list(dims) : nullptr;
 }
 
-// A statement_or_null that was the null statement, held as an empty block,
-// read back as no statement.
-static inline AST::Node::Ptr drop_null_statement(const AST::Node::Ptr &stmt) {
-	 if(stmt && stmt->is_node_type(AST::NodeType::Block)) {
-		  const auto &block = AST::cast_to<AST::Block>(stmt);
-		  if(block->get_scope().empty() && !block->get_statements()) {
-				return nullptr;
-		  }
-	 }
-	 return stmt;
-}
-
 namespace ParserHelpers
 {
 // Map the parser's tri-state signing onto the AST enum.
@@ -6621,7 +6609,7 @@ immediate_assertion:
                         error(@2, "a cover statement takes no else branch");
                     }
                     $$ = $1;
-                    $$->set_fail_statement(drop_null_statement($3));
+                    $$->set_fail_statement($3);
                 }
 
         |       immediate_assertion_head basic_statement TK_ELSE statement_or_null
@@ -6631,7 +6619,7 @@ immediate_assertion:
                     }
                     $$ = $1;
                     $$->set_pass_statement($2);
-                    $$->set_fail_statement(drop_null_statement($4));
+                    $$->set_fail_statement($4);
                 }
         ;
 

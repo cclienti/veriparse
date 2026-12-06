@@ -184,6 +184,15 @@ int BranchSelection::run(AST::Node::Ptr node)
     return ret;
 }
 
+BranchSelection::Dissolved BranchSelection::dissolved() const
+{
+    Dissolved result = m_dissolved;
+    for(const std::string &name : m_ambiguous) {
+        result.erase(name);
+    }
+    return result;
+}
+
 void BranchSelection::rename_block_references(const AST::Node::Ptr &node) const
 {
     if(!node) {

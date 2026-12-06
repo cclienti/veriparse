@@ -16,6 +16,7 @@
 #include <map>
 #include <unordered_map>
 #include <list>
+#include <set>
 
 namespace Veriparse
 {
@@ -133,6 +134,12 @@ private:
 
     std::unordered_multimap<std::string, AST::Defparamlist::Ptr> m_defparams;
     TreeNode::Ptr m_instance_tree;
+
+    /// The named generate blocks dissolved when the module was resolved:
+    /// block name → the name each of its declarations was given; and the
+    /// block names dissolved more than once.
+    std::map<std::string, std::map<std::string, std::string>> m_dissolved;
+    std::set<std::string> m_ambiguous_blocks;
 };
 
 } // namespace Transformations
