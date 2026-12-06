@@ -326,6 +326,9 @@ TEST(PassesTransformation_ModuleFlattener, null_stmt0) { TEST_CORE_SV; }
 TEST(PassesTransformation_ModuleFlattener, attr_decl0) { TEST_CORE_SV; }
 // A localparam of the parameter port list is inlined (ADR-0022 §4).
 TEST(PassesTransformation_ModuleFlattener, header_localparam0) { TEST_CORE_SV; }
+// Instance names the enclosing module already uses move aside, exactly, and
+// hierarchical references follow (ADR-0022 §5).
+TEST(PassesTransformation_ModuleFlattener, rename_collision0) { TEST_CORE_SV; }
 // Typedef error catalogue (ADR-0009 §10).
 TEST(PassesTransformation_ModuleFlattener, tdef_err_unknown0) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ModuleFlattener, tdef_err_order0) { TEST_ERROR_SV; }

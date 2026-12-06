@@ -127,6 +127,11 @@ private:
     ImplicitFsmElaboration::FsmReport *m_fsm_report{nullptr};
     std::map<std::string, AST::Declaration::Ptr> m_var_type_map;
     Analysis::UniqueDeclaration::IdentifierSet m_declared;
+
+    /// Names moved aside to stay unique, keyed by the name the instance
+    /// path gives them (`u_t` for `u.t`): a hierarchical reference
+    /// resolves through it.
+    std::map<std::string, std::string> m_moved;
     std::unordered_multimap<std::string, AST::Defparamlist::Ptr> m_defparams;
     TreeNode::Ptr m_instance_tree;
 };

@@ -499,6 +499,9 @@ Flattens a module hierarchy by inlining all sub-module instances.
 
 - Requires a `ModulesMap` of all available modules.
 - For each instance: inlines parameter/localparam values, renames declarations to avoid collisions, replaces port connections with assignments.
+- Every instance name (port, signal, function, task, block) is prefixed with
+  the instance name; one the enclosing module already uses is moved to a
+  fresh unique name, and hierarchical references follow the move (ADR-0022 §5).
 - Handles `defparam`.
 - Optionally runs dead-code elimination after flattening.
 - Builds an instance tree (`TreeNode`) recording the full hierarchy; the
@@ -590,7 +593,7 @@ ModuleFlattener                    ← flattens hierarchy (incl. interfaces
   └─ per sub-module: ResolveModule    via InterfaceElaboration)
 DeadcodeElimination                ← optional (--deadcode-end)
 WireSplit                          ← post-flatten cleanup
-VerilogGenerator                   ← emit output file
-```
 OutputCheck                        ← fails the run on a dangling name, a
                                       leftover type, a non-constant size
+VerilogGenerator                   ← emit output file
+```
