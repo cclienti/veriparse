@@ -1,0 +1,825 @@
+Source:
+  filename: ../../test/parser/testcases/cond_operand0.v
+  line: 3
+  description:
+    Description:
+      filename: ../../test/parser/testcases/cond_operand0.v
+      line: 3
+      definitions:
+      - Module:
+          filename: ../../test/parser/testcases/cond_operand0.v
+          line: 3
+          name: cond_operand0
+          lifetime: NONE
+          default_nettype: WIRE
+          timescale: ''
+          ports:
+          - Port:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 3
+              name: a
+              direction: INPUT
+              decl:
+                WireNet:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 3
+                  is_vectored: false
+                  is_scalared: false
+                  name: a
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    ImplicitType:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 3
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 3
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 3
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 7
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 3
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 3
+              name: c
+              direction: INPUT
+              decl:
+                WireNet:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 3
+                  is_vectored: false
+                  is_scalared: false
+                  name: c
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    ImplicitType:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 3
+                      signing: NONE
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 3
+              name: x
+              direction: INPUT
+              decl:
+                WireNet:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 3
+                  is_vectored: false
+                  is_scalared: false
+                  name: x
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    ImplicitType:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 3
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 3
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 3
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 7
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 3
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 4
+              name: y
+              direction: INPUT
+              decl:
+                WireNet:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 4
+                  is_vectored: false
+                  is_scalared: false
+                  name: y
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    ImplicitType:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 4
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 4
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 4
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 7
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 4
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 4
+              name: o0
+              direction: OUTPUT
+              decl:
+                WireNet:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 4
+                  is_vectored: false
+                  is_scalared: false
+                  name: o0
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    ImplicitType:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 4
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 4
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 4
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 15
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 4
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 5
+              name: o1
+              direction: OUTPUT
+              decl:
+                WireNet:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 5
+                  is_vectored: false
+                  is_scalared: false
+                  name: o1
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    ImplicitType:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 5
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 5
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 5
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 15
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 5
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 5
+              name: o2
+              direction: OUTPUT
+              decl:
+                WireNet:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 5
+                  is_vectored: false
+                  is_scalared: false
+                  name: o2
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    ImplicitType:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 5
+                      signing: NONE
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 5
+              name: o3
+              direction: OUTPUT
+              decl:
+                WireNet:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 5
+                  is_vectored: false
+                  is_scalared: false
+                  name: o3
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    ImplicitType:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 5
+                      signing: NONE
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 6
+              name: o4
+              direction: OUTPUT
+              decl:
+                WireNet:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 6
+                  is_vectored: false
+                  is_scalared: false
+                  name: o4
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    ImplicitType:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 6
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 6
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 6
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 7
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 6
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 6
+              name: o5
+              direction: OUTPUT
+              decl:
+                WireNet:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 6
+                  is_vectored: false
+                  is_scalared: false
+                  name: o5
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    ImplicitType:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 6
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 6
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 6
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 7
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 6
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          items:
+          - Assign:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 7
+              left:
+                Lvalue:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 7
+                  var:
+                    Identifier:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 7
+                      name: o0
+                      hier:
+                        HierName: null
+              right:
+                Rvalue:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 7
+                  var:
+                    Times:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 7
+                      left:
+                        Identifier:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 7
+                          name: a
+                          hier:
+                            HierName: null
+                      right:
+                        Cond:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 7
+                          cond:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 7
+                              name: c
+                              hier:
+                                HierName: null
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 7
+                              name: x
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 7
+                              name: y
+                              hier:
+                                HierName: null
+              ldelay:
+                DelayStatement: null
+              rdelay:
+                DelayStatement: null
+          - Assign:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 8
+              left:
+                Lvalue:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 8
+                  var:
+                    Identifier:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 8
+                      name: o1
+                      hier:
+                        HierName: null
+              right:
+                Rvalue:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 8
+                  var:
+                    Plus:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 8
+                      left:
+                        Cond:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 8
+                          cond:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 8
+                              name: c
+                              hier:
+                                HierName: null
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 8
+                              name: x
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 8
+                              name: y
+                              hier:
+                                HierName: null
+                      right:
+                        Identifier:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 8
+                          name: a
+                          hier:
+                            HierName: null
+              ldelay:
+                DelayStatement: null
+              rdelay:
+                DelayStatement: null
+          - Assign:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 9
+              left:
+                Lvalue:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 9
+                  var:
+                    Identifier:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 9
+                      name: o2
+                      hier:
+                        HierName: null
+              right:
+                Rvalue:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 9
+                  var:
+                    Eq:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 9
+                      left:
+                        Cond:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 9
+                          cond:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 9
+                              name: c
+                              hier:
+                                HierName: null
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 9
+                              name: x
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 9
+                              name: y
+                              hier:
+                                HierName: null
+                      right:
+                        Identifier:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 9
+                          name: a
+                          hier:
+                            HierName: null
+              ldelay:
+                DelayStatement: null
+              rdelay:
+                DelayStatement: null
+          - Assign:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 10
+              left:
+                Lvalue:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 10
+                  var:
+                    Identifier:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 10
+                      name: o3
+                      hier:
+                        HierName: null
+              right:
+                Rvalue:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 10
+                  var:
+                    Lor:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 10
+                      left:
+                        Identifier:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 10
+                          name: c
+                          hier:
+                            HierName: null
+                      right:
+                        Cond:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 10
+                          cond:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 10
+                              name: c
+                              hier:
+                                HierName: null
+                          left:
+                            Pointer:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 10
+                              ptr:
+                                IntConstN:
+                                  filename: ../../test/parser/testcases/cond_operand0.v
+                                  line: 10
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 0
+                              var:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/cond_operand0.v
+                                  line: 10
+                                  name: x
+                                  hier:
+                                    HierName: null
+                          right:
+                            Pointer:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 10
+                              ptr:
+                                IntConstN:
+                                  filename: ../../test/parser/testcases/cond_operand0.v
+                                  line: 10
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 0
+                              var:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/cond_operand0.v
+                                  line: 10
+                                  name: y
+                                  hier:
+                                    HierName: null
+              ldelay:
+                DelayStatement: null
+              rdelay:
+                DelayStatement: null
+          - Assign:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 11
+              left:
+                Lvalue:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 11
+                  var:
+                    Identifier:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 11
+                      name: o4
+                      hier:
+                        HierName: null
+              right:
+                Rvalue:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 11
+                  var:
+                    Unot:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 11
+                      right:
+                        Cond:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 11
+                          cond:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 11
+                              name: c
+                              hier:
+                                HierName: null
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 11
+                              name: x
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 11
+                              name: y
+                              hier:
+                                HierName: null
+              ldelay:
+                DelayStatement: null
+              rdelay:
+                DelayStatement: null
+          - Assign:
+              filename: ../../test/parser/testcases/cond_operand0.v
+              line: 12
+              left:
+                Lvalue:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 12
+                  var:
+                    Identifier:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 12
+                      name: o5
+                      hier:
+                        HierName: null
+              right:
+                Rvalue:
+                  filename: ../../test/parser/testcases/cond_operand0.v
+                  line: 12
+                  var:
+                    Cond:
+                      filename: ../../test/parser/testcases/cond_operand0.v
+                      line: 12
+                      cond:
+                        Cond:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 12
+                          cond:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 12
+                              name: c
+                              hier:
+                                HierName: null
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 12
+                              name: x
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 12
+                              name: y
+                              hier:
+                                HierName: null
+                      left:
+                        Cond:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 12
+                          cond:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 12
+                              name: c
+                              hier:
+                                HierName: null
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 12
+                              name: a
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 12
+                              name: x
+                              hier:
+                                HierName: null
+                      right:
+                        Cond:
+                          filename: ../../test/parser/testcases/cond_operand0.v
+                          line: 12
+                          cond:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 12
+                              name: c
+                              hier:
+                                HierName: null
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 12
+                              name: y
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/cond_operand0.v
+                              line: 12
+                              name: a
+                              hier:
+                                HierName: null
+              ldelay:
+                DelayStatement: null
+              rdelay:
+                DelayStatement: null

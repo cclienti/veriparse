@@ -170,6 +170,8 @@ TEST(VerilogGeneratorTest, always4) { TEST_CORE; }
 TEST(VerilogGeneratorTest, always5) { TEST_CORE; }
 TEST(VerilogGeneratorTest, always6) { TEST_CORE; }
 TEST(VerilogGeneratorTest, cond0) { TEST_CORE; }
+// A conditional expression as an operand keeps its parentheses.
+TEST(VerilogGeneratorTest, cond_operand0) { TEST_CORE; }
 TEST(VerilogGeneratorTest, if0) { TEST_CORE; }
 TEST(VerilogGeneratorTest, if1) { TEST_CORE; }
 TEST(VerilogGeneratorTest, if2) { TEST_CORE; }
