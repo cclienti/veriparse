@@ -117,7 +117,7 @@ ADR-0009 made typedef'd ports concrete before binding.
 | assignment patterns `'{...}` | **lowered** (§5.1): positional, member-keyed and `default:` forms, over the whole declaration or one of its members, as an assignment RHS or a declaration initializer. Replicated patterns, array-of-aggregate and packed-union targets, mixed positional/keyed entries and nested keys are rejected loudly | replication and array patterns |
 | struct literal in a cast (`T'{...}`) | not parsed today — unchanged | with assignment patterns |
 | member select on a function *call* result (`f(x).m`) | not parsed today — unchanged | needs expression typing |
-| `$bits` over a struct type | whatever `$bits` support exists today; after lowering the operand is a vector | — |
+| `$bits` over a struct type | `$bits` of a packed struct/union typedef folds to its packed width in `TypedefInliner` (ADR-0020); `$bits` of a struct variable stays a query, of a vector after lowering | — |
 | packed array of aggregates (`struct packed {..} [1:0] v`, as a declaration or member type) | hard error — per-element member maps would be needed; lowering at a single-element width would silently truncate | element-indexed layout maps |
 | select into a multi-packed-dim member (`s.words[1]` on `logic [1:0][7:0] words`) | hard error — an element select is not a bit select; whole-member access stays supported | element-aware select folding |
 | indexed part-select on an ascending member | hard error — the sweep direction inverts | — |

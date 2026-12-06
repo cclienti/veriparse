@@ -299,6 +299,24 @@ TEST(PassesTransformation_ModuleFlattener, tdef_dims0) { TEST_CORE_SV; }
 // A forward typedef completed in the same scope; the enum-typedef cast
 // lowers to a SizeCast of the alias width (§6.24.1).
 TEST(PassesTransformation_ModuleFlattener, tdef_forward0) { TEST_CORE_SV; }
+// `$bits` of a typedef name folds to the alias width (ADR-0020); a value
+// declaration of the same name shadows the typedef.
+TEST(PassesTransformation_ModuleFlattener, tdef_bits0) { TEST_CORE_SV; }
+TEST(PassesTransformation_ModuleFlattener, tdef_err_bits_query0)
+{
+    TEST_ERROR_SV_MSG("only $bits of a type is evaluated");
+}
+// Packed dims after a type name make a packed array of the alias (ADR-0020).
+TEST(PassesTransformation_ModuleFlattener, tdef_packed0) { TEST_CORE_SV; }
+TEST(PassesTransformation_ModuleFlattener, tdef_packed1) { TEST_CORE_SV; }
+TEST(PassesTransformation_ModuleFlattener, tdef_err_packed_atom0)
+{
+    TEST_ERROR_SV_MSG("can be packed (IEEE 1800-2017 7.4.1)");
+}
+TEST(PassesTransformation_ModuleFlattener, tdef_err_packed_signed0)
+{
+    TEST_ERROR_SV_MSG("packed array of signed typedef 's4_t' is not supported");
+}
 // A size cast sized by a constant function call folds to a literal width.
 TEST(PassesTransformation_ModuleFlattener, size_cast_call0) { TEST_CORE_SV; }
 // Typedef error catalogue (ADR-0009 §10).

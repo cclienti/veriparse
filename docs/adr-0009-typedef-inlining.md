@@ -250,6 +250,7 @@ it must run **before** this pass.
 | forward typedef referenced before its completing definition — which also covers every expressible cycle (`typedef a; typedef a b; typedef b a;`), since bindings substitute eagerly at registration | §6.18 | `forward typedef 'X' is not defined at this reference` |
 | array typedef inlined where the result has no anonymous syntax — a cast target, a packed context, a subroutine return type (A.2.6), a nettype data type (legal in source per §6.6.7(d)) — or any declaration kind whose unpacked dims the generator does not emit | §6.18/A.2.1.3, A.2.2.1 | `array typedef 'X' cannot be inlined here: an unpacked array type is only expressible through a type name` |
 | cast to a non-integral typedef (no lossless SizeCast lowering) | §6.24.1 | `cast to typedef 'X': only an integral alias is supported` |
+| `$bits` of a typedef, packed dims after a type name: see ADR-0020 (amendment, 2026-12-05) | §20.6.2, §7.4.1 | ADR-0020 §2–§3 |
 | package-scoped type reference surviving into this pass (any position, cast targets included) | §26.3 | `unresolved package-scoped type 'X'` |
 
 ## 11. Pass placement & structure

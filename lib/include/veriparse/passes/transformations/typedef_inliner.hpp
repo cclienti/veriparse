@@ -33,8 +33,12 @@ namespace Transformations
  * package- and unit-scope typedefs are spliced at the head of the body by
  * PackageInliner and must stay visible to the header.
  *
- * After the pass the module contains no Typedef item and no NamedType
- * reference.
+ * `$bits` of a typedef name folds to the alias's width (IEEE 1800-2017
+ * §20.6.2, ADR-0020); any other system function given a typedef name is
+ * rejected, since the name does not survive the pass.
+ *
+ * After the pass the module contains no Typedef item, no NamedType
+ * reference and no system-call argument naming a typedef.
  */
 class TypedefInliner : public TransformationBase
 {
@@ -42,11 +46,15 @@ private:
     /// A resolved alias: the substituted underlying type, plus the typedef's
     /// own unpacked dims (an array typedef, §6.18) merged into the use-site
     /// declaration. `complete` is false for a pending forward typedef.
+    /// `is_value` marks a value declaration (variable, net, parameter,
+    /// subroutine argument) that shadows an enclosing typedef of the same
+    /// name in expression position; type lookups skip it.
     struct Alias
     {
         AST::DataType::Ptr type;
         AST::Dimension::ListPtr unpacked_dims;
         bool complete{false};
+        bool is_value{false};
     };
 
     using Scope = std::map<std::string, Alias>;
@@ -101,9 +109,30 @@ private:
     int substitute_typedef_cast(const AST::TypeCast::Ptr &cast, const AST::Node::Ptr &parent);
 
     /**
-     * @brief The innermost binding of a name, or nullptr.
+     * @brief Fold `$bits(T)` of a typedef name to the alias's width
+     * (§20.6.2); reject any other system function given a typedef name.
+     * @return zero on success
+     */
+    int substitute_type_query(const AST::SystemCall::Ptr &call, const AST::Node::Ptr &parent);
+
+    /**
+     * @brief Bind a value declaration's name in the current scope, so it
+     * shadows an enclosing typedef in expression position.
+     */
+    void register_value(const std::string &name);
+
+    /**
+     * @brief The innermost typedef binding of a name, or nullptr. Value
+     * bindings are skipped.
      */
     const Alias *lookup(const std::string &name) const;
+
+    /**
+     * @brief The typedef a bare identifier in expression position names:
+     * the innermost binding when it is a typedef, nullptr when it is a
+     * value or unbound.
+     */
+    const Alias *lookup_in_expression(const std::string &name) const;
 
 private:
     std::vector<Scope> m_scopes;

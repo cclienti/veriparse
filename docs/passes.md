@@ -185,8 +185,9 @@ Reduces every type parameter (`parameter type T`, ADR-0010) to a `Typedef` — t
 Substitutes every user-defined type name with its underlying data type and drops the typedef declarations (ADR-0009). **Must run after `EnumInliner`.**
 
 - Lexical typedef bindings: nested scopes (generate regions, begin/end blocks) shadow; body references must follow their typedef (IEEE 1800-2017 §6.18); header ports/params resolve against the whole module scope (package/unit typedefs are spliced at the body head).
-- Substitutes a clone of the aliased type at every `NamedType` use (decl types, cast targets, `type()` operands); chains collapse eagerly; an array typedef's unpacked dims append after the declaration's own.
-- After the pass no `Typedef` item and no `NamedType` reference remains, so `Dimensions` and the flattener only see concrete types.
+- Substitutes a clone of the aliased type at every `NamedType` use (decl types, cast targets, `type()` operands); chains collapse eagerly; an array typedef's unpacked dims append after the declaration's own; packed dims written after the type name (`byte_t [5:0]`) go in front of the alias's own (ADR-0020).
+- Folds `$bits(T)` of a typedef name to the alias width; a value declaration of the same name shadows the typedef; any other type query of a typedef is rejected (ADR-0020).
+- After the pass no `Typedef` item, no `NamedType` reference and no system-call argument naming a typedef remains, so `Dimensions` and the flattener only see concrete types.
 
 ---
 

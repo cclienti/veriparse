@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/typedef_inliner.hpp>
+#include <veriparse/passes/transformations/struct_lowering.hpp>
 
 #include <veriparse/AST/node_cast.hpp>
 #include <veriparse/passes/analysis/dimensions.hpp>
@@ -42,6 +43,38 @@ AST::DataType::Ptr lowered_enum(const AST::EnumType::Ptr &etype)
         return AST::cast_to<AST::DataType>(base->clone());
     }
     return std::make_shared<AST::IntType>(etype->get_filename(), etype->get_line());
+}
+
+/// The packed width and signedness of an integral alias type: a vector type
+/// contributes its dims, an integer atom its fixed width (§6.11). Errors are
+/// logged against `at`, prefixed by `what`.
+bool integral_width(const AST::DataType::Ptr &type, const AST::Node::Ptr &at,
+                    const std::string &what, std::uint64_t &width, bool &is_signed)
+{
+    width = 1;
+    if(!Analysis::Dimensions::integral_base(type, width, is_signed)) {
+        LOG_ERROR_N(at) << what << ": only an integral alias is supported";
+        return false;
+    }
+    if(type->get_packed_dims()) {
+        Analysis::Dimensions::DimList dims;
+        if(!Analysis::Dimensions::extract_arrays(type->get_packed_dims(),
+                                                 Analysis::Dimensions::Packing::packed, dims)) {
+            LOG_ERROR_N(at) << what << ": the alias width is not constant";
+            return false;
+        }
+        width *= dims.packed_width();
+    }
+    return true;
+}
+
+/// A value declaration: its name shadows an enclosing typedef in expression
+/// position. Type-introducing declarations (typedef, type parameter, net
+/// type) are not values.
+bool is_value_decl(const AST::Node::Ptr &node)
+{
+    return node->is_node_type(AST::NodeType::Var) || node->is_node_type(AST::NodeType::Param) ||
+           node->is_node_type(AST::NodeType::Arg) || node->is_node_category(AST::NodeType::Net);
 }
 
 } // namespace
@@ -124,10 +157,22 @@ int TypedefInliner::process_items(const AST::Node::ListPtr &items)
             if(substitute(*it, nullptr)) {
                 return 1;
             }
+            if(is_value_decl(*it)) {
+                register_value(AST::cast_to<AST::Declaration>(*it)->get_name());
+            }
             ++it;
         }
     }
     return 0;
+}
+
+void TypedefInliner::register_value(const std::string &name)
+{
+    // One name cannot denote both a value and a type in one scope (§3.13):
+    // a clash with a typedef of the same scope keeps the typedef binding.
+    Alias value;
+    value.is_value = true;
+    m_scopes.back().emplace(name, value);
 }
 
 int TypedefInliner::register_typedef(const AST::Typedef::Ptr &tdef)
@@ -188,6 +233,9 @@ int TypedefInliner::substitute(const AST::Node::Ptr &node, const AST::Node::Ptr 
         }
         return substitute_typedef_cast(cast, parent);
     }
+
+    case AST::NodeType::SystemCall:
+        return substitute_type_query(AST::cast_to<AST::SystemCall>(node), parent);
 
     case AST::NodeType::EnumType: {
         // A declaration's enum type lowers to its base (ADR-0009 §4): the
@@ -314,6 +362,13 @@ int TypedefInliner::substitute_subroutine(const AST::Arg::ListPtr &args,
         }
     }
     m_scopes.emplace_back();
+    // The args are names of the body scope: they shadow an enclosing
+    // typedef of the same name there.
+    if(args) {
+        for(const AST::Arg::Ptr &arg : *args) {
+            register_value(arg->get_name());
+        }
+    }
     const int ret = process_items(statements);
     m_scopes.pop_back();
     return ret;
@@ -343,6 +398,47 @@ int TypedefInliner::substitute_named_type(const AST::NamedType::Ptr &named,
     }
 
     const auto &cloned = AST::cast_to<AST::DataType>(alias->type->clone());
+
+    // Packed dims written after the type name (`byte_t [3:0] w`, A.2.2.1
+    // `type_identifier { packed_dimension }`) make a packed array of the
+    // alias: they vary slowest, so they go in front of the alias's own
+    // packed dims (§7.4.1).
+    const auto &use_dims = named->get_packed_dims();
+    if(use_dims && !use_dims->empty()) {
+        if(alias->unpacked_dims && !alias->unpacked_dims->empty()) {
+            LOG_ERROR_N(named) << "packed dimensions on array typedef '" << name
+                               << "': an unpacked array cannot be packed (IEEE 1800-2017 7.4.1)";
+            return 1;
+        }
+        std::uint64_t base = 1;
+        bool is_signed = false;
+        const bool is_aggregate = cloned->is_node_type(AST::NodeType::StructType) ||
+                                  cloned->is_node_type(AST::NodeType::UnionType);
+        if(!is_aggregate) {
+            if(!Analysis::Dimensions::integral_base(cloned, base, is_signed) || base != 1) {
+                // Integer atoms (and an enum on the default `int` base) are
+                // not packed arrays and cannot be packed further.
+                LOG_ERROR_N(named) << "packed dimensions on typedef '" << name
+                                   << "': only a bit-vector alias, an enum on a bit-vector base or "
+                                   << "a packed struct/union can be packed (IEEE 1800-2017 7.4.1)";
+                return 1;
+            }
+            if(is_signed) {
+                // The elements are signed but the packed array is not
+                // (§7.4.1): an inline vector type cannot carry both.
+                LOG_ERROR_N(named) << "packed array of signed typedef '" << name
+                                   << "' is not supported: its signed elements have no inline "
+                                   << "form (IEEE 1800-2017 7.4.1)";
+                return 1;
+            }
+        }
+        const auto &merged = AST::Dimension::clone_list(use_dims);
+        if(cloned->get_packed_dims()) {
+            merged->insert(merged->end(), cloned->get_packed_dims()->begin(),
+                           cloned->get_packed_dims()->end());
+        }
+        cloned->set_packed_dims(merged);
+    }
 
     // An array typedef (`typedef logic [7:0] mem_t [256]`) makes the alias an
     // array type: its dims move onto the use-site declaration, appended after
@@ -426,24 +522,10 @@ int TypedefInliner::substitute_typedef_cast(const AST::TypeCast::Ptr &cast,
     // (§6.11). A size cast keeps the operand's signedness, so a signed alias
     // additionally wraps in a signing cast. Reject non-integral aliases
     // loudly rather than mis-render.
-    const auto &type = alias->type;
     bool is_signed = false;
     std::uint64_t width = 1;
-    if(!Analysis::Dimensions::integral_base(type, width, is_signed)) {
-        LOG_ERROR_N(named) << "cast to typedef '" << name
-                           << "': only an integral alias is supported";
+    if(!integral_width(alias->type, named, "cast to typedef '" + name + "'", width, is_signed)) {
         return 1;
-    }
-
-    if(type->get_packed_dims()) {
-        Analysis::Dimensions::DimList dims;
-        if(!Analysis::Dimensions::extract_arrays(type->get_packed_dims(),
-                                                 Analysis::Dimensions::Packing::packed, dims)) {
-            LOG_ERROR_N(named) << "cast to typedef '" << name
-                               << "': the alias width is not constant";
-            return 1;
-        }
-        width *= dims.packed_width();
     }
 
     const auto &size = std::make_shared<AST::IntConstN>(10, -1, true, Misc::Math::u64_to_mpz(width),
@@ -462,12 +544,117 @@ int TypedefInliner::substitute_typedef_cast(const AST::TypeCast::Ptr &cast,
     return 0;
 }
 
+int TypedefInliner::substitute_type_query(const AST::SystemCall::Ptr &call,
+                                          const AST::Node::Ptr &parent)
+{
+    // A bare identifier argument that resolves to a typedef here IS a type
+    // argument: one name cannot denote both a value and a type in a scope
+    // (§3.13), and value declarations shadow the typedef (register_value).
+    const auto &args = call->get_args();
+    AST::Identifier::Ptr type_arg;
+    const Alias *alias = nullptr;
+    if(args) {
+        for(const AST::Node::Ptr &arg : *args) {
+            if(!arg || !arg->is_node_type(AST::NodeType::Identifier)) {
+                continue;
+            }
+            const auto &ident = AST::cast_to<AST::Identifier>(arg);
+            if((ident->get_scope() && !ident->get_scope()->empty()) || ident->get_hier()) {
+                continue;
+            }
+            alias = lookup_in_expression(ident->get_name());
+            if(alias) {
+                type_arg = ident;
+                break;
+            }
+        }
+    }
+
+    if(!alias) {
+        int ret = 0;
+        const AST::Node::ListPtr children = call->get_children();
+        for(const AST::Node::Ptr &child : *children) {
+            ret |= substitute(child, call);
+        }
+        return ret;
+    }
+
+    // Only `$bits` is evaluated over a type: the typedef is dropped by this
+    // pass, so any other type query would be left naming nothing.
+    const std::string &name = type_arg->get_name();
+    if(call->get_syscall() != "bits") {
+        LOG_ERROR_N(call) << "$" << call->get_syscall() << " of typedef '" << name
+                          << "' is not supported: only $bits of a type is evaluated "
+                          << "(IEEE 1800-2017 20.6.2)";
+        return 1;
+    }
+    if(args->size() != 1) {
+        LOG_ERROR_N(call) << "$bits takes a single argument (IEEE 1800-2017 20.6.2)";
+        return 1;
+    }
+    if(!alias->complete) {
+        LOG_ERROR_N(type_arg) << "forward typedef '" << name
+                              << "' is not defined at this reference (IEEE 1800-2017 6.18)";
+        return 1;
+    }
+
+    // $bits of a type is the bit count of a variable of that type (§20.6.2):
+    // the packed width of an integral or packed aggregate alias, times the
+    // element count of an array typedef's unpacked dims.
+    const std::string what = "$bits of typedef '" + name + "'";
+    const auto &type = alias->type;
+    std::uint64_t width = 1;
+    if(type->is_node_type(AST::NodeType::StructType) ||
+       type->is_node_type(AST::NodeType::UnionType)) {
+        if(StructLowering::aggregate_width(type, name, width)) {
+            return 1;
+        }
+    } else {
+        bool is_signed = false;
+        if(!integral_width(type, type_arg, what, width, is_signed)) {
+            return 1;
+        }
+    }
+    if(alias->unpacked_dims && !alias->unpacked_dims->empty()) {
+        Analysis::Dimensions::DimList dims;
+        if(!Analysis::Dimensions::extract_arrays(alias->unpacked_dims,
+                                                 Analysis::Dimensions::Packing::unpacked, dims)) {
+            LOG_ERROR_N(type_arg) << what << ": the array size is not constant";
+            return 1;
+        }
+        for(const auto &dim : dims.list) {
+            width *= dim.width;
+        }
+    }
+
+    if(!parent) {
+        LOG_ERROR_N(call) << what << " has no enclosing node";
+        return 1;
+    }
+    // The return type is integer (§20.6.2): an unsized signed decimal.
+    parent->replace(call,
+                    std::make_shared<AST::IntConstN>(10, -1, true, Misc::Math::u64_to_mpz(width),
+                                                     call->get_filename(), call->get_line()));
+    return 0;
+}
+
 const TypedefInliner::Alias *TypedefInliner::lookup(const std::string &name) const
 {
     for(auto it = m_scopes.rbegin(); it != m_scopes.rend(); ++it) {
         const auto found = it->find(name);
-        if(found != it->end()) {
+        if(found != it->end() && !found->second.is_value) {
             return &found->second;
+        }
+    }
+    return nullptr;
+}
+
+const TypedefInliner::Alias *TypedefInliner::lookup_in_expression(const std::string &name) const
+{
+    for(auto it = m_scopes.rbegin(); it != m_scopes.rend(); ++it) {
+        const auto found = it->find(name);
+        if(found != it->end()) {
+            return found->second.is_value ? nullptr : &found->second;
         }
     }
     return nullptr;
