@@ -122,6 +122,18 @@ void ScopeTable::for_each_bound_name(
         visit(AST::cast_to<AST::Genvar>(item)->get_name(), item);
         return;
 
+    // An attribute instance decorates what it holds and opens no scope
+    // (IEEE 1800-2017 §5.12): the declarations it wraps bind here.
+    case AST::NodeType::Pragmalist: {
+        const auto &wrapped = AST::cast_to<AST::Pragmalist>(item)->get_statements();
+        if(wrapped) {
+            for(const AST::Node::Ptr &inner : *wrapped) {
+                for_each_bound_name(inner, visit);
+            }
+        }
+        return;
+    }
+
     default:
         break;
     }

@@ -6,6 +6,7 @@
 #include <veriparse/passes/analysis/dimensions.hpp>
 #include <veriparse/misc/math.hpp>
 #include <veriparse/logger/logger.hpp>
+#include <functional>
 
 #include <algorithm>
 #include <vector>
@@ -35,7 +36,6 @@ bool is_aggregate(const AST::DataType::Ptr &type)
 
 } // namespace
 
-int StructLowering::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 int StructLowering::aggregate_width(const AST::DataType::Ptr &type, const std::string &name,
                                     std::uint64_t &width)
 {
@@ -60,6 +60,7 @@ int StructLowering::aggregate_width(const AST::DataType::Ptr &type, const std::s
     return 0;
 }
 
+int StructLowering::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 {
     if(!node) {
         return 0;
@@ -123,11 +124,31 @@ int StructLowering::process_items(const AST::Node::ListPtr &items, const AST::No
     }
     // Scope-level declarations bind scope-wide (module/generate/block
     // names resolve at elaboration), so registration precedes rewriting.
-    for(const AST::Node::Ptr &item : *items) {
+    // An attribute instance opens no scope (§5.12): a declaration it
+    // decorates registers here too.
+    const std::function<int(const AST::Node::Ptr &)> register_item =
+        [&](const AST::Node::Ptr &item) -> int {
+        if(!item) {
+            return 0;
+        }
         if(item->is_node_category(AST::NodeType::Declaration)) {
-            if(register_decl(AST::cast_to<AST::Declaration>(item))) {
-                return 1;
+            return register_decl(AST::cast_to<AST::Declaration>(item));
+        }
+        if(item->is_node_type(AST::NodeType::Pragmalist)) {
+            const auto &wrapped = AST::cast_to<AST::Pragmalist>(item)->get_statements();
+            if(wrapped) {
+                for(const AST::Node::Ptr &inner : *wrapped) {
+                    if(register_item(inner)) {
+                        return 1;
+                    }
+                }
             }
+        }
+        return 0;
+    };
+    for(const AST::Node::Ptr &item : *items) {
+        if(register_item(item)) {
+            return 1;
         }
     }
     for(const AST::Node::Ptr &item : *items) {
