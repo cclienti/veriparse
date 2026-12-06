@@ -47,6 +47,12 @@ private:
     int resolve_paramlist();
 
     /**
+     * @return true when the caller asked to keep the parameter @p name
+     * symbolic: it is listed without a value.
+     */
+    bool is_kept(const std::string &name) const;
+
+    /**
      * Remove the parameter using its name.
      * @return zero on success.
      */

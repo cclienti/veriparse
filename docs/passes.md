@@ -294,6 +294,8 @@ Inlines `parameter` values into the module body.
 
 - Accepts an optional `ParamArg::ListPtr` (instantiation overrides); falls back to default parameter values.
 - Resolves inter-parameter dependencies (O(n²) substitution).
+- A parameter declared with a type or a range holds its value converted to that type (IEEE 1800-2017 §6.20.2, ADR-0026): the value is inlined as the sized constant, or cast to the type when it does not fold yet.
+- A parameter that is kept (listed without a value) stays a name in the parameters that read it.
 - A value that is an unbased unsized literal (`'0`/`'1`/`'x`/`'z`, ADR-0019) is first replaced by the sized literal of the parameter's width (a size cast over the range when it does not fold yet), and only then spreads to other parameters and the body; a larger value holding one is cast whole to that width. Untyped, a bare literal is one bit and a nested one an error.
 - Removes parameter declarations after inlining.
 
@@ -304,6 +306,7 @@ Same as `ParameterInliner` but for `localparam` declarations.
 
 - Resolves inter-localparam dependencies.
 - Sizes an unbased unsized literal value the same way (ADR-0019).
+- Converts each value to the localparam's type the same way (ADR-0026).
 - Removes localparam declarations after inlining.
 
 ---

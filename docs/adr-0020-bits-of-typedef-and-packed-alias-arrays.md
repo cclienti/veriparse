@@ -129,7 +129,6 @@ header that declares its variable (ADR-0024) opens a scope of its own.
 | `$bits` of a keyword type (`$bits(logic [3:0])`, `$bits(int)`) | parse error: `sysarg` takes an expression | grammar: `system_tf_identifier ( data_type [, expression] )` (A.8.2) |
 | `$bits` of an expression, folded | left as written (valid output) | `ExpressionEvaluation` with declaration widths |
 | `$size`/`$left`/… of a typedef | rejected (Decision 1) | the same fold, from the alias dims |
-| `$bits` of a parameter that has a type (`parameter logic [2:0] P`) | the parameter is inlined as its value first, so the output reads `$bits(0)` | keep the declared width when a parameter is inlined |
 | packed array of a signed alias | rejected (Decision 2) | a synthesized typedef in the output |
 | packed dims after a type name in a port, a net, a parameter or localparam type, a function return type or argument, a function-local declaration | parse error: those productions take a bare type name only. Legal per A.2.2.1, loud, never a silent drop | grammar |
 | a select into a struct member with more than one packed dim (`s.f[1]`, `f` a `byte_t [1:0]`) | rejected by StructLowering (ADR-0011): the member is accessible whole | StructLowering select folding |

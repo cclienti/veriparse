@@ -244,6 +244,8 @@ class VerilogGenerator : public GeneratorBase<std::string>
     virtual std::string
     immediate_assertion_to_string(const std::string &keyword,
                                   const AST::ImmediateAssertion::Ptr node) const;
+    // The operand of a bit or part select, in a form a select may follow.
+    virtual std::string select_operand_to_string(const AST::Node::Ptr &operand) const;
     virtual std::string block_or_single_statement_to_string(AST::Node::Ptr stmt) const;
     virtual std::string statement_or_null_to_string(AST::Node::Ptr stmt) const;
     virtual std::string procedure_body_to_string(AST::Node::Ptr stmt) const;

@@ -267,13 +267,27 @@ int size_param_value(const AST::Param::Ptr &param)
     // A larger expression: cast it whole to the parameter's width, so that the
     // literals inside take that width (§6.24.1) and the value keeps it
     // wherever the parameter is inlined.
+    const auto cast = cast_to_type(var, type);
+    if(!cast) {
+        LOG_ERROR_N(param) << "parameter '" << param->get_name()
+                           << "': cannot size the unbased unsized literals of its value, the "
+                              "width of its type is unknown (IEEE 1800-2017 §5.7.1)";
+        return 1;
+    }
+    rv->set_var(cast);
+    return 0;
+}
+
+AST::Node::Ptr cast_to_type(const AST::Node::Ptr &expr, const AST::DataType::Ptr &type)
+{
+    if(!expr || !type) {
+        return nullptr;
+    }
     std::uint64_t width = 0;
     bool is_signed = false;
     AST::Node::Ptr width_node;
     if(type_width(type, width, is_signed)) {
-        if(width == 0 || width > static_cast<std::uint64_t>(INT32_MAX)) {
-            width_node = nullptr;
-        } else {
+        if(width != 0 && width <= static_cast<std::uint64_t>(INT32_MAX)) {
             width_node = unsized_number(width, type);
         }
     } else {
@@ -283,13 +297,9 @@ int size_param_value(const AST::Param::Ptr &param)
         }
     }
     if(!width_node) {
-        LOG_ERROR_N(param) << "parameter '" << param->get_name()
-                           << "': cannot size the unbased unsized literals of its value, the "
-                              "width of its type is unknown (IEEE 1800-2017 §5.7.1)";
-        return 1;
+        return nullptr;
     }
-    rv->set_var(cast_to_width(width_node, var, is_signed));
-    return 0;
+    return cast_to_width(width_node, expr, is_signed);
 }
 
 } // namespace UnbasedUnsized

@@ -3,6 +3,7 @@
 #include <veriparse/passes/transformations/localparam_inliner.hpp>
 #include <veriparse/passes/transformations/ast_replace.hpp>
 #include <veriparse/passes/transformations/unbased_unsized.hpp>
+#include <veriparse/passes/transformations/param_value.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/logger/logger.hpp>
 
@@ -76,6 +77,10 @@ int LocalparamInliner::resolve_localparamlist()
             if(literals && deferred.count(pa->get_name()) == 0) {
                 continue;
             }
+            // Every parameter this one reads is declared before it and has
+            // been spread into it: its value can take the parameter's type.
+            ParamValue::convert(pa);
+            var = AST::cast_to<AST::Rvalue>(pa->get_value())->get_var();
             for(const auto &pb : *m_localparamlist) {
                 if(pa->get_name() != pb->get_name()) {
                     ASTReplace::replace_identifier(pb, pa->get_name(), var);
