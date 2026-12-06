@@ -26,10 +26,7 @@ AnnotateDeclaration::AnnotateDeclaration(const std::string &search, const std::s
 {
 }
 
-void AnnotateDeclaration::set_name_adjuster(std::function<std::string(const std::string &)> adjust)
-{
-    m_adjust = std::move(adjust);
-}
+void AnnotateDeclaration::set_name_adjuster(NameAdjuster adjust) { m_adjust = std::move(adjust); }
 
 void AnnotateDeclaration::set_search_replace(const std::string &search, const std::string &replace)
 {
@@ -98,7 +95,7 @@ int AnnotateDeclaration::get_declaration_names(const AST::Node::Ptr node, Replac
     if(found_name) {
         if(excluded_names.count(name) == 0) {
             const std::string renamed = std::regex_replace(name, m_search, m_replace);
-            replace_dict[name] = m_adjust ? m_adjust(renamed) : renamed;
+            replace_dict[name] = m_adjust ? m_adjust(name, renamed) : renamed;
         }
     }
 

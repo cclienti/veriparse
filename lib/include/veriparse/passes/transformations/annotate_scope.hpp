@@ -28,6 +28,9 @@ class AnnotateScope : public TransformationBase
     typedef std::map<std::string, std::string> ReplaceDict;
 
 public:
+    using NameAdjuster =
+        std::function<std::string(const std::string &original, const std::string &renamed)>;
+
     /**
      * Default constructor. The default search pattern is
      * "^.*$" and the default replace pattern is "$&".
@@ -47,11 +50,11 @@ public:
     void set_search_replace(const std::string &search, const std::string &replace);
 
     /**
-     * @brief Give each new name a last say: @p adjust receives the name the
-     * search/replace produced and returns the one to use, for instance to
-     * steer it away from names already taken.
+     * @brief Give each new name a last say: @p adjust receives the name as
+     * declared and the name the search/replace produced, and returns the
+     * one to use, for instance to steer it away from names already taken.
      */
-    void set_name_adjuster(std::function<std::string(const std::string &)> adjust);
+    void set_name_adjuster(NameAdjuster adjust);
 
 private:
     /**
@@ -72,7 +75,7 @@ private:
 private:
     std::regex m_search;
     std::string m_replace;
-    std::function<std::string(const std::string &)> m_adjust;
+    NameAdjuster m_adjust;
 };
 
 } // namespace Transformations

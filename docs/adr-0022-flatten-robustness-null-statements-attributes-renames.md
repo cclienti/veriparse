@@ -85,17 +85,18 @@ instance name. Two rules now hold:
    `u_t`.
 2. **A rename matches one name exactly.** The port collision rename escapes
    the name and anchors the pattern; the replacement is taken literally
-   (`$` is legal in an identifier).
+   (`$` is legal in an identifier). The instance prefix is taken literally
+   too: an instance named `u$1` prefixes as `u$1_`.
 
 Ports keep their plain prefixed name during prefixing, because the instance
 connections are matched on it; `bind` settles their collisions, as before.
 
-**Hierarchical references follow.** A path such as `u.w.s` is resolved after
-flattening by joining the instance path with the name. Each flattener keeps
-the names it moved (`path name → actual name`); an enclosing level re-keys
-the entries of the instance it flattens, so a move made two levels down is
-still found from the top. `AnnotateDeclaration` and `AnnotateScope` gain a
-name adjuster hook to support this; without one they behave as before.
+**Hierarchical references follow.** Each instance records the name every
+one of its declarations and block labels took (ADR-0025 §4), and a path such
+as `u.w.s` is resolved from that record. `AnnotateDeclaration` and
+`AnnotateScope` gain a name adjuster hook to support this; it receives the
+name as declared and the name the pattern produced. Without one they behave
+as before.
 
 ## 6. Consequences
 

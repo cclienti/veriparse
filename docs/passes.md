@@ -511,10 +511,13 @@ Flattens a module hierarchy by inlining all sub-module instances.
 - Every instance name (port, signal, function, task, block) is prefixed with
   the instance name; one the enclosing module already uses is moved to a
   fresh unique name, and hierarchical references follow the move (ADR-0022 §5).
-- A hierarchical name may go on past the instance path into a scope of the
-  instance: `u.g.w` reaches the declaration of a dissolved generate block
-  (`u_g__w`), `u.blk.tmp` a named block that is still there (`u_blk.u_tmp`)
-  (ADR-0025 §4).
+- Each instance records the name every one of its declarations and block
+  labels took; a hierarchical name is resolved from that record, never from
+  the shape of a flat name. The path may go on past the instance path into
+  a scope of the instance: `u.g.w` reaches the declaration of a dissolved
+  generate block (`u_g__w`), `u.blk.tmp` a named block that is still there
+  (`u_blk.u_tmp`), `u.u_bb.inner` a kept instance (`u_u_bb.inner`). A path
+  that names nothing the instance declares is an error (ADR-0025 §4).
 - Handles `defparam`.
 - Optionally runs dead-code elimination after flattening.
 - Builds an instance tree (`TreeNode`) recording the full hierarchy; the

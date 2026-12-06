@@ -606,3 +606,103 @@ TEST(PassesTransformation_ModuleFlattener, flat_err_output_unbased0)
 {
     TEST_ERROR_SV_MSG("Invalid expression in an output port");
 }
+
+// An instance name holding `$` is prefixed as written (IEEE 1800-2017 5.6).
+TEST(PassesTransformation_ModuleFlattener, hier_dollar_instance_name)
+{
+    const auto r = flatten_design("module ch(input logic a, output logic y);\n"
+                                  "  logic s;\n"
+                                  "  assign s = ~a;\n"
+                                  "  assign y = s;\n"
+                                  "endmodule\n"
+                                  "module t(input logic a, output logic y, output logic z);\n"
+                                  "  ch u$1 (.a(a), .y(y));\n"
+                                  "  assign z = u$1.s;\n"
+                                  "endmodule\n",
+                                  true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("assign u$1_s = ~u$1_a;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign z = u$1_s;"), std::string::npos) << r.text;
+}
+
+// `u.v_t` and `u.v.t` flatten to the same name `u_v_t`: each reference
+// follows its own declaration, whichever was moved aside (ADR-0025).
+TEST(PassesTransformation_ModuleFlattener, hier_same_flat_name)
+{
+    const auto r = flatten_design("module gc(input logic a, output logic y);\n"
+                                  "  logic t;\n"
+                                  "  assign t = ~a;\n"
+                                  "  assign y = t;\n"
+                                  "endmodule\n"
+                                  "module ch(input logic a, output logic y);\n"
+                                  "  logic v_t;\n"
+                                  "  logic w;\n"
+                                  "  assign v_t = a;\n"
+                                  "  gc v (.a(v_t), .y(w));\n"
+                                  "  assign y = w ^ v_t;\n"
+                                  "endmodule\n"
+                                  "module t(input logic a, output logic y, output logic p,\n"
+                                  "         output logic q);\n"
+                                  "  ch u (.a(a), .y(y));\n"
+                                  "  assign p = u.v_t;\n"
+                                  "  assign q = u.v.t;\n"
+                                  "endmodule\n",
+                                  true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("assign u_v_t = u_a;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign p = u_v_t;"), std::string::npos) << r.text;
+    EXPECT_EQ(r.text.find("assign q = u_v_t;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign q = u_v_t_"), std::string::npos) << r.text;
+}
+
+// A path that leaves the flattened instance through a kept instance: the
+// names past it belong to another module and stay as written. The module's
+// own references follow the same rule, and may start at the module's name
+// (IEEE 1800-2017 23.6, 23.8).
+TEST(PassesTransformation_ModuleFlattener, hier_kept_instance_and_own_paths)
+{
+    const auto r = flatten_design("module ch(input logic a, output logic y, output logic k);\n"
+                                  "  logic w;\n"
+                                  "  bb u_bb (.a(a), .y(w));\n"
+                                  "  always_comb begin : blk\n"
+                                  "    logic tmp;\n"
+                                  "    tmp = ~a;\n"
+                                  "    y = tmp ^ w;\n"
+                                  "  end\n"
+                                  "  assign k = blk.tmp ^ u_bb.inner ^ ch.blk.tmp;\n"
+                                  "  if (1) begin : g\n"
+                                  "    bb kept (.a(a), .y());\n"
+                                  "  end\n"
+                                  "endmodule\n"
+                                  "module t(input logic a, output logic y, output logic z,\n"
+                                  "         output logic k, output logic m);\n"
+                                  "  ch u (.a(a), .y(y), .k(k));\n"
+                                  "  assign z = u.u_bb.inner ^ t.u.blk.tmp;\n"
+                                  "  assign m = u.g.kept.z;\n"
+                                  "endmodule\n",
+                                  true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("assign u_k = (u_blk.u_tmp ^ u_u_bb.inner) ^ u_blk.u_tmp;"),
+              std::string::npos)
+        << r.text;
+    EXPECT_NE(r.text.find("assign z = u_u_bb.inner ^ u_blk.u_tmp;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign m = u_kept.z;"), std::string::npos) << r.text;
+}
+
+// A path that names nothing the instance declares is refused where it is
+// resolved, and so is a path through a block of a generate loop.
+TEST(PassesTransformation_ModuleFlattener, hier_err_unresolved)
+{
+    const std::string child = "module ch(input logic [1:0] a, output logic [1:0] y);\n"
+                              "  for (genvar gi = 0; gi < 2; gi++) begin : gl\n"
+                              "    logic v;\n"
+                              "    assign v = ~a[gi];\n"
+                              "    assign y[gi] = v;\n"
+                              "  end\n"
+                              "endmodule\n";
+    const std::string top = "module t(input logic [1:0] a, output logic [1:0] y,\n"
+                            "         output logic z);\n"
+                            "  ch u (.a(a), .y(y));\n";
+    EXPECT_NE(flatten_design(child + top + "  assign z = u.gone;\nendmodule\n", true).rc, 0);
+    EXPECT_NE(flatten_design(child + top + "  assign z = u.gl[1].v;\nendmodule\n", true).rc, 0);
+}

@@ -30,35 +30,100 @@ public:
     {
     }
 
+    using Renames = std::map<std::string, std::string>;
+
     /**
-     * @brief Check if the scoped identifier corresponds to an instance
-     * hierarchy.
+     * @brief Copy the tree with the names each instance recorded.
+     */
+    Ptr clone() const final
+    {
+        auto node = std::make_unique<InstTreeNode>(get_value().first, get_value().second);
+        node->m_names = m_names;
+        node->m_scopes = m_scopes;
+        for(const auto &child : get_children()) {
+            node->push_child(child->clone());
+        }
+        return node;
+    }
+
+    /**
+     * @brief Record what the instance's module declares: each declaration
+     * and each block label, as written in that module, against the name it
+     * has in the enclosing module.
      *
-     * @param consumed the number of leading labels that name instances.
+     * A name the instance took over from one of its own instances belongs
+     * to that instance and is left out.
+     */
+    void set_names(const Renames &names, const Renames &scopes)
+    {
+        std::set<std::string> inherited;
+        collect_inherited(inherited);
+        m_names.clear();
+        m_scopes.clear();
+        for(const auto &name : names) {
+            if(inherited.count(name.first) == 0) {
+                m_names.insert(name);
+            }
+        }
+        for(const auto &scope : scopes) {
+            if(inherited.count(scope.first) == 0) {
+                m_scopes.insert(scope);
+            }
+        }
+    }
+
+    /**
+     * @brief Follow a renaming of the enclosing module: every recorded name
+     * of the subtree that @p names or @p scopes renames takes its new name.
+     */
+    void rename(const Renames &names, const Renames &scopes)
+    {
+        for(auto &entry : m_names) {
+            const auto renamed = names.find(entry.second);
+            if(renamed != names.end()) {
+                entry.second = renamed->second;
+            }
+        }
+        for(auto &entry : m_scopes) {
+            const auto renamed = scopes.find(entry.second);
+            if(renamed != scopes.end()) {
+                entry.second = renamed->second;
+            }
+        }
+        rename_children(names, scopes);
+    }
+
+    void rename_children(const Renames &names, const Renames &scopes)
+    {
+        for(const auto &child : get_children()) {
+            static_cast<InstTreeNode *>(child.get())->rename(names, scopes);
+        }
+    }
+
+    const Renames &get_names() const { return m_names; }
+    const Renames &get_scopes() const { return m_scopes; }
+
+    /**
+     * @brief Match the leading labels of a hierarchical name against the
+     * instance hierarchy.
+     *
+     * @param first the position of the label the instance path starts at.
+     * @param consumed the number of labels, from there, that name instances.
      * The labels left over, if any, name scopes inside the last instance
      * (a named block, a kept instance).
      * @param error set when the reference names a split instance array but
      * carries a non-constant index, so it cannot be flattened.
+     * @return the last instance matched, or nullptr when the first label
+     * names no instance.
      */
-    bool match_scope(const AST::Identifier::Ptr &identifier, std::string &matched,
-                     std::size_t &consumed, bool &error) const
+    const InstTreeNode *match_instances(const AST::HierLabel::ListPtr &labellist, std::size_t first,
+                                        std::size_t &consumed, bool &error) const
     {
         consumed = 0;
-        auto scope = identifier->get_hier();
-        if(!scope) {
-            return false;
-        }
 
-        auto labellist = scope->get_labellist();
-        if(!labellist) {
-            return false;
-        }
-
-        // Start to look for the scope in the first tree node
         const InstTreeNode *node = this;
 
-        // For each scope, go down in the tree to mactch with an instance
-        for(auto labelit = labellist->cbegin(); labelit != labellist->cend();) {
+        for(auto labelit = std::next(labellist->cbegin(), first); labelit != labellist->cend();) {
             bool found = false;
 
             // An indexed label (u[2].sig) names the scalar split off the
@@ -75,28 +140,17 @@ public:
                     if(names_array_child(node, labelscope)) {
                         error = true;
                     }
-                    return false;
+                    return nullptr;
                 }
                 labelscope += index.str();
             }
 
-            // Check each tree child if it matches with the scope
             for(const auto &child : node->get_children()) {
                 if(child->get_value().second == labelscope) {
-                    // We found the right instance that matches the scope
                     found = true;
-                    // Increment the iterator to check the next label
                     ++labelit;
                     ++consumed;
-                    // The child becomes the new node
                     node = static_cast<const InstTreeNode *>(child.get());
-                    // Update the string that will be used to replace the
-                    // scoped identifier.
-                    if(!matched.empty()) {
-                        matched += std::string("_");
-                    }
-                    matched += labelscope;
-                    // Analyse the new node
                     break;
                 }
             }
@@ -104,11 +158,11 @@ public:
             // A label that names no instance ends the instance path: the
             // reference goes on into a scope of the last instance matched.
             if(!found) {
-                return consumed != 0;
+                break;
             }
         }
 
-        return true;
+        return consumed == 0 ? nullptr : node;
     }
 
     /**
@@ -131,6 +185,20 @@ public:
     }
 
 private:
+    void collect_inherited(std::set<std::string> &inherited) const
+    {
+        for(const auto &child : get_children()) {
+            const auto *node = static_cast<const InstTreeNode *>(child.get());
+            for(const auto &entry : node->m_names) {
+                inherited.insert(entry.second);
+            }
+            for(const auto &entry : node->m_scopes) {
+                inherited.insert(entry.second);
+            }
+            node->collect_inherited(inherited);
+        }
+    }
+
     /**
      * @brief return the string "module(instance)".
      */
@@ -146,7 +214,102 @@ private:
     {
         return std::make_unique<InstTreeNode>(value.first, value.second);
     }
+
+private:
+    Renames m_names;
+    Renames m_scopes;
 };
+
+namespace
+{
+// @p text as an ECMAScript pattern matching exactly itself.
+std::string regex_literal(const std::string &text)
+{
+    static const std::string special = R"(\^$.|?*+()[]{})";
+    std::string result;
+    for(const char c : text) {
+        if(special.find(c) != std::string::npos) {
+            result.push_back('\\');
+        }
+        result.push_back(c);
+    }
+    return result;
+}
+
+// @p text as a regex replacement yielding exactly itself.
+std::string replacement_literal(const std::string &text)
+{
+    std::string result;
+    for(const char c : text) {
+        if(c == '$') {
+            result.push_back('$');
+        }
+        result.push_back(c);
+    }
+    return result;
+}
+} // namespace
+
+namespace
+{
+/**
+ * Complete the renaming of a module's own hierarchical names. The labels
+ * that name a block of the module are already renamed. A label that names
+ * a declaration (a kept instance) is renamed here and ends the walk: what
+ * follows belongs to another module. A name reached through blocks only is
+ * a declaration of the module and is renamed like one.
+ *
+ * A path may start at the name of the module itself (IEEE 1800-2017 23.8).
+ * That label names nothing once the module is flattened and is dropped;
+ * @p own_name is empty when the module declares the name itself.
+ */
+void rename_relative_paths(const AST::Node::Ptr &node,
+                           const std::map<std::string, std::string> &names,
+                           const std::set<std::string> &blocks, const std::string &own_name)
+{
+    if(!node) {
+        return;
+    }
+
+    if(node->is_node_type(AST::NodeType::Identifier)) {
+        const auto &identifier = AST::cast_to<AST::Identifier>(node);
+        const auto &hier = identifier->get_hier();
+        const auto labellist = hier ? hier->get_labellist() : AST::HierLabel::ListPtr();
+        if(labellist && !labellist->empty() && !own_name.empty() &&
+           labellist->front()->get_name() == own_name && !labellist->front()->get_loop()) {
+            labellist->pop_front();
+        }
+        if(labellist) {
+            bool inside = true;
+            for(const AST::HierLabel::Ptr &label : *labellist) {
+                if(blocks.count(label->get_name()) != 0) {
+                    continue;
+                }
+                const auto decl = names.find(label->get_name());
+                if(decl != names.end()) {
+                    label->set_name(decl->second);
+                }
+                inside = false;
+                break;
+            }
+            if(inside) {
+                const auto decl = names.find(identifier->get_name());
+                if(decl != names.end()) {
+                    identifier->set_name(decl->second);
+                }
+            }
+            if(labellist->empty()) {
+                identifier->set_hier(nullptr);
+            }
+        }
+    }
+
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        rename_relative_paths(child, names, blocks, own_name);
+    }
+}
+} // namespace
 
 ModuleFlattener::ModuleFlattener(const AST::ParamArg::ListPtr &paramlist_inst,
                                  const Analysis::Module::ModulesMap &modules_map,
@@ -395,6 +558,7 @@ int ModuleFlattener::flattener(const AST::Node::Ptr &node, const AST::Node::Ptr 
 
         // Construct the (module, instance) tree
         auto current_tree_node = std::make_unique<InstTreeNode>(module_name, instance_name);
+        InstTreeNode *const inst_node = current_tree_node.get();
 
         auto flat_tree_node = flattener.get_instance_tree();
         if(flat_tree_node) {
@@ -424,50 +588,56 @@ int ModuleFlattener::flattener(const AST::Node::Ptr &node, const AST::Node::Ptr 
         // module already uses (`u` + `t` against its own `u_t`) is moved
         // aside. Ports keep their plain prefixed name here: the instance
         // connections are matched on it, and bind() settles their clashes.
-        std::set<std::string> port_names;
-        for(const std::string &name : Analysis::Module::get_iodir_names(module)) {
-            port_names.insert(instance_name + "_" + name);
-        }
-        // What the instance itself moved aside, by actual name: the path
-        // name of such a declaration is built from its original name.
-        std::map<std::string, std::string> child_original;
-        for(const auto &moved : flattener.m_moved) {
-            child_original[moved.second] = moved.first;
-        }
-        const std::string prefix = instance_name + "_";
-        const auto avoid_declared = [this, &port_names, &child_original, &prefix,
-                                     &node](const std::string &name) {
-            if(port_names.count(name) != 0) {
-                return name;
-            }
-            const auto original = child_original.find(name.substr(prefix.size()));
-            const std::string path_name =
-                original == child_original.end() ? name : prefix + original->second;
-            std::string actual = name;
-            if(Analysis::UniqueDeclaration::identifier_declaration_exists(name, m_declared)) {
-                actual = Analysis::UniqueDeclaration::get_unique_identifier(name, m_declared);
-                LOG_DEBUG_N(node) << "'" << name << "' is already used, renaming to '" << actual
-                                  << "'";
-            }
-            if(actual != path_name) {
-                m_moved[path_name] = actual;
-            }
-            return actual;
+        // Each renaming is recorded: a hierarchical name is resolved from
+        // it, never from the shape of the flat name.
+        const auto &iodir_names = Analysis::Module::get_iodir_names(module);
+        const std::set<std::string> port_names(iodir_names.cbegin(), iodir_names.cend());
+        InstTreeNode::Renames decl_renames;
+        InstTreeNode::Renames scope_renames;
+        const auto avoid_declared = [this, &port_names, &node](InstTreeNode::Renames &renames) {
+            return [this, &port_names, &node, &renames](const std::string &original,
+                                                        const std::string &renamed) {
+                std::string actual = renamed;
+                if(port_names.count(original) == 0 &&
+                   Analysis::UniqueDeclaration::identifier_declaration_exists(renamed,
+                                                                              m_declared)) {
+                    actual =
+                        Analysis::UniqueDeclaration::get_unique_identifier(renamed, m_declared);
+                    LOG_DEBUG_N(node)
+                        << "'" << renamed << "' is already used, renaming to '" << actual << "'";
+                }
+                renames[original] = actual;
+                return actual;
+            };
         };
 
-        AnnotateDeclaration decl_prefixer("^.*$", instance_name + "_$&", false);
-        decl_prefixer.set_name_adjuster(avoid_declared);
+        const std::string prefix = replacement_literal(instance_name) + "_$&";
+
+        AnnotateDeclaration decl_prefixer("^.*$", prefix, false);
+        decl_prefixer.set_name_adjuster(avoid_declared(decl_renames));
         if(decl_prefixer.run(module)) {
             LOG_ERROR_N(node) << "cannot prefix module instance";
             return 1;
         }
 
-        AnnotateScope scope_prefixer("^.*$", instance_name + "_$&");
-        scope_prefixer.set_name_adjuster(avoid_declared);
+        AnnotateScope scope_prefixer("^.*$", prefix);
+        scope_prefixer.set_name_adjuster(avoid_declared(scope_renames));
         if(scope_prefixer.run(module)) {
             LOG_ERROR_N(node) << "cannot prefix module instance";
             return 1;
         }
+
+        std::set<std::string> block_names;
+        for(const auto &renamed : scope_renames) {
+            block_names.insert(renamed.second);
+        }
+        const bool own_name_hidden =
+            decl_renames.count(module_name) != 0 || scope_renames.count(module_name) != 0;
+        rename_relative_paths(module, decl_renames, block_names,
+                              own_name_hidden ? std::string() : module_name);
+
+        inst_node->set_names(decl_renames, scope_renames);
+        inst_node->rename_children(decl_renames, scope_renames);
 
         // Dissolve the child's interface ports before the value-port bind:
         // references through them alias the connected instance's flattened
@@ -478,7 +648,9 @@ int ModuleFlattener::flattener(const AST::Node::Ptr &node, const AST::Node::Ptr 
             return 1;
         }
 
-        auto binded_items = bind(instance, mod_cast);
+        InstTreeNode::Renames port_renames;
+        auto binded_items = bind(instance, mod_cast, port_renames);
+        inst_node->rename(port_renames, {});
         if(!binded_items) {
             LOG_ERROR_N(node) << "Could not bind " << instance_name << " (" << module_name << ")";
             return 1;
@@ -518,38 +690,9 @@ int ModuleFlattener::flattener(const AST::Node::Ptr &node, const AST::Node::Ptr 
     return 0;
 }
 
-namespace
-{
-// @p text as an ECMAScript pattern matching exactly itself.
-std::string regex_literal(const std::string &text)
-{
-    static const std::string special = R"(\^$.|?*+()[]{})";
-    std::string result;
-    for(const char c : text) {
-        if(special.find(c) != std::string::npos) {
-            result.push_back('\\');
-        }
-        result.push_back(c);
-    }
-    return result;
-}
-
-// @p text as a regex replacement yielding exactly itself.
-std::string replacement_literal(const std::string &text)
-{
-    std::string result;
-    for(const char c : text) {
-        if(c == '$') {
-            result.push_back('$');
-        }
-        result.push_back(c);
-    }
-    return result;
-}
-} // namespace
-
 AST::Node::ListPtr ModuleFlattener::bind(const AST::Instance::Ptr &instance,
-                                         const AST::Module::Ptr &module)
+                                         const AST::Module::Ptr &module,
+                                         std::map<std::string, std::string> &renamed)
 {
     const auto &ports = module->get_ports();
     if(!ports) {
@@ -591,7 +734,7 @@ AST::Node::ListPtr ModuleFlattener::bind(const AST::Instance::Ptr &instance,
                                         replacement_literal(var_new_name), false);
             // renaming variable in the module will also rename "var"
             renamer.run(module);
-            m_moved[var_name] = var_new_name;
+            renamed[var_name] = var_new_name;
         }
 
         // Append declaration
@@ -893,40 +1036,78 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
         }
 
         const auto &tree = static_cast<const InstTreeNode &>(*m_instance_tree);
-        std::string matched;
         bool error = false;
         std::size_t consumed = 0;
-        if(tree.match_scope(identifier, matched, consumed, error)) {
-            const auto flat_name = [this](const std::string &path_name) {
-                const auto moved = m_moved.find(path_name);
-                return moved == m_moved.end() ? path_name : moved->second;
-            };
-            if(consumed == labellist->size()) {
-                identifier->set_hier(nullptr);
-                identifier->set_name(flat_name(matched + "_" + identifier->get_name()));
-            } else {
-                // The path goes on into a scope the instance declares. A
-                // generate block was dissolved when its module was resolved
-                // (ADR-0018): its declaration is a flat name of the
-                // instance. Any other scope (a named block, a kept
-                // instance) is still there: the path is kept, each of its
-                // names prefixed like every name of the instance.
-                const std::string dissolved = flat_name(
-                    matched + "_" + labellist->back()->get_name() + "__" + identifier->get_name());
-                if(!labellist->back()->get_loop() &&
-                   Analysis::UniqueDeclaration::identifier_declaration_exists(dissolved,
-                                                                              m_declared)) {
-                    identifier->set_hier(nullptr);
-                    identifier->set_name(dissolved);
+        // The path may start at the name of the module itself (IEEE
+        // 1800-2017 23.8), when nothing in the module has that name.
+        std::size_t first = 0;
+        const InstTreeNode *inst = tree.match_instances(labellist, first, consumed, error);
+        if(!inst && !error && labellist->size() > 1 && !labellist->front()->get_loop() &&
+           labellist->front()->get_name() == tree.get_value().first) {
+            first = 1;
+            inst = tree.match_instances(labellist, first, consumed, error);
+        }
+        if(inst) {
+            const std::string written = Generators::VerilogGenerator().render(identifier);
+            const std::string &inst_name = inst->get_value().second;
+            const auto &names = inst->get_names();
+            const auto &scopes = inst->get_scopes();
+
+            // The labels left after the instance path name scopes of the
+            // instance's module, resolved as that module declares them:
+            //  - a block that is still there keeps its place in the path;
+            //  - a declaration (a kept instance) ends the part of the path
+            //    this module renamed: what follows belongs to another
+            //    module and is left as written;
+            //  - any other label is a generate block dissolved when the
+            //    module was resolved: it leaves the path, and marks the
+            //    declarations it held (`g__w`, ADR-0018).
+            const auto kept = std::make_shared<AST::HierLabel::List>();
+            std::string dissolved;
+            bool outside = false;
+            auto labelit = std::next(labellist->begin(), first + consumed);
+            for(; labelit != labellist->end() && !outside; ++labelit) {
+                const AST::HierLabel::Ptr &label = *labelit;
+                const auto block = scopes.find(label->get_name());
+                const auto decl = names.find(label->get_name());
+                if(block != scopes.end()) {
+                    label->set_name(block->second);
+                    kept->push_back(label);
+                    dissolved.clear();
+                } else if(decl != names.end()) {
+                    label->set_name(decl->second);
+                    kept->push_back(label);
+                    outside = true;
+                } else if(label->get_loop()) {
+                    LOG_ERROR_N(identifier)
+                        << "hierarchical reference '" << written << "' goes through '"
+                        << label->get_name() << "', a block of a generate loop of instance '"
+                        << inst_name << "'; it cannot be resolved";
+                    return 1;
                 } else {
-                    for(std::size_t i = 0; i < consumed; ++i) {
-                        labellist->pop_front();
-                    }
-                    for(const auto &inner : *labellist) {
-                        inner->set_name(flat_name(matched + "_" + inner->get_name()));
-                    }
-                    identifier->set_name(flat_name(matched + "_" + identifier->get_name()));
+                    dissolved = label->get_name();
                 }
+            }
+
+            if(outside) {
+                kept->insert(kept->end(), labelit, labellist->end());
+            } else {
+                const std::string &leaf = identifier->get_name();
+                const auto decl = names.find(dissolved.empty() ? leaf : dissolved + "__" + leaf);
+                if(decl == names.end()) {
+                    LOG_ERROR_N(identifier)
+                        << "hierarchical reference '" << written << "': instance '" << inst_name
+                        << "' declares no '" << leaf << "'"
+                        << (dissolved.empty() ? "" : " in '" + dissolved + "'");
+                    return 1;
+                }
+                identifier->set_name(decl->second);
+            }
+
+            if(kept->empty()) {
+                identifier->set_hier(nullptr);
+            } else {
+                scope->set_labellist(kept);
             }
         } else if(error) {
             LOG_ERROR_N(identifier)
