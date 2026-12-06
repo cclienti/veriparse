@@ -46,10 +46,20 @@ TEST(MiscTest, StringUtils_delete_surrounding_brackets)
     ASSERT_EQ(Misc::StringUtils::delete_surrounding_brackets("(3*(2+1))"), "3*(2+1)");
     ASSERT_EQ(Misc::StringUtils::delete_surrounding_brackets("3*(2+1)"), "3*(2+1)");
 
-    // The following tests are not properly managed by the function,
-    // but these cases should not appear in real life.
-    ASSERT_EQ(Misc::StringUtils::delete_surrounding_brackets("(3*2)+1)"), "3*2)+1");
-    ASSERT_EQ(Misc::StringUtils::delete_surrounding_brackets("(3*(2+1)"), "3*(2+1");
+    // Leading and trailing parentheses of different groups stay in place.
+    ASSERT_EQ(Misc::StringUtils::delete_surrounding_brackets("(3*2)+(1)"), "(3*2)+(1)");
+    ASSERT_EQ(Misc::StringUtils::delete_surrounding_brackets("(AW+1)'(x)"), "(AW+1)'(x)");
+    ASSERT_EQ(Misc::StringUtils::delete_surrounding_brackets("(f(N))'(g(N))'(x)"),
+              "(f(N))'(g(N))'(x)");
+    ASSERT_EQ(Misc::StringUtils::delete_surrounding_brackets("((AW+1)'(x))"), "(AW+1)'(x)");
+
+    // Parentheses inside string literals do not count.
+    ASSERT_EQ(Misc::StringUtils::delete_surrounding_brackets("(f(\")\"))"), "f(\")\")");
+    ASSERT_EQ(Misc::StringUtils::delete_surrounding_brackets("(f(\"\\\")\"))"), "f(\"\\\")\")");
+
+    // Unbalanced text is returned unchanged.
+    ASSERT_EQ(Misc::StringUtils::delete_surrounding_brackets("(3*2)+1)"), "(3*2)+1)");
+    ASSERT_EQ(Misc::StringUtils::delete_surrounding_brackets("(3*(2+1)"), "(3*(2+1)");
 }
 
 TEST(MiscTest, StringUtils_remove_all_substring)
