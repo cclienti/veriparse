@@ -171,7 +171,8 @@ TEST(PassesTransformation_ParamValue, function_value)
 }
 
 // A parameter that is kept stays a name in the parameters that read it:
-// its default is not their value. A typed one that reads it is cast.
+// its default is not their value. A typed one that reads it is cast, to
+// the width and to the sign of its type.
 TEST(PassesTransformation_ParamValue, kept_parameter)
 {
     auto params = std::make_shared<AST::ParamArg::List>();
@@ -186,7 +187,8 @@ TEST(PassesTransformation_ParamValue, kept_parameter)
     ASSERT_EQ(r.rc, 0) << r.log;
     EXPECT_NE(r.verilog.find("parameter W = 8"), std::string::npos) << r.verilog;
     EXPECT_NE(r.verilog.find("output logic [W*2-1:0] y"), std::string::npos) << r.verilog;
-    EXPECT_NE(r.verilog.find("assign z = { 8'(W + 1), 8'd0 };"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign z = { unsigned'(8'(W + 1)), 8'd0 };"), std::string::npos)
+        << r.verilog;
 }
 
 // A parameter whose range reads a kept parameter cannot take its type here,
@@ -240,4 +242,49 @@ TEST(PassesTransformation_ParamValue, select_constant_name)
     EXPECT_EQ(r.verilog.find(decl, first + 1), std::string::npos) << r.verilog;
     EXPECT_NE(r.verilog.find("assign a = select_constant[i];"), std::string::npos) << r.verilog;
     EXPECT_NE(r.verilog.find("assign b = select_constant[~i];"), std::string::npos) << r.verilog;
+}
+
+// Only a kept parameter keeps a parameter declared. One whose value reads
+// a genvar, or a localparam inlined after it, is inlined as before: the
+// generate conditions that read it must still resolve.
+TEST(PassesTransformation_ParamValue, later_names_are_inlined)
+{
+    const auto r = resolve("module top(input wire [15:0] a, output wire [15:0] o,\n"
+                           "           output wire [7:0] p);\n"
+                           "  localparam AW = 4;\n"
+                           "  parameter [3:0] INIT = AW - 1;\n"
+                           "  for (genvar i = 0; i < 2; i = i + 1) begin : g\n"
+                           "    localparam [3:0] SEL = i;\n"
+                           "    if (SEL == 1) begin : one\n"
+                           "      assign o[i*8+:8] = a[i*8+:8] + 1;\n"
+                           "    end else begin : other\n"
+                           "      assign o[i*8+:8] = a[i*8+:8];\n"
+                           "    end\n"
+                           "  end\n"
+                           "  if (INIT == 3) begin : h\n"
+                           "    assign p = a[7:0] + INIT;\n"
+                           "  end\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_EQ(r.verilog.find("localparam"), std::string::npos) << r.verilog;
+    EXPECT_EQ(r.verilog.find("if"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign o[0+:8] = a[0+:8];"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign o[8+:8] = a[8+:8] + 1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign p = a[7:0] + 3;"), std::string::npos) << r.verilog;
+}
+
+// A size cast keeps the sign of its operand (IEEE 1800-2017 6.24.1), and
+// an unsized decimal number is signed: the folded cast is signed, so the
+// comparison it stands in stays a signed one.
+TEST(PassesTransformation_ParamValue, size_cast_keeps_sign)
+{
+    const auto r = resolve("module top(input logic signed [7:0] a, output logic c, d);\n"
+                           "  assign c = a < 8'(5);\n"
+                           "  assign d = a < 8'(8'd5);\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign c = a < 8'sd5;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign d = a < 8'd5;"), std::string::npos) << r.verilog;
 }

@@ -7,6 +7,8 @@
 #include <veriparse/misc/bignum.hpp>
 
 #include <cstdint>
+#include <set>
+#include <string>
 
 namespace Veriparse
 {
@@ -48,9 +50,10 @@ AST::IntConstN::Ptr to_width(const mpz_class &value, std::uint64_t width, bool i
  * An untyped parameter, an `int`/`integer` one given an unsized value, and a
  * non-integral one keep their value: it already has the type.
  *
+ * @param kept the names of the parameters that stay declared in the module
  * @return true when the parameter must stay declared and not be inlined
  */
-bool convert(const AST::Param::Ptr &param);
+bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept);
 
 } // namespace ParamValue
 

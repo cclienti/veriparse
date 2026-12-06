@@ -63,10 +63,12 @@ constant of the summed width (§11.4.12), so `{8'h11, 8'h01}` is held as
 
 **A value that does not fold yet** reads a kept parameter or calls a
 function evaluated later. It is cast to the type: `W'(expr)`, inside
-`signed'( )` for a signed type (§6.24.1), exactly as ADR-0019 does for a
-value holding an unbased unsized literal. `ExpressionEvaluation` now folds
-a size cast and a signing cast of a constant, so the cast disappears as
-soon as its operand is known.
+`signed'( )` or `unsigned'( )` (§6.24.1: a size cast keeps the sign of its
+operand, so the sign of the type is always stated). `ExpressionEvaluation`
+now folds a size cast and a signing cast of a constant, so the cast
+disappears as soon as its operand is known. The folded size cast keeps the
+operand's sign; an unsized decimal number is signed (§5.7.1), so `8'(5)`
+folds to `8'sd5`.
 
 A cast is SystemVerilog. It is written only when the parameter's type is
 itself a SystemVerilog keyword (`logic`, `bit`, `byte`, `shortint`, `int`,
@@ -87,7 +89,9 @@ declaration is left untouched.
 
 A parameter whose value or range reads a kept parameter, and whose type
 takes no cast (a range alone, `integer`, `reg`), cannot be given its type
-here. It stays declared, and the declaration does the conversion:
+here. It stays declared, and the declaration does the conversion. Only a
+kept parameter has this effect: a genvar or a parameter inlined later is
+still inlined (§6), since the pass that gives it its value needs that.
 
 ```
 module top #(parameter W = 8,                 module top #(parameter W = 8) (…);
@@ -158,6 +162,8 @@ It now has the lowest precedence (Table 11-2), below `||`.
 | a parameter that stays declared (§3) and is read by a generate condition, a loop bound or a range | not folded there: the name stays, and the pass that needs the value fails | — (needs the kept parameter's value) |
 | a parameter that stays declared (§3), declared in the parameter port list and read by a port | declared after the port that reads it | keep it in the list in SystemVerilog |
 | a select written on a concatenation in the source (`{a, b}[i]`, 1800-2017 A.8.4) | parse error, as before | grammar |
+| a parameter with a range alone whose value reads a genvar, or a localparam inlined after it (`parameter [3:0] P = AW - 1`, `AW` a body localparam) | inlined as written, with a warning: the later pass that gives the name its value needs the parameter inlined | one inliner for parameters and localparams, in declaration order |
+| a typed parameter whose value is a literal that does not fold (`x`/`z` digits, a string, a real) | inlined as written, with its own width | cast it, or keep it declared |
 | a parameter with a range alone whose value is a function call the inliner cannot fold | inlined as written, with a warning | evaluate the function at inlining |
 | an untyped parameter whose value is an expression (`parameter P = 3'd7 + 3'd1`) | inlined as the expression; its width then follows the context it lands in | fold it self-determined |
 | the width `ConstantFolding` gives a folded expression (`3'd7 + 3'd1` → `4'd8`, `S >>> 1` narrower than `S`) | unchanged: wrong inside a concatenation or another self-determined context | width rules of §11.6 in `ExpressionEvaluation` |
@@ -169,9 +175,11 @@ It now has the lowest precedence (Table 11-2), below `||`.
   `override_and_dependent_localparam`, `int_and_untyped_stay_plain`,
   `concat_value_and_select` (a select with a signal reads a localparam of
   the parameter's name), `function_value`, `kept_parameter`,
-  `kept_parameter_range` (a range that reads a kept parameter).
-- `test_parameter_inliner`: `parameter2`, `parameter0_overload0` (updated
-  references: `RESET_VALUE`, whose range reads `WIDTH`, stays a localparam).
+  `kept_parameter_range` (a range that reads a kept parameter),
+  `later_names_are_inlined` (a genvar, a localparam inlined later),
+  `size_cast_keeps_sign`.
+- `test_parameter_inliner`: `parameter0_overload0` (updated reference:
+  `RESET_VALUE`, whose range reads the kept `WIDTH`, stays a localparam).
 - `test_unbased_unsized`: `dependent_range` (a localparam that reads a
   narrower one now has its own width).
 - `test_verilog` / `test_verilog_generator`: `cond_operand0` (a conditional

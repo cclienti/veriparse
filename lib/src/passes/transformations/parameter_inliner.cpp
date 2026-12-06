@@ -75,6 +75,17 @@ bool ParameterInliner::is_kept(const std::string &name) const
                        });
 }
 
+std::set<std::string> ParameterInliner::kept_names() const
+{
+    std::set<std::string> names = m_declared;
+    for(const AST::Param::Ptr &param : *m_paramlist) {
+        if(is_kept(param->get_name())) {
+            names.insert(param->get_name());
+        }
+    }
+    return names;
+}
+
 int ParameterInliner::declare_local(const AST::Node::Ptr &node)
 {
     if(m_declared.empty() || !node) {
@@ -190,7 +201,7 @@ int ParameterInliner::resolve_paramlist()
             // Every parameter this one reads is declared before it and has
             // been spread into it: its value can take the parameter's type.
             // One that cannot stays declared, and a name in the others.
-            if(m_declared.count(pa->get_name()) != 0 || ParamValue::convert(pa)) {
+            if(m_declared.count(pa->get_name()) != 0 || ParamValue::convert(pa, kept_names())) {
                 m_declared.insert(pa->get_name());
                 continue;
             }
