@@ -167,6 +167,8 @@ TEST(VerilogParserTest, always4) { TEST_CORE; }
 TEST(VerilogParserTest, always5) { TEST_CORE; }
 TEST(VerilogParserTest, always6) { TEST_CORE; }
 TEST(VerilogParserTest, cond0) { TEST_CORE; }
+// A conditional expression as an operand keeps its parentheses.
+TEST(VerilogParserTest, cond_operand0) { TEST_CORE; }
 TEST(VerilogParserTest, if0) { TEST_CORE; }
 TEST(VerilogParserTest, if1) { TEST_CORE; }
 TEST(VerilogParserTest, if2) { TEST_CORE; }

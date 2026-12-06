@@ -162,6 +162,11 @@ int NodeOperators::get_priority(NodeType node_type)
     case NodeType::Lor:
         return 11;
 
+    // The conditional operator binds less than every binary operator (IEEE
+    // 1800-2017 Table 11-2): as an operand it keeps its parentheses.
+    case NodeType::Cond:
+        return 12;
+
     default:
         return -1;
     }
