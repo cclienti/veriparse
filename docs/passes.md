@@ -133,7 +133,10 @@ run and no output file is written.
 - Every identifier, function call and task call binds to a declaration
   visible from where it is written; a hierarchical name binds from its first
   label (a named block or an instance), and a path through named blocks
-  ends on a name the last block declares (ADR-0025).
+  ends on a name the last block declares (ADR-0025). The name of the module
+  is a legal first label.
+- A block name is declared once among the items of a module and among the
+  statements of a block.
 - No typedef, type name, type parameter, import or package-scoped name is
   left.
 - A cast size and a dimension read constants only: parameters, genvars,

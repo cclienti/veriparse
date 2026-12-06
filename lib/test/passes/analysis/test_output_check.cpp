@@ -65,3 +65,19 @@ TEST(PassesAnalysis_OutputCheck, output_check_loop0)
     PARSE_SV_SOURCE;
     ASSERT_EQ(0, Passes::Analysis::OutputCheck::check(source));
 }
+
+// A path may start at the name of the module that holds it: one legal
+// reference, one violation.
+TEST(PassesAnalysis_OutputCheck, output_check_module_root0)
+{
+    PARSE_SV_SOURCE;
+    ASSERT_EQ(1, Passes::Analysis::OutputCheck::check(source));
+}
+
+// A block name declared twice among the items of a module and twice among
+// the statements of a block: one violation each.
+TEST(PassesAnalysis_OutputCheck, output_check_block_twice0)
+{
+    PARSE_SV_SOURCE;
+    ASSERT_EQ(2, Passes::Analysis::OutputCheck::check(source));
+}

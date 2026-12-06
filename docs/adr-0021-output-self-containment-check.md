@@ -29,13 +29,14 @@ test corpus found seven such cases, all with exit status 0 (§6). The text
 `WireSplit` and before the generator. A violation is logged against the
 source line it comes from; the run fails and **no output file is written**.
 
-Three rules:
+Four rules:
 
 | Rule | Violation message |
 |---|---|
 | Every identifier, function call and task call binds to a declaration visible from where it is written (§23.9) | `'X' is not declared in the output` |
 | No typedef, type name, type parameter, import or package-scoped name is left: packages and typedefs are inlined before this point (ADR-0004, ADR-0009) | `typedef 'X' is left in the output`, `type name 'X' is left in the output`, `'p::X' is still package-scoped in the output`, … |
 | The size of a size cast (§6.24.1) and the bounds of a dimension (§7.4) read constants only | `'X' is not a constant, in a cast size or a dimension` |
+| A block name is declared once in its scope (§3.13). Checked among the items of a module and among the statements of one block, the two places a pass can copy a block | `block 'X' is declared twice in one scope of the output` |
 
 ## 3. Name binding
 
@@ -124,6 +125,7 @@ an attribute on a declaration in a module that has instances failed with
   accepted module), `output_check_undeclared0`, `output_check_type0`,
   `output_check_const0`, `output_check_path0` (one fixture per rule,
   violations counted), `output_check_loop0` (a kept header-declared loop is
-  accepted).
+  accepted), `output_check_module_root0` (a path from the module name),
+  `output_check_block_twice0`.
 - `test_veriflat_output_check` (CLI): non-zero exit, the reason in the log,
   no output file.
