@@ -80,6 +80,13 @@ protected:
      * @return nothing.
      */
     virtual void pickup_statements(AST::Node::Ptr parent, AST::Node::Ptr node, AST::Node::Ptr stmt);
+
+    /**
+     * @brief True when @p node is the `else` statement of the assertion
+     * @p parent. It stays when it is empty: the null statement silences the
+     * failure, where no `else` reports it (IEEE 1800-2017 16.3).
+     */
+    static bool is_assertion_else(const AST::Node::Ptr &parent, const AST::Node::Ptr &node);
 };
 
 } // namespace Transformations

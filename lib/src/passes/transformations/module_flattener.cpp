@@ -40,6 +40,8 @@ public:
         auto node = std::make_unique<InstTreeNode>(get_value().first, get_value().second);
         node->m_names = m_names;
         node->m_scopes = m_scopes;
+        node->m_dissolved = m_dissolved;
+        node->m_ambiguous = m_ambiguous;
         for(const auto &child : get_children()) {
             node->push_child(child->clone());
         }
@@ -99,6 +101,22 @@ public:
             static_cast<InstTreeNode *>(child.get())->rename(names, scopes);
         }
     }
+
+    using Dissolved = std::map<std::string, Renames>;
+
+    /**
+     * @brief Record the generate blocks dissolved when the instance's
+     * module was resolved: block name → the name each of its declarations
+     * has in that module; and the block names dissolved more than once.
+     */
+    void set_dissolved(const Dissolved &dissolved, const std::set<std::string> &ambiguous)
+    {
+        m_dissolved = dissolved;
+        m_ambiguous = ambiguous;
+    }
+
+    const Dissolved &get_dissolved() const { return m_dissolved; }
+    const std::set<std::string> &get_ambiguous() const { return m_ambiguous; }
 
     const Renames &get_names() const { return m_names; }
     const Renames &get_scopes() const { return m_scopes; }
@@ -218,6 +236,8 @@ private:
 private:
     Renames m_names;
     Renames m_scopes;
+    Dissolved m_dissolved;
+    std::set<std::string> m_ambiguous;
 };
 
 namespace
@@ -391,6 +411,8 @@ int ModuleFlattener::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         LOG_ERROR_N(node) << "failed to resolve the module";
         return 1;
     }
+    m_dissolved = resolver.dissolved();
+    m_ambiguous_blocks = resolver.ambiguous_blocks();
 
     // Record the module's interface instances and interface-typed ports:
     // the names its children's interface ports may connect to.
@@ -559,6 +581,7 @@ int ModuleFlattener::flattener(const AST::Node::Ptr &node, const AST::Node::Ptr 
         // Construct the (module, instance) tree
         auto current_tree_node = std::make_unique<InstTreeNode>(module_name, instance_name);
         InstTreeNode *const inst_node = current_tree_node.get();
+        inst_node->set_dissolved(flattener.m_dissolved, flattener.m_ambiguous_blocks);
 
         auto flat_tree_node = flattener.get_instance_tree();
         if(flat_tree_node) {
@@ -1059,9 +1082,11 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
             //  - a declaration (a kept instance) ends the part of the path
             //    this module renamed: what follows belongs to another
             //    module and is left as written;
-            //  - any other label is a generate block dissolved when the
-            //    module was resolved: it leaves the path, and marks the
-            //    declarations it held (`g__w`, ADR-0018).
+            //  - a generate block dissolved when the module was resolved
+            //    leaves the path; the name that follows it is looked up in
+            //    the names its declarations were given then (ADR-0018).
+            // Any other label names nothing the instance declares.
+            const auto &dissolved_blocks = inst->get_dissolved();
             const auto kept = std::make_shared<AST::HierLabel::List>();
             std::string dissolved;
             bool outside = false;
@@ -1084,8 +1109,19 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
                         << label->get_name() << "', a block of a generate loop of instance '"
                         << inst_name << "'; it cannot be resolved";
                     return 1;
-                } else {
+                } else if(inst->get_ambiguous().count(label->get_name()) != 0) {
+                    LOG_ERROR_N(identifier)
+                        << "hierarchical reference '" << written << "': instance '" << inst_name
+                        << "' has more than one generate block '" << label->get_name()
+                        << "'; it cannot be resolved";
+                    return 1;
+                } else if(dissolved_blocks.count(label->get_name()) != 0) {
                     dissolved = label->get_name();
+                } else {
+                    LOG_ERROR_N(identifier)
+                        << "hierarchical reference '" << written << "': instance '" << inst_name
+                        << "' declares no '" << label->get_name() << "'";
+                    return 1;
                 }
             }
 
@@ -1093,7 +1129,15 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
                 kept->insert(kept->end(), labelit, labellist->end());
             } else {
                 const std::string &leaf = identifier->get_name();
-                const auto decl = names.find(dissolved.empty() ? leaf : dissolved + "__" + leaf);
+                // The name the declaration has in the instance's module:
+                // its own, or the one the dissolved block gave it.
+                std::string declared = leaf;
+                if(!dissolved.empty()) {
+                    const auto &given = dissolved_blocks.at(dissolved);
+                    const auto renamed = given.find(leaf);
+                    declared = renamed == given.end() ? std::string() : renamed->second;
+                }
+                const auto decl = names.find(declared);
                 if(decl == names.end()) {
                     LOG_ERROR_N(identifier)
                         << "hierarchical reference '" << written << "': instance '" << inst_name

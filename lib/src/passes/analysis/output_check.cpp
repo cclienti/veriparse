@@ -189,11 +189,15 @@ private:
 
     /// Record what each named block declares, for the names a hierarchical
     /// path reaches through it. Blocks sharing a name are merged, which
-    /// over-approximates and never rejects a legal reference.
+    /// over-approximates and never rejects a legal reference. A name an
+    /// instance has too is not followed: the path may go into the instance.
     void collect_blocks(const AST::Node::Ptr &node)
     {
         if(!node) {
             return;
+        }
+        if(node->is_node_type(AST::NodeType::Instance)) {
+            m_instances.insert(AST::cast_to<AST::Instance>(node)->get_name());
         }
         std::string name;
         AST::Node::ListPtr statements;
@@ -229,7 +233,7 @@ private:
         const auto &labels = ident->get_hier()->get_labellist();
         for(auto it = labels->cbegin(); it != labels->cend(); ++it) {
             const auto block = m_blocks.find((*it)->get_name());
-            if(block == m_blocks.end()) {
+            if(block == m_blocks.end() || m_instances.count((*it)->get_name()) != 0) {
                 return;
             }
             const auto next = std::next(it);
@@ -467,6 +471,8 @@ private:
     int m_violations{0};
     /// Named block → the names it declares.
     std::map<std::string, Scope> m_blocks;
+    /// The names of the instances kept in the output.
+    std::set<std::string> m_instances;
 };
 
 } // namespace

@@ -114,10 +114,13 @@ int ResolveModule::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         return 1;
     }
 
-    if(BranchSelection(function_map).run(node)) {
+    BranchSelection branch_selection(function_map);
+    if(branch_selection.run(node)) {
         LOG_ERROR_N(node) << "Failed to select branches";
         return 1;
     }
+    m_dissolved = branch_selection.dissolved();
+    m_ambiguous_blocks = branch_selection.ambiguous();
 
     if(GenerateRemoval().run(node)) {
         LOG_ERROR_N(node) << "Failed to select branches";

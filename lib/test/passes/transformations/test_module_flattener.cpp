@@ -709,3 +709,48 @@ TEST(PassesTransformation_ModuleFlattener, hier_err_unresolved)
     EXPECT_NE(flatten_design(child + top + "  assign z = u.gone;\nendmodule\n", true).rc, 0);
     EXPECT_NE(flatten_design(child + top + "  assign z = u.gl[1].v;\nendmodule\n", true).rc, 0);
 }
+
+// A path into a dissolved generate block of an instance takes the name the
+// block gave the declaration, not one rebuilt from the label: here `g__w`
+// was taken by the module, and the block's `w` was moved aside. A label that
+// is no block of the instance is refused.
+TEST(PassesTransformation_ModuleFlattener, hier_dissolved_block_renamed)
+{
+    const std::string child = "module c #(parameter P = 1) (input wire i, output wire o);\n"
+                              "  wire g__w = 1'b0;\n"
+                              "  if (P) begin : g\n"
+                              "    wire w = i;\n"
+                              "    if (P) begin : inner wire v = ~i; end\n"
+                              "    assign o = w ^ inner.v ^ g__w;\n"
+                              "  end\n"
+                              "endmodule\n";
+    const std::string top = "module t(input wire i, output wire o, x, y);\n"
+                            "  c u (.i(i), .o(o));\n";
+    const auto r = flatten_design(
+        child + top + "  assign x = u.g.w;\n  assign y = u.g.inner.v;\nendmodule\n", true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("wire logic u_g__w = 1'b0;"), std::string::npos) << r.text;
+    EXPECT_EQ(r.text.find("assign x = u_g__w;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign x = u_g__w_"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign y = u_inner__v;"), std::string::npos) << r.text;
+
+    EXPECT_NE(flatten_design(child + top + "  assign x = u.nope.w;\nendmodule\n", true).rc, 0);
+}
+
+// The empty `else` of an assertion silences its failure (IEEE 1800-2017
+// 16.3): it is kept, where every other empty statement is dropped.
+TEST(PassesTransformation_ModuleFlattener, assert_empty_else)
+{
+    const auto r = flatten_design("module c(input logic a, b);\n"
+                                  "  always_comb assert (a == b) else;\n"
+                                  "  always_comb assert (a != b);\n"
+                                  "endmodule\n"
+                                  "module t(input logic a, b);\n"
+                                  "  c u (.a(a), .b(b));\n"
+                                  "endmodule\n",
+                                  true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("assert(u_a == u_b)\n    else begin\n    end"), std::string::npos)
+        << r.text;
+    EXPECT_NE(r.text.find("assert(u_a != u_b);"), std::string::npos) << r.text;
+}

@@ -342,7 +342,7 @@ int DeadcodeElimination::remove_emptyblock(AST::Node::Ptr node, AST::Node::Ptr p
             }
 
             AST::Block::Ptr block = AST::cast_to<AST::Block>(node);
-            if(!block->get_statements()) {
+            if(!block->get_statements() && !is_assertion_else(parent, node)) {
                 parent->remove(node);
             }
         } break;

@@ -6,7 +6,9 @@
 #include <veriparse/AST/nodes.hpp>
 #include <veriparse/passes/transformations/transformation_base.hpp>
 #include <veriparse/passes/transformations/implicit_fsm_elaboration.hpp>
+#include <veriparse/passes/transformations/branch_selection.hpp>
 #include <veriparse/passes/analysis/module.hpp>
+#include <set>
 #include <string>
 
 namespace Veriparse
@@ -28,6 +30,17 @@ public:
                   ImplicitFsmElaboration::FsmReport *fsm_report = nullptr,
                   const Analysis::Module::InterfacesMap &interfaces_map = {});
 
+    /**
+     * @return the named generate blocks the last run dissolved, each with
+     * the name its declarations were given (BranchSelection::dissolved)
+     */
+    const BranchSelection::Dissolved &dissolved() const { return m_dissolved; }
+
+    /**
+     * @return the block names the last run dissolved more than once
+     */
+    const std::set<std::string> &ambiguous_blocks() const { return m_ambiguous_blocks; }
+
 private:
     /**
      * @return zero on success
@@ -36,6 +49,8 @@ private:
 
 private:
     AST::ParamArg::ListPtr m_paramlist_inst;
+    BranchSelection::Dissolved m_dissolved;
+    std::set<std::string> m_ambiguous_blocks;
     Analysis::Module::ModulesMap m_modules_map;
 
     /// Interface definitions, for resolving hierarchical subroutine calls

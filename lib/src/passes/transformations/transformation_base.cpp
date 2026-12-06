@@ -47,6 +47,12 @@ int TransformationBase::recurse_in_childs(AST::Node::Ptr node, ProcessFunction f
     return ret;
 }
 
+bool TransformationBase::is_assertion_else(const AST::Node::Ptr &parent, const AST::Node::Ptr &node)
+{
+    return parent && node && parent->is_node_category(AST::NodeType::ImmediateAssertion) &&
+           AST::cast_to<AST::ImmediateAssertion>(parent)->get_fail_statement() == node;
+}
+
 void TransformationBase::pickup_statements(AST::Node::Ptr parent, AST::Node::Ptr node,
                                            AST::Node::ListPtr stmts)
 {
@@ -66,6 +72,8 @@ void TransformationBase::pickup_statements(AST::Node::Ptr parent, AST::Node::Ptr
                 parent->replace(node, block);
             }
         }
+    } else if(is_assertion_else(parent, node)) {
+        parent->replace(node, std::make_shared<AST::Block>(node->get_filename(), node->get_line()));
     } else {
         parent->replace(node, AST::Node::Ptr(nullptr));
     }

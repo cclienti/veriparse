@@ -2628,9 +2628,11 @@ VerilogGenerator::immediate_assertion_to_string(const std::string &keyword,
 
         const AST::Node::Ptr pass_stmt = node->get_pass_statement();
         const AST::Node::Ptr fail_stmt = node->get_fail_statement();
-        const std::string fail_str = block_or_single_statement_to_string(fail_stmt);
+        // An `else` with the null statement is kept: it silences the
+        // failure, where no `else` reports it (IEEE 1800-2017 16.3).
+        const std::string fail_str = fail_stmt ? statement_or_null_to_string(fail_stmt) : "";
 
-        if(fail_str.empty()) {
+        if(!fail_stmt) {
             result += statement_or_null_to_string(pass_stmt);
         } else {
             // A pass statement that could take the `else` for itself is

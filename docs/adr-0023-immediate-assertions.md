@@ -45,8 +45,12 @@ is a property because it does not change the node's shape: `assert (c)` is
 
 The action block (A.6.3) is `statement_or_null`, or an optional pass
 statement followed by `else statement_or_null`. Its two halves are the
-`pass_statement` and `fail_statement` children; a null statement is held as
-no statement, so `assert (c);` and `assert (c) else;` read back the same.
+`pass_statement` and `fail_statement` children. A null pass statement is
+held as no statement. A null fail statement is held as an empty block:
+`assert (c) else;` silences the failure, where `assert (c);` makes the tool
+report it (§16.3), so the two must not read back the same. The passes that
+drop an empty statement keep this one (`pickup_statements`,
+`DeadcodeElimination`), and it is written `else begin end`.
 A cover takes no `else` (A.6.10) and the parser rejects one.
 
 ## 3. Decision 2 — an `else` binds to the closest assertion or `if`
@@ -94,4 +98,5 @@ is listed there too.
   parse and round trip); `sv_assert_subroutine0` (an assertion as the whole
   body of a function and of a task).
 - `test_module_flattener`: `assert0` (an elaboration check on parameters of
-  a flattened instance, and an assertion on signals).
+  a flattened instance, and an assertion on signals); `assert_empty_else`
+  (an empty `else` survives flattening).
