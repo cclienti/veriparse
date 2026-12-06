@@ -277,6 +277,7 @@ TEST(VerilogGeneratorTest, sv_cast2) { TEST_CORE_SV; }
 TEST(VerilogGeneratorTest, sv_null_stmt0) { TEST_CORE_SV; }
 // Immediate assertions, simple and deferred (ADR-0023).
 TEST(VerilogGeneratorTest, sv_assert0) { TEST_CORE_SV; }
+TEST(VerilogGeneratorTest, sv_assert_subroutine0) { TEST_CORE_SV; }
 // A loop variable declared in the for header (ADR-0024).
 TEST(VerilogGeneratorTest, sv_for_decl0) { TEST_CORE_SV; }
 TEST(VerilogGeneratorTest, sv_data_type_net0) { TEST_CORE_SV; }

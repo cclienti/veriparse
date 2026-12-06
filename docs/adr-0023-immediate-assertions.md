@@ -72,6 +72,11 @@ false constant condition is a possible later addition.
 Synthesis tools ignore immediate assertions, so `SynthesizableCheck` does
 not reject them.
 
+An assertion is accepted wherever a statement is: in a procedure, in a
+block, and as a statement of a function or task body (A.2.6, A.2.7). The
+grammar keeps a separate statement list for subroutine bodies, so the rule
+is listed there too.
+
 ## 5. Not covered
 
 | Feature | Behavior | Future home |
@@ -86,6 +91,7 @@ not reject them.
 
 - `test_verilog` / `test_verilog_generator`: `sv_assert0` (the three
   keywords, simple and deferred, every action-block shape, `else` binding;
-  parse and round trip).
+  parse and round trip); `sv_assert_subroutine0` (an assertion as the whole
+  body of a function and of a task).
 - `test_module_flattener`: `assert0` (an elaboration check on parameters of
   a flattened instance, and an assertion on signals).

@@ -1,0 +1,378 @@
+Source:
+  filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+  line: 3
+  description:
+    Description:
+      filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+      line: 3
+      definitions:
+      - Module:
+          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+          line: 3
+          name: sv_assert_subroutine0
+          lifetime: NONE
+          default_nettype: WIRE
+          timescale: ''
+          ports:
+          - Port:
+              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+              line: 3
+              name: a
+              direction: INPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                  line: 3
+                  is_vectored: false
+                  is_scalared: false
+                  name: a
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                      line: 3
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                          line: 3
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                              line: 3
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 3
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                              line: 3
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+              line: 3
+              name: y
+              direction: OUTPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                  line: 3
+                  is_vectored: false
+                  is_scalared: false
+                  name: y
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                      line: 3
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                          line: 3
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                              line: 3
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 3
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                              line: 3
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          items:
+          - Function:
+              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+              line: 4
+              name: f
+              lifetime: AUTOMATIC
+              return_type:
+                LogicType:
+                  filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                  line: 4
+                  signing: NONE
+                  packed_dims:
+                  - RangeDim:
+                      filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                      line: 4
+                      left:
+                        IntConstN:
+                          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                          line: 4
+                          base: 10
+                          size: -1
+                          sign: false
+                          value: 3
+                      right:
+                        IntConstN:
+                          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                          line: 4
+                          base: 10
+                          size: -1
+                          sign: false
+                          value: 0
+              args:
+              - Arg:
+                  filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                  line: 4
+                  is_var: false
+                  direction: INPUT
+                  name: x
+                  default_value: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                      line: 4
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                          line: 4
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                              line: 4
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 3
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                              line: 4
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              statements:
+              - ImmediateAssert:
+                  filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                  line: 5
+                  deferral: NONE
+                  cond:
+                    NotEq:
+                      filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                      line: 5
+                      left:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                          line: 5
+                          name: x
+                          hier:
+                            HierName: null
+                      right:
+                        IntConstN:
+                          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                          line: 5
+                          base: 10
+                          size: -1
+                          sign: false
+                          value: 0
+                  pass_statement: null
+                  fail_statement:
+                    SingleStatement:
+                      filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                      line: 5
+                      scope: ''
+                      statement:
+                        SystemCall:
+                          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                          line: 5
+                          syscall: error
+                          args:
+                          - StringConst:
+                              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                              line: 5
+                              value: zero
+                      delay:
+                        DelayStatement: null
+          - Task:
+              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+              line: 7
+              name: tk
+              lifetime: AUTOMATIC
+              args:
+              - Arg:
+                  filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                  line: 7
+                  is_var: false
+                  direction: INPUT
+                  name: x
+                  default_value: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                      line: 7
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                          line: 7
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                              line: 7
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 3
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                              line: 7
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              statements:
+              - ImmediateAssert:
+                  filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                  line: 8
+                  deferral: NONE
+                  cond:
+                    NotEq:
+                      filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                      line: 8
+                      left:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                          line: 8
+                          name: x
+                          hier:
+                            HierName: null
+                      right:
+                        IntConstN:
+                          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                          line: 8
+                          base: 10
+                          size: -1
+                          sign: false
+                          value: 0
+                  pass_statement: null
+                  fail_statement: null
+          - Task:
+              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+              line: 10
+              name: tc
+              lifetime: AUTOMATIC
+              args:
+              - Arg:
+                  filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                  line: 10
+                  is_var: false
+                  direction: INPUT
+                  name: x
+                  default_value: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                      line: 10
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                          line: 10
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                              line: 10
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 3
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                              line: 10
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              statements:
+              - ImmediateCover:
+                  filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                  line: 11
+                  deferral: OBSERVED
+                  cond:
+                    Eq:
+                      filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                      line: 11
+                      left:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                          line: 11
+                          name: x
+                          hier:
+                            HierName: null
+                      right:
+                        IntConstN:
+                          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                          line: 11
+                          base: 10
+                          size: 4
+                          sign: false
+                          value: 3
+                  pass_statement: null
+                  fail_statement: null
+          - Assign:
+              filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+              line: 13
+              left:
+                Lvalue:
+                  filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                  line: 13
+                  var:
+                    Identifier:
+                      filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                      line: 13
+                      name: y
+                      hier:
+                        HierName: null
+              right:
+                Rvalue:
+                  filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                  line: 13
+                  var:
+                    FunctionCall:
+                      filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                      line: 13
+                      name: f
+                      args:
+                      - Identifier:
+                          filename: ../../test/parser/testcases/sv_assert_subroutine0.sv
+                          line: 13
+                          name: a
+                          hier:
+                            HierName: null
+                      hier:
+                        HierName: null
+              ldelay:
+                DelayStatement: null
+              rdelay:
+                DelayStatement: null

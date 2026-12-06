@@ -5972,6 +5972,12 @@ function_calc:  blocking_assignment
                     $$->push_back(AST::to_node($1));
                 }
 
+        |       immediate_assertion
+                {
+                    $$ = std::make_shared<AST::Node::List>();
+                    $$->push_back(AST::to_node($1));
+                }
+
         |       if_statement
                 {
                     $$ = std::make_shared<AST::Node::List>();
@@ -6355,6 +6361,12 @@ task_ioports_decl:
 
 
 task_calc:      blocking_assignment
+                {
+                    $$ = std::make_shared<AST::Node::List>();
+                    $$->push_back(AST::to_node($1));
+                }
+
+        |       immediate_assertion
                 {
                     $$ = std::make_shared<AST::Node::List>();
                     $$->push_back(AST::to_node($1));
