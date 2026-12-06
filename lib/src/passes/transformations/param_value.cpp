@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2013-2026 Christophe Clienti
+#include <veriparse/passes/transformations/param_value.hpp>
+#include <veriparse/passes/transformations/expression_evaluation.hpp>
+#include <veriparse/passes/transformations/unbased_unsized.hpp>
+#include <veriparse/passes/analysis/dimensions.hpp>
+#include <veriparse/logger/logger.hpp>
+
+#include <cstdint>
+#include <vector>
+
+namespace Veriparse
+{
+namespace Passes
+{
+namespace Transformations
+{
+namespace ParamValue
+{
+namespace
+{
+bool has_packed_dims(const AST::DataType::Ptr &type)
+{
+    return type->get_packed_dims() && !type->get_packed_dims()->empty();
+}
+
+// `int` and `integer`: the type an unsized decimal number already has
+// (§5.7.1).
+bool is_int(const AST::DataType::Ptr &type)
+{
+    return (type->is_node_type(AST::NodeType::IntType) ||
+            type->is_node_type(AST::NodeType::IntegerType)) &&
+           type->get_signing() != AST::DataType::SigningEnum::UNSIGNED;
+}
+
+// A type keyword Verilog-1364 does not have: a cast may be written next
+// to it.
+bool is_sv_keyword_type(const AST::DataType::Ptr &type)
+{
+    switch(type->get_node_type()) {
+    case AST::NodeType::LogicType:
+    case AST::NodeType::BitType:
+    case AST::NodeType::ByteType:
+    case AST::NodeType::ShortintType:
+    case AST::NodeType::IntType:
+    case AST::NodeType::LongintType:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// The constant @p node folds to. A concatenation or a replication of sized
+// constants is a constant of the summed width, unsigned (§11.4.12).
+AST::IntConstN::Ptr fold(const AST::Node::Ptr &node)
+{
+    if(!node) {
+        return nullptr;
+    }
+    const AST::Node::Ptr folded = ExpressionEvaluation().evaluate_node(node);
+    if(folded && folded->is_node_type(AST::NodeType::IntConstN)) {
+        return AST::cast_to<AST::IntConstN>(folded);
+    }
+
+    std::vector<AST::IntConstN::Ptr> parts;
+    if(node->is_node_category(AST::NodeType::Concat)) {
+        const auto &list = AST::cast_to<AST::Concat>(node)->get_list();
+        if(!list || list->empty()) {
+            return nullptr;
+        }
+        for(const AST::Node::Ptr &item : *list) {
+            parts.push_back(fold(item));
+        }
+    } else if(node->is_node_type(AST::NodeType::Repeat)) {
+        const auto &repeat = AST::cast_to<AST::Repeat>(node);
+        mpz_class times;
+        if(!ExpressionEvaluation().evaluate_node(repeat->get_times(), times) || times < 1 ||
+           times > 65536) {
+            return nullptr;
+        }
+        parts.assign(times.convert_to<std::size_t>(), fold(repeat->get_value()));
+    } else {
+        return nullptr;
+    }
+
+    mpz_class value = 0;
+    std::uint64_t width = 0;
+    int base = 10;
+    for(const AST::IntConstN::Ptr &part : parts) {
+        if(!part || part->get_size() <= 0) {
+            return nullptr;
+        }
+        const auto bits = to_width(part->get_value(), part->get_size(), false, node);
+        if(!bits) {
+            return nullptr;
+        }
+        value = value * boost::multiprecision::pow(mpz_class(2),
+                                                   static_cast<unsigned>(part->get_size())) +
+                bits->get_value();
+        width += static_cast<std::uint64_t>(part->get_size());
+        if(part->get_base() != 10) {
+            base = 16;
+        }
+    }
+    return to_width(value, width, false, node, base);
+}
+
+bool fits_int(const mpz_class &value)
+{
+    return value >= mpz_class(INT32_MIN) && value <= mpz_class(INT32_MAX);
+}
+} // namespace
+
+AST::IntConstN::Ptr to_width(const mpz_class &value, std::uint64_t width, bool is_signed,
+                             const AST::Node::Ptr &where, int base)
+{
+    if(width == 0 || width > static_cast<std::uint64_t>(INT32_MAX)) {
+        return nullptr;
+    }
+    const int size = static_cast<int>(width);
+    const mpz_class modulus = boost::multiprecision::pow(mpz_class(2), static_cast<unsigned>(size));
+    const mpz_class half = modulus / 2;
+    mpz_class low = value % modulus;
+    if(low < 0) {
+        low = low + modulus;
+    }
+    if(is_signed && low >= half) {
+        low = low - modulus;
+    }
+    return std::make_shared<AST::IntConstN>(base, static_cast<int>(width), is_signed, low,
+                                            where->get_filename(), where->get_line());
+}
+
+void convert(const AST::Param::Ptr &param)
+{
+    if(!param || !param->get_value() || !param->get_value()->is_node_type(AST::NodeType::Rvalue)) {
+        return;
+    }
+    if(param->get_unpacked_dims() && !param->get_unpacked_dims()->empty()) {
+        return;
+    }
+    const auto &rvalue = AST::cast_to<AST::Rvalue>(param->get_value());
+    const AST::Node::Ptr var = rvalue->get_var();
+    const auto &type = param->get_type();
+    if(!var || !type) {
+        return;
+    }
+
+    const AST::IntConstN::Ptr number = fold(var);
+
+    // A signing alone (`parameter signed P`): the value keeps its width
+    // and takes the sign.
+    if(type->is_node_type(AST::NodeType::ImplicitType) && !has_packed_dims(type)) {
+        if(type->get_signing() == AST::DataType::SigningEnum::SIGNED && number &&
+           number->get_size() > 0) {
+            rvalue->set_var(
+                to_width(number->get_value(), number->get_size(), true, var, number->get_base()));
+        }
+        return;
+    }
+
+    std::uint64_t width = 0;
+    std::uint64_t base_width = 0;
+    bool is_signed = false;
+    if(!Analysis::Dimensions::integral_base(type, base_width, is_signed)) {
+        return;
+    }
+
+    if(number && UnbasedUnsized::type_width(type, width, is_signed)) {
+        if(is_int(type) && number->get_size() < 0 && fits_int(number->get_value())) {
+            rvalue->set_var(number);
+            return;
+        }
+        const auto sized = to_width(number->get_value(), width, is_signed, var, number->get_base());
+        if(sized) {
+            rvalue->set_var(sized);
+        }
+        return;
+    }
+
+    // The value or the range does not fold here: one of them reads a
+    // parameter that is kept, or calls a function evaluated later. A
+    // literal that does not fold (x, z, a string, a real) is left to the
+    // declaration's own conversion rules.
+    if((!number && var->is_node_category(AST::NodeType::Constant)) || is_int(type)) {
+        return;
+    }
+    // Already cast to the parameter's type, to size its unbased unsized
+    // literals.
+    if(var->is_node_category(AST::NodeType::Cast)) {
+        return;
+    }
+    if(is_sv_keyword_type(type)) {
+        const auto cast = UnbasedUnsized::cast_to_type(var, type);
+        if(cast) {
+            rvalue->set_var(cast);
+            return;
+        }
+    }
+    LOG_WARNING_N(param)
+        << "parameter '" << param->get_name()
+        << "': its value or its range is not constant here; it is inlined as written, "
+           "without the conversion to the parameter's type "
+           "(IEEE 1800-2017 §6.20.2)";
+}
+
+} // namespace ParamValue
+} // namespace Transformations
+} // namespace Passes
+} // namespace Veriparse

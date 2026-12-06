@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2013-2026 Christophe Clienti
+#include "../../helpers/helpers.hpp"
+
+#include <veriparse/AST/nodes.hpp>
+#include <veriparse/generators/verilog_generator.hpp>
+#include <veriparse/logger/logger.hpp>
+#include <veriparse/parser/verilog.hpp>
+#include <veriparse/passes/analysis/module.hpp>
+#include <veriparse/passes/transformations/resolve_module.hpp>
+
+#include <gtest/gtest.h>
+
+#include <memory>
+#include <sstream>
+#include <string>
+
+using namespace Veriparse;
+
+// A parameter declared with a type or a range converts the value it is
+// given to that type (IEEE 1800-2017 §6.20.2, ADR-0026): the value is
+// inlined with the parameter's width and sign, not as the expression was
+// written.
+namespace
+{
+
+struct Resolved
+{
+    int rc = 1;
+    std::string verilog;
+    std::string log;
+};
+
+Resolved resolve(const std::string &text, const std::string &top,
+                 const AST::ParamArg::ListPtr &params = AST::ParamArg::ListPtr(),
+                 bool fsm_elaboration = false)
+{
+    Resolved result;
+    auto oss = std::make_shared<std::ostringstream>();
+    Logger::remove_all_sinks();
+    Logger::add_stream_sink(oss);
+
+    Parser::Verilog verilog;
+    verilog.set_sv_mode(true);
+    std::istringstream stream(text);
+    if(verilog.parse(stream) == 0 && verilog.get_source()) {
+        Passes::Analysis::Module::ModulesMap modules_map;
+        Passes::Analysis::Module::get_module_dictionary(verilog.get_source(), modules_map);
+        if(modules_map.count(top) == 1) {
+            Passes::Transformations::ResolveModule resolve_module(params, modules_map, true,
+                                                                  fsm_elaboration);
+            result.rc = resolve_module.run(modules_map[top]);
+            result.verilog = Generators::VerilogGenerator().render(modules_map[top]);
+        }
+    }
+
+    Logger::flush();
+    Logger::remove_all_sinks();
+    result.log = oss->str();
+    return result;
+}
+
+} // namespace
+
+// The width shows wherever it counts: a concatenation, `$bits`.
+TEST(PassesTransformation_ParamValue, width_in_concat)
+{
+    const auto r = resolve("module top #(parameter logic [2:0] P = 5, parameter bit [1:0] B = 7)\n"
+                           "           (input logic [3:0] a, output logic [7:0] o, n);\n"
+                           "  assign o = {P, a, B};\n"
+                           "  assign n = $bits(P);\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign o = { 3'd5, a, 2'd3 };"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("$bits(3'd5)"), std::string::npos) << r.verilog;
+}
+
+// A value wider than the type is truncated; a signed type reads the bits
+// as two's complement; a range alone is unsigned.
+TEST(PassesTransformation_ParamValue, truncation_and_sign)
+{
+    const auto r = resolve("module top #(parameter logic [2:0] P = 3'd7 + 3'd1,\n"
+                           "             parameter signed [3:0] S = 4'd9,\n"
+                           "             parameter [3:0] R = 20)\n"
+                           "           (output logic [7:0] p, r, output logic neg);\n"
+                           "  assign p = P;\n"
+                           "  assign neg = S < 0;\n"
+                           "  assign r = R;\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign p = 3'd0;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign neg = 1'b1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign r = 4'd4;"), std::string::npos) << r.verilog;
+}
+
+// An instance override is converted like a default, and a localparam that
+// reads a converted parameter is converted in turn.
+TEST(PassesTransformation_ParamValue, override_and_dependent_localparam)
+{
+    auto params = std::make_shared<AST::ParamArg::List>();
+    params->push_back(std::make_shared<AST::ParamArg>(
+        std::make_shared<AST::IntConstN>(10, -1, false, mpz_class(13)), "P"));
+    const auto r = resolve("module top #(parameter logic [2:0] P = 0)\n"
+                           "           (output logic [7:0] p, q);\n"
+                           "  localparam logic [4:0] Q = P + 1;\n"
+                           "  assign p = P;\n"
+                           "  assign q = Q;\n"
+                           "endmodule\n",
+                           "top", params);
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign p = 3'd5;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign q = 5'd6;"), std::string::npos) << r.verilog;
+}
+
+// `int` and `integer` are the type an unsized number already has: the
+// value stays a plain number. An untyped parameter keeps its value as is.
+TEST(PassesTransformation_ParamValue, int_and_untyped_stay_plain)
+{
+    const auto r = resolve("module top #(parameter int I = 5, parameter integer J = I * 2,\n"
+                           "             parameter U = 4'd3)\n"
+                           "           (output logic [31:0] i, j, output logic [7:0] u);\n"
+                           "  assign i = I;\n"
+                           "  assign j = J;\n"
+                           "  assign u = U;\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign i = 5;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign j = 10;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign u = 4'd3;"), std::string::npos) << r.verilog;
+}
+
+// A concatenation of constants is one constant of the summed width. A
+// select with a constant index folds; one with a variable index is written
+// on a concatenation, the form a select may follow (A.8.4).
+TEST(PassesTransformation_ParamValue, concat_value_and_select)
+{
+    const auto r = resolve("module top(input logic [2:0] i, output logic [3:0] z,\n"
+                           "           output logic w, y);\n"
+                           "  localparam logic [15:0] C = {8'h11, 8'h01};\n"
+                           "  localparam logic [7:0] K = 8'hA5;\n"
+                           "  assign z = C[8+:4];\n"
+                           "  assign w = C[i];\n"
+                           "  assign y = K[i];\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign z = 4'h1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign w = { 16'h1101 }[i];"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign y = { 8'ha5 }[i];"), std::string::npos) << r.verilog;
+}
+
+// A value that folds only once a function is evaluated is cast to the
+// type first, and the cast folds with it.
+TEST(PassesTransformation_ParamValue, function_value)
+{
+    const auto r = resolve("module top(output logic [7:0] k);\n"
+                           "  function automatic logic [7:0] f(input logic [7:0] x);\n"
+                           "    f = x + 8'd200;\n"
+                           "  endfunction\n"
+                           "  localparam logic [3:0] K = f(8'd100);\n"
+                           "  assign k = {K, K};\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign k = { 4'd12, 4'd12 };"), std::string::npos) << r.verilog;
+}
+
+// A parameter that is kept stays a name in the parameters that read it:
+// its default is not their value. A typed one that reads it is cast.
+TEST(PassesTransformation_ParamValue, kept_parameter)
+{
+    auto params = std::make_shared<AST::ParamArg::List>();
+    params->push_back(std::make_shared<AST::ParamArg>(nullptr, "W"));
+    const auto r = resolve("module top #(parameter W = 8, parameter B = W * 2,\n"
+                           "             parameter logic [7:0] Q = W + 1)\n"
+                           "           (output logic [B-1:0] y, output logic [15:0] z);\n"
+                           "  assign y = '0;\n"
+                           "  assign z = {Q, 8'd0};\n"
+                           "endmodule\n",
+                           "top", params);
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("parameter W = 8"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("output logic [W*2-1:0] y"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign z = { 8'(W + 1), 8'd0 };"), std::string::npos) << r.verilog;
+}

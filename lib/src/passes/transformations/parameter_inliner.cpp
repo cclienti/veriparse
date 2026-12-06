@@ -3,6 +3,7 @@
 #include <veriparse/passes/transformations/parameter_inliner.hpp>
 #include <veriparse/passes/transformations/ast_replace.hpp>
 #include <veriparse/passes/transformations/unbased_unsized.hpp>
+#include <veriparse/passes/transformations/param_value.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/logger/logger.hpp>
 
@@ -41,16 +42,7 @@ int ParameterInliner::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         AST::Node::Ptr val = p->get_value();
         if(val) {
             const auto &var = AST::cast_to<AST::Rvalue>(val)->get_var();
-            bool keep_param = false;
-
-            if(m_paramlist_inst) {
-                auto search = std::find_if(
-                    std::begin(*m_paramlist_inst), std::end(*m_paramlist_inst),
-                    [&](const AST::ParamArg::Ptr &pinst) {
-                        return p->get_name() == pinst->get_name() && !pinst->get_value();
-                    });
-                keep_param = (search != std::end(*m_paramlist_inst));
-            }
+            const bool keep_param = is_kept(p->get_name());
 
             if(var && !keep_param) {
                 rmap[p->get_name()] = var;
@@ -69,6 +61,17 @@ int ParameterInliner::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     }
 
     return 0;
+}
+
+bool ParameterInliner::is_kept(const std::string &name) const
+{
+    if(!m_paramlist_inst) {
+        return false;
+    }
+    return std::any_of(m_paramlist_inst->cbegin(), m_paramlist_inst->cend(),
+                       [&name](const AST::ParamArg::Ptr &pinst) {
+                           return pinst->get_name() == name && !pinst->get_value();
+                       });
 }
 
 int ParameterInliner::resolve_paramlist()
@@ -128,6 +131,15 @@ int ParameterInliner::resolve_paramlist()
             if(literals && deferred.count(pa->get_name()) == 0) {
                 continue;
             }
+            // A parameter that is kept stays a name in the others: its
+            // value is whatever the module is later instantiated with.
+            if(is_kept(pa->get_name())) {
+                continue;
+            }
+            // Every parameter this one reads is declared before it and has
+            // been spread into it: its value can take the parameter's type.
+            ParamValue::convert(pa);
+            var = AST::cast_to<AST::Rvalue>(pa->get_value())->get_var();
             for(AST::Param::Ptr &pb : *m_paramlist) {
                 if(pa->get_name() != pb->get_name()) {
                     ASTReplace::replace_identifier(pb, pa->get_name(), var);

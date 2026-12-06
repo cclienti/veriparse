@@ -112,7 +112,7 @@ TEST(PassesTransformation_UnbasedUnsized, dependent_range)
                            "top");
     ASSERT_EQ(r.rc, 0) << r.log;
     EXPECT_NE(r.verilog.find("assign w = 4'hf;"), std::string::npos) << r.verilog;
-    EXPECT_NE(r.verilog.find("assign v = 4'hf;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign v = 8'hf;"), std::string::npos) << r.verilog;
 }
 
 // An instance override takes the width of the overridden parameter.

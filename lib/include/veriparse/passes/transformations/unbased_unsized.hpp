@@ -75,6 +75,15 @@ AST::Node::Ptr sized_to(const AST::UnbasedUnsizedConst::Ptr &lit, const AST::Dat
  */
 int size_param_value(const AST::Param::Ptr &param);
 
+/**
+ * @p expr as a value of the integral type @p type: `W'(expr)`, inside
+ * `signed'( )` for a signed type (§6.24.1). The width is a number when the
+ * packed ranges fold, an expression over them otherwise.
+ *
+ * @return nullptr when @p type is not integral or has a non-range dimension
+ */
+AST::Node::Ptr cast_to_type(const AST::Node::Ptr &expr, const AST::DataType::Ptr &type);
+
 } // namespace UnbasedUnsized
 
 } // namespace Transformations

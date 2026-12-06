@@ -5,6 +5,7 @@
 #include <veriparse/passes/transformations/expression_operators.hpp>
 #include <veriparse/passes/transformations/expression_operators_dispatcher.hpp>
 #include <veriparse/passes/transformations/unbased_unsized.hpp>
+#include <veriparse/passes/transformations/param_value.hpp>
 #include <veriparse/logger/logger.hpp>
 #include <veriparse/misc/math.hpp>
 #include <veriparse/AST/nodes.hpp>
@@ -146,6 +147,30 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_node(const AST::Node::Ptr node)
                 }
                 return evaluate_system_call(syscall_node->get_syscall(), args,
                                             syscall_node->get_filename(), syscall_node->get_line());
+            }
+        } else if(node->is_node_type(AST::NodeType::SizeCast)) {
+            // W'(expr) is what a W-bit vector holds once assigned the
+            // expression; the cast keeps the sign of its operand (IEEE
+            // 1800-2017 §6.24.1).
+            const auto &cast = AST::cast_to<AST::SizeCast>(node);
+            mpz_class width;
+            const AST::Node::Ptr expr = evaluate_node(cast->get_expr());
+            if(expr && expr->is_node_type(AST::NodeType::IntConstN) &&
+               evaluate_node(cast->get_size(), width) && width > 0 && width <= INT32_MAX) {
+                const auto &value = AST::cast_to<AST::IntConstN>(expr);
+                return ParamValue::to_width(value->get_value(), width.convert_to<std::uint64_t>(),
+                                            value->get_sign(), node, value->get_base());
+            }
+        } else if(node->is_node_type(AST::NodeType::SigningCast)) {
+            const auto &cast = AST::cast_to<AST::SigningCast>(node);
+            const AST::Node::Ptr expr = evaluate_node(cast->get_expr());
+            if(expr && expr->is_node_type(AST::NodeType::IntConstN)) {
+                const auto &value = AST::cast_to<AST::IntConstN>(expr);
+                const int size = value->get_size() < 0 ? 32 : value->get_size();
+                return ParamValue::to_width(value->get_value(), size,
+                                            cast->get_signing() ==
+                                                AST::SigningCast::SigningEnum::SIGNED,
+                                            node, value->get_base());
             }
         } else if(node->is_node_type(AST::NodeType::IntConstN)) {
             return node->clone();

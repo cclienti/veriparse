@@ -1330,11 +1330,29 @@ std::string VerilogGenerator::render_constcast(const AST::ConstCast::Ptr node) c
     return result;
 }
 
+std::string VerilogGenerator::select_operand_to_string(const AST::Node::Ptr &operand) const
+{
+    // A select applies to a name, or once to a concatenation (IEEE
+    // 1800-2017 A.8.4). Any other operand, such as the constant a parameter
+    // was inlined as, is written as a concatenation of itself.
+    AST::Node::Ptr root = operand;
+    while(root && root->is_node_category(AST::NodeType::Indirect)) {
+        root = AST::cast_to<AST::Indirect>(root)->get_var();
+    }
+    const std::string text = render(operand);
+    if(!operand || !root || root->is_node_type(AST::NodeType::Identifier) ||
+       operand->is_node_category(AST::NodeType::Concat) ||
+       operand->is_node_type(AST::NodeType::Repeat)) {
+        return text;
+    }
+    return "{ " + StringUtils::delete_surrounding_brackets(text) + " }";
+}
+
 std::string VerilogGenerator::render_partselect(const AST::Partselect::Ptr node) const
 {
     std::string result;
     if(node) {
-        std::string var = render(node->get_var());
+        std::string var = select_operand_to_string(node->get_var());
         std::string msb = StringUtils::remove_whitespace(
             StringUtils::delete_surrounding_brackets(render(node->get_msb())));
         std::string lsb = StringUtils::remove_whitespace(
@@ -1349,7 +1367,7 @@ VerilogGenerator::render_partselectplusindexed(const AST::PartselectPlusIndexed:
 {
     std::string result;
     if(node) {
-        std::string var = render(node->get_var());
+        std::string var = select_operand_to_string(node->get_var());
         std::string index = StringUtils::remove_whitespace(
             StringUtils::delete_surrounding_brackets(render(node->get_index())));
         std::string size = StringUtils::remove_whitespace(
@@ -1364,7 +1382,7 @@ VerilogGenerator::render_partselectminusindexed(const AST::PartselectMinusIndexe
 {
     std::string result;
     if(node) {
-        std::string var = render(node->get_var());
+        std::string var = select_operand_to_string(node->get_var());
         std::string index = StringUtils::remove_whitespace(
             StringUtils::delete_surrounding_brackets(render(node->get_index())));
         std::string size = StringUtils::remove_whitespace(
@@ -1378,7 +1396,7 @@ std::string VerilogGenerator::render_pointer(const AST::Pointer::Ptr node) const
 {
     std::string result;
     if(node) {
-        std::string var = render(node->get_var());
+        std::string var = select_operand_to_string(node->get_var());
         std::string ptr = StringUtils::delete_surrounding_brackets(render(node->get_ptr()));
         result = var + "[" + ptr + "]";
     }
