@@ -264,6 +264,7 @@ int LoopUnrolling::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     int ret;
 
     m_scope_map.clear();
+    m_plain_scopes.clear();
 
     ret = Analysis::UniqueDeclaration::analyze(node, m_scope_declared);
     if(ret) {
@@ -529,6 +530,9 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
             LOG_ERROR_N(node) << "error during scope mapping";
             return 1;
         }
+        if(scope_state.empty() || m_plain_scopes.count(scope_state)) {
+            m_plain_scopes.insert(new_scope_state);
+        }
     }
 
     // Descending into a conditional: its branches are the ARMS of one
@@ -637,7 +641,13 @@ int LoopUnrolling::rename_scoped_identifiers(AST::Node::Ptr node, AST::Node::Ptr
         if(scope) {
             const auto scope_str = Generators::VerilogGenerator().render(scope);
             auto itfind = m_scope_map.find(scope_str);
-            if(itfind != m_scope_map.end()) {
+            if(m_plain_scopes.count(scope_str)) {
+                // The block was not unrolled: it is still there with its
+                // declarations, and the reference still names it.
+                LOG_DEBUG_N(node) << "scope " << scope_str
+                                  << " is a block outside any unrolled loop; reference left "
+                                  << "as written";
+            } else if(itfind != m_scope_map.end()) {
                 identifier->set_hier(nullptr);
                 const auto new_name = identifier->get_name() + itfind->second;
                 identifier->set_name(new_name);

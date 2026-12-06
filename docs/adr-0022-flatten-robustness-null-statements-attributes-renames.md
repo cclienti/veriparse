@@ -112,7 +112,7 @@ name adjuster hook to support this; without one they behave as before.
 |---|---|---|
 | `for (int i = 0; …)` over a non-constant bound (not unrolled) | **closed by ADR-0024**: the loop records its header declaration | — |
 | an attribute on an instance (`(* dont_touch *) ch u (…)`) | carried onto the first item the instance flattens to | drop or re-attach per item |
-| a hierarchical reference into a named block of an instance (`u.blk.tmp`) | not resolved; rejected by `OutputCheck` | hierarchical resolution through block scopes |
+| a hierarchical reference into a named block of an instance (`u.blk.tmp`) | **closed by ADR-0025** | — |
 | a non-blocking assignment directly in a task body, without `begin`/`end` | parse error | grammar |
 | `assert (…) else …` action blocks | **closed by ADR-0023**: immediate assertions are parsed | — |
 | two declarations of one name in the output from another cause | not detected | a duplicate rule in `OutputCheck` |

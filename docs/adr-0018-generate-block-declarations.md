@@ -85,9 +85,8 @@ for one of them.
   f already declared"). Tracked by
   `KnownGap_ModuleFlattener.DISABLED_generate_block_function`.
 - A hierarchical reference into a conditional generate block (`blk.x`),
-  from inside the block or from the module, is not rewritten; it did not
-  resolve before either (both flatten to an undeclared name). Tracked by
-  `KnownGap_ModuleFlattener.DISABLED_generate_block_hierarchical_name`.
+  from inside the block or from the module, follows the declaration to
+  its new name (ADR-0025 §3).
 
 ## 4. Alternatives rejected
 

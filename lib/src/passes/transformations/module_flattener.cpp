@@ -34,12 +34,16 @@ public:
      * @brief Check if the scoped identifier corresponds to an instance
      * hierarchy.
      *
+     * @param consumed the number of leading labels that name instances.
+     * The labels left over, if any, name scopes inside the last instance
+     * (a named block, a kept instance).
      * @param error set when the reference names a split instance array but
      * carries a non-constant index, so it cannot be flattened.
      */
     bool match_scope(const AST::Identifier::Ptr &identifier, std::string &matched,
-                     bool &error) const
+                     std::size_t &consumed, bool &error) const
     {
+        consumed = 0;
         auto scope = identifier->get_hier();
         if(!scope) {
             return false;
@@ -83,6 +87,7 @@ public:
                     found = true;
                     // Increment the iterator to check the next label
                     ++labelit;
+                    ++consumed;
                     // The child becomes the new node
                     node = static_cast<const InstTreeNode *>(child.get());
                     // Update the string that will be used to replace the
@@ -96,9 +101,10 @@ public:
                 }
             }
 
-            // Return if it does not match
+            // A label that names no instance ends the instance path: the
+            // reference goes on into a scope of the last instance matched.
             if(!found) {
-                return false;
+                return consumed != 0;
             }
         }
 
@@ -889,11 +895,39 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
         const auto &tree = static_cast<const InstTreeNode &>(*m_instance_tree);
         std::string matched;
         bool error = false;
-        if(tree.match_scope(identifier, matched, error)) {
-            identifier->set_hier(nullptr);
-            matched += "_" + identifier->get_name();
-            const auto moved = m_moved.find(matched);
-            identifier->set_name(moved == m_moved.end() ? matched : moved->second);
+        std::size_t consumed = 0;
+        if(tree.match_scope(identifier, matched, consumed, error)) {
+            const auto flat_name = [this](const std::string &path_name) {
+                const auto moved = m_moved.find(path_name);
+                return moved == m_moved.end() ? path_name : moved->second;
+            };
+            if(consumed == labellist->size()) {
+                identifier->set_hier(nullptr);
+                identifier->set_name(flat_name(matched + "_" + identifier->get_name()));
+            } else {
+                // The path goes on into a scope the instance declares. A
+                // generate block was dissolved when its module was resolved
+                // (ADR-0018): its declaration is a flat name of the
+                // instance. Any other scope (a named block, a kept
+                // instance) is still there: the path is kept, each of its
+                // names prefixed like every name of the instance.
+                const std::string dissolved = flat_name(
+                    matched + "_" + labellist->back()->get_name() + "__" + identifier->get_name());
+                if(!labellist->back()->get_loop() &&
+                   Analysis::UniqueDeclaration::identifier_declaration_exists(dissolved,
+                                                                              m_declared)) {
+                    identifier->set_hier(nullptr);
+                    identifier->set_name(dissolved);
+                } else {
+                    for(std::size_t i = 0; i < consumed; ++i) {
+                        labellist->pop_front();
+                    }
+                    for(const auto &inner : *labellist) {
+                        inner->set_name(flat_name(matched + "_" + inner->get_name()));
+                    }
+                    identifier->set_name(flat_name(matched + "_" + identifier->get_name()));
+                }
+            }
         } else if(error) {
             LOG_ERROR_N(identifier)
                 << "hierarchical reference '" << identifier->get_name()

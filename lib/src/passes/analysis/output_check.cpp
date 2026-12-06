@@ -6,6 +6,7 @@
 #include <veriparse/AST/nodes.hpp>
 #include <veriparse/logger/logger.hpp>
 
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -36,6 +37,7 @@ class OutputChecker
 public:
     int run(const AST::Node::Ptr &node)
     {
+        collect_blocks(node);
         walk(node, false);
         return m_violations;
     }
@@ -146,6 +148,62 @@ private:
         }
     }
 
+    /// Record what each named block declares, for the names a hierarchical
+    /// path reaches through it. Blocks sharing a name are merged, which
+    /// over-approximates and never rejects a legal reference.
+    void collect_blocks(const AST::Node::Ptr &node)
+    {
+        if(!node) {
+            return;
+        }
+        std::string name;
+        AST::Node::ListPtr statements;
+        if(node->is_node_type(AST::NodeType::Block)) {
+            name = AST::cast_to<AST::Block>(node)->get_scope();
+            statements = AST::cast_to<AST::Block>(node)->get_statements();
+        } else if(node->is_node_type(AST::NodeType::ParallelBlock)) {
+            name = AST::cast_to<AST::ParallelBlock>(node)->get_scope();
+            statements = AST::cast_to<AST::ParallelBlock>(node)->get_statements();
+        }
+        if(!name.empty()) {
+            Scope &members = m_blocks[name];
+            bind_items(members, statements);
+            if(statements) {
+                for(const AST::Node::Ptr &item : *statements) {
+                    bind_scope_names(members, item);
+                }
+            }
+        }
+        const AST::Node::ListPtr children = node->get_children();
+        if(children) {
+            for(const AST::Node::Ptr &child : *children) {
+                collect_blocks(child);
+            }
+        }
+    }
+
+    /// Follow a hierarchical path through the named blocks it names: each
+    /// step must be declared by the block before it. A step through
+    /// anything else (a kept instance) ends the check.
+    void check_path(const AST::Identifier::Ptr &ident)
+    {
+        const auto &labels = ident->get_hier()->get_labellist();
+        for(auto it = labels->cbegin(); it != labels->cend(); ++it) {
+            const auto block = m_blocks.find((*it)->get_name());
+            if(block == m_blocks.end()) {
+                return;
+            }
+            const auto next = std::next(it);
+            const std::string &member =
+                next == labels->cend() ? ident->get_name() : (*next)->get_name();
+            if(block->second.count(member) == 0) {
+                fail(ident, std::string() + "'" + member + "' is not declared in block '" +
+                                (*it)->get_name() + "' of the output");
+                return;
+            }
+        }
+    }
+
     static void bind_scope_name(Scope &scope, const std::string &name)
     {
         if(!name.empty()) {
@@ -228,6 +286,13 @@ private:
             switch(loop->get_var_decl()) {
             case AST::ForStatement::Var_declEnum::GENVAR:
                 scope[var->get_name()] = Kind::constant;
+                break;
+            case AST::ForStatement::Var_declEnum::INT:
+            case AST::ForStatement::Var_declEnum::INTEGER:
+                scope[var->get_name()] = Kind::value;
+                break;
+            default:
+                break;
             }
         }
         walk_in_scope(std::move(scope), loop);
@@ -251,6 +316,9 @@ private:
         } else if(constant && !is_hier && *kind == Kind::value) {
             fail(ident,
                  std::string() + "'" + root + "' is not a constant, in a cast size or a dimension");
+        }
+        if(kind && is_hier && *kind == Kind::scope) {
+            check_path(ident);
         }
     }
 
@@ -286,13 +354,6 @@ private:
             break;
         }
         case AST::NodeType::Task: {
-                break;
-            case AST::ForStatement::Var_declEnum::INT:
-            case AST::ForStatement::Var_declEnum::INTEGER:
-                scope[var->get_name()] = Kind::value;
-                break;
-            default:
-                break;
             const auto &task = AST::cast_to<AST::Task>(node);
             walk_subroutine(node, task->get_name(), task->get_args(), task->get_statements());
             break;
@@ -360,6 +421,8 @@ private:
 private:
     std::vector<Scope> m_scopes;
     int m_violations{0};
+    /// Named block → the names it declares.
+    std::map<std::string, Scope> m_blocks;
 };
 
 } // namespace

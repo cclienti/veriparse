@@ -60,6 +60,15 @@ private:
     // is walked anew; its block is renamed once. Owning the blocks keeps a
     // freed block's address from being taken for one already renamed.
     std::set<AST::Node::Ptr> m_localized;
+
+    /// The named generate blocks dissolved so far: block name → the new
+    /// name of each declaration it held. A name dissolved more than once is
+    /// ambiguous and maps to nothing.
+    std::map<std::string, std::map<std::string, std::string>> m_dissolved;
+    std::set<std::string> m_ambiguous;
+
+    /// Rewrites the hierarchical names that go through a dissolved block.
+    void rename_block_references(const AST::Node::Ptr &node) const;
 };
 
 } // namespace Transformations

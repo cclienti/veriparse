@@ -48,14 +48,16 @@ check that shares the resolver's code shares its blind spots.
 | module / interface | parameters, ports (ANSI and non-ANSI), body declarations, the items of an inline enum, functions, tasks, genvars |
 | function / task | its own name (the implicit return variable), arguments (ANSI and non-ANSI), local declarations |
 | `begin`/`end`, `fork`/`join` | local declarations |
-| `for` loop | nothing: see below |
+| `for` loop | the variable its header declares (ADR-0024) |
 
-**Loop variables.** `for (int i = 0; …)` and `for (genvar i = 0; …)` carry
-no declaration node, so a loop that is still in the output (its bound was
-not constant) has lost its variable's declaration. The loop is reported
-once: `loop variable 'i' has no declaration in the output: a loop that is
-not unrolled must declare its variable outside its header`. A loop over a
-variable declared outside its header is fine.
+**Loop variables.** A loop records the variable its header declares
+(`for (int i = 0; …)`, ADR-0024), and the check binds it inside the loop. A
+loop over any other variable needs a declaration around it, like any name.
+
+**Paths through named blocks.** A hierarchical name is bound from its first
+label; when that label and the following ones name blocks, each step must
+be declared by the block before it (ADR-0025):
+`'gone' is not declared in block 'blk' of the output`.
 
 A generate region and an attribute list (`(* … *)`) are not scopes: what
 they hold binds in the enclosing scope (§27.3).
@@ -109,7 +111,7 @@ and now fail loudly.
 | ranged enum items (`{PER_V[3]}`) are not inlined | `package_inliner_enum_ranged.sv` |
 | a hierarchical reference into a child (`u1.v`) is rewritten while the child's declaration is dropped | `fsm_task_hier0.sv` |
 | an empty `begin end` under a case item is printed as a bare `default:` — invalid text from a valid tree, not seen by this check (§4) — **fixed** | TCP/UDP endpoints (generator) |
-| a kept `for (int i = 0; …)` loop loses the declaration of `i` | any loop over a non-constant bound |
+| a kept `for (int i = 0; …)` loop loses the declaration of `i` — **fixed** (ADR-0024) | any loop over a non-constant bound |
 
 Two more gaps stopped the endpoint designs before flattening, with an error
 already: a null statement as a case item (`default: ;`) did not parse, and
@@ -120,7 +122,8 @@ an attribute on a declaration in a module that has instances failed with
 
 - `test_output_check`: `output_check_ok0` (every binding form of §3 in one
   accepted module), `output_check_undeclared0`, `output_check_type0`,
-  `output_check_const0`, `output_check_loop0` (one fixture per rule,
-  violations counted).
+  `output_check_const0`, `output_check_path0` (one fixture per rule,
+  violations counted), `output_check_loop0` (a kept header-declared loop is
+  accepted).
 - `test_veriflat_output_check` (CLI): non-zero exit, the reason in the log,
   no output file.

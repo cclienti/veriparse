@@ -132,7 +132,8 @@ run and no output file is written.
 
 - Every identifier, function call and task call binds to a declaration
   visible from where it is written; a hierarchical name binds from its first
-  label (a named block or an instance).
+  label (a named block or an instance), and a path through named blocks
+  ends on a name the last block declares (ADR-0025).
 - No typedef, type name, type parameter, import or package-scoped name is
   left.
 - A cast size and a dimension read constants only: parameters, genvars,
@@ -223,6 +224,9 @@ Evaluates `if`/`case` conditions that are constant after folding and replaces th
 - Depends on `ExpressionEvaluation`.
 - Accepts an optional `FunctionMap`.
 - A `case` item `'0`/`'1` takes the width of the longest of the case expression and the items (§12.5, ADR-0019); an item that does not evaluate leaves the `case` unresolved rather than selecting `default`.
+- A hierarchical name through a dissolved generate block follows the
+  declaration to its new name: `blk.x` becomes `blk__x`, and a longer path
+  loses the dissolved label (ADR-0025 §3).
 - Dissolving the selected block of a generate conditional moves its
   declarations into the enclosing scope, so they are renamed after the
   block first — `blk__x`, or `genblk<n>__x` for an unnamed block (the
@@ -266,6 +270,10 @@ Statically unrolls `for` loops whose bounds and step are constant, and
   using either in a shape the lowering does not cover, is **not** unrolled —
   the pass warns and leaves the loop intact (the mixed/nested forms deferred
   by ADR-0005 §3.2.1).
+- A loop that is left intact keeps the variable its header declares
+  (`ForStatement.var_decl`, ADR-0024).
+- A hierarchical name into a named block that stands outside every
+  unrolled loop is left as written (ADR-0025 §2).
 - A loop marked `(* veriparse_no_unroll *)` is left rolled deliberately: the
   attribute hands it to a downstream behavioural lowering (ADR-0014 §7.2).
 - Renames loop-body variables with a unique suffix per iteration to avoid
@@ -503,6 +511,10 @@ Flattens a module hierarchy by inlining all sub-module instances.
 - Every instance name (port, signal, function, task, block) is prefixed with
   the instance name; one the enclosing module already uses is moved to a
   fresh unique name, and hierarchical references follow the move (ADR-0022 §5).
+- A hierarchical name may go on past the instance path into a scope of the
+  instance: `u.g.w` reaches the declaration of a dissolved generate block
+  (`u_g__w`), `u.blk.tmp` a named block that is still there (`u_blk.u_tmp`)
+  (ADR-0025 §4).
 - Handles `defparam`.
 - Optionally runs dead-code elimination after flattening.
 - Builds an instance tree (`TreeNode`) recording the full hierarchy; the
