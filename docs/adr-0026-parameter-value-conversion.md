@@ -10,7 +10,7 @@
   §6.24.1 (cast operator), §5.7.1 (integer literal constants), §11.4.12
   (concatenation), Table 11-2 (operator precedence), A.8.4 (`primary`);
   IEEE 1364-2005 A.8.4. Checked against `docs/1800-2017.pdf` and
-  `docs/IEEE.1364-2005.pdf` (2026-12-06).
+  IEEE 1364-2005 (2026-12-06).
 - **Extends**: ADR-0019 §"parameters" (the same rule, there for unbased
   unsized literals only). **Amends**: ADR-0020 §5 (the `$bits` of a typed
   parameter row is closed).
