@@ -78,9 +78,12 @@ private:
      * Return necessary items (declaration and assignation) to
      * flatten the instantiated module.
      *
+     * @param renamed receives each port name moved aside to stay unique,
+     * against its new name.
      * @return nullptr on error
      */
-    AST::Node::ListPtr bind(const AST::Instance::Ptr &instance, const AST::Module::Ptr &module);
+    AST::Node::ListPtr bind(const AST::Instance::Ptr &instance, const AST::Module::Ptr &module,
+                            std::map<std::string, std::string> &renamed);
 
     /**
      * @brief Check that instantiated port value is a wire or composed
@@ -128,10 +131,6 @@ private:
     std::map<std::string, AST::Declaration::Ptr> m_var_type_map;
     Analysis::UniqueDeclaration::IdentifierSet m_declared;
 
-    /// Names moved aside to stay unique, keyed by the name the instance
-    /// path gives them (`u_t` for `u.t`): a hierarchical reference
-    /// resolves through it.
-    std::map<std::string, std::string> m_moved;
     std::unordered_multimap<std::string, AST::Defparamlist::Ptr> m_defparams;
     TreeNode::Ptr m_instance_tree;
 };
