@@ -4279,6 +4279,19 @@ YAML::Node YAMLGenerator::render_forstatement(const AST::ForStatement::Ptr node)
 
         content["filename"] = node->get_filename();
         content["line"] = node->get_line();
+        switch(node->get_var_decl()) {
+        case Veriparse::AST::ForStatement::Var_declEnum::NONE:
+            content["var_decl"] = "NONE";
+            break;
+        case Veriparse::AST::ForStatement::Var_declEnum::GENVAR:
+            content["var_decl"] = "GENVAR";
+            break;
+        case Veriparse::AST::ForStatement::Var_declEnum::INT:
+            content["var_decl"] = "INT";
+            break;
+        default:
+            content["var_decl"] = "INTEGER";
+        }
 
         content["pre"] = render(node->get_pre());
 

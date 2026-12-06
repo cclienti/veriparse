@@ -760,8 +760,13 @@ RepeatStatement:
     times: Node
     statement: Node
 
+# `var_decl` records a loop variable declared in the header (IEEE 1800-2017
+# A.6.8 for_variable_declaration, A.4.2 genvar_initialization): `pre` then
+# assigns a name the loop itself declares, local to the loop (§12.7.1).
+# NONE: `pre` assigns a variable declared outside the loop.
 ForStatement:
   properties:
+    var_decl: enum(NONE, GENVAR, INT, INTEGER)
   children:
     pre: BlockingSubstitution
     cond: Node

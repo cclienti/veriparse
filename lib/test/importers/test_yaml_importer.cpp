@@ -3511,7 +3511,8 @@ TEST(YAMLImporter, ForStatement)
                     "  pre:\n"
                     "  cond:\n"
                     "  post:\n"
-                    "  statement:\n");
+                    "  statement:\n"
+                    "  var_decl: INTEGER\n");
 
     AST::Node::Ptr ast = Importers::YAMLImporter().import(str);
     YAML::Node yaml = Generators::YAMLGenerator().render(ast);
@@ -3523,6 +3524,8 @@ TEST(YAMLImporter, ForStatement)
     ASSERT_TRUE(yaml["ForStatement"]["cond"]);
     ASSERT_TRUE(yaml["ForStatement"]["post"]);
     ASSERT_TRUE(yaml["ForStatement"]["statement"]);
+    ASSERT_TRUE(yaml["ForStatement"]["var_decl"].as<AST::ForStatement::Var_declEnum>() ==
+                AST::ForStatement::Var_declEnum::INTEGER);
 }
 
 TEST(YAMLImporter, WhileStatement)

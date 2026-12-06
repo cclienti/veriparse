@@ -1958,7 +1958,23 @@ std::string VerilogGenerator::render_forstatement(const AST::ForStatement::Ptr n
             StringUtils::remove_last_semicolon(StringUtils::remove_whitespace(render(post)));
         std::string stmt_str = statement_or_null_to_string(stmt);
 
-        result = "for(" + pre_str + " " + cond_str + "; " + post_str + ")" + stmt_str;
+        // A variable the header declares is written back with its keyword.
+        std::string decl_str;
+        switch(node->get_var_decl()) {
+        case AST::ForStatement::Var_declEnum::GENVAR:
+            decl_str = "genvar ";
+            break;
+        case AST::ForStatement::Var_declEnum::INT:
+            decl_str = "int ";
+            break;
+        case AST::ForStatement::Var_declEnum::INTEGER:
+            decl_str = "integer ";
+            break;
+        default:
+            break;
+        }
+
+        result = "for(" + decl_str + pre_str + " " + cond_str + "; " + post_str + ")" + stmt_str;
     }
     return result;
 }
@@ -2472,6 +2488,21 @@ std::string VerilogGenerator::render_break(const AST::Break::Ptr node) const
     return node ? "break" : "";
 }
 
+std::string VerilogGenerator::render_immediateassert(const AST::ImmediateAssert::Ptr node) const
+{
+    return immediate_assertion_to_string("assert", node);
+}
+
+std::string VerilogGenerator::render_immediateassume(const AST::ImmediateAssume::Ptr node) const
+{
+    return immediate_assertion_to_string("assume", node);
+}
+
+std::string VerilogGenerator::render_immediatecover(const AST::ImmediateCover::Ptr node) const
+{
+    return immediate_assertion_to_string("cover", node);
+}
+
 std::string VerilogGenerator::render_continue(const AST::Continue::Ptr node) const
 {
     return node ? "continue" : "";
@@ -2487,21 +2518,6 @@ std::string VerilogGenerator::render_parallelblock(const AST::ParallelBlock::Ptr
         if(scope.size() > 0) {
             result += ": " + StringUtils::escape(scope);
         }
-
-std::string VerilogGenerator::render_immediateassert(const AST::ImmediateAssert::Ptr node) const
-{
-    return immediate_assertion_to_string("assert", node);
-}
-
-std::string VerilogGenerator::render_immediateassume(const AST::ImmediateAssume::Ptr node) const
-{
-    return immediate_assertion_to_string("assume", node);
-}
-
-std::string VerilogGenerator::render_immediatecover(const AST::ImmediateCover::Ptr node) const
-{
-    return immediate_assertion_to_string("cover", node);
-}
 
         result += "\n";
 
@@ -2591,22 +2607,6 @@ std::string VerilogGenerator::identifier_to_string(const AST::Identifier::Ptr no
     return result;
 }
 
-std::string VerilogGenerator::procedure_body_to_string(AST::Node::Ptr stmt) const
-{
-    // A procedure takes a statement, never the null statement (IEEE
-    // 1800-2017 A.6.2): an absent body is an empty block.
-    const std::string result = block_or_single_statement_to_string(stmt);
-    return result.empty() ? " begin\nend" : result;
-}
-
-std::string VerilogGenerator::statement_or_null_to_string(AST::Node::Ptr stmt) const
-{
-    // Where the syntax requires a statement, an absent one is the null
-    // statement (IEEE 1800-2017 A.6.4 statement_or_null).
-    const std::string result = block_or_single_statement_to_string(stmt);
-    return result.empty() ? ";" : result;
-}
-
 std::string
 VerilogGenerator::immediate_assertion_to_string(const std::string &keyword,
                                                 const AST::ImmediateAssertion::Ptr node) const
@@ -2647,6 +2647,22 @@ VerilogGenerator::immediate_assertion_to_string(const std::string &keyword,
         }
     }
     return result;
+}
+
+std::string VerilogGenerator::procedure_body_to_string(AST::Node::Ptr stmt) const
+{
+    // A procedure takes a statement, never the null statement (IEEE
+    // 1800-2017 A.6.2): an absent body is an empty block.
+    const std::string result = block_or_single_statement_to_string(stmt);
+    return result.empty() ? " begin\nend" : result;
+}
+
+std::string VerilogGenerator::statement_or_null_to_string(AST::Node::Ptr stmt) const
+{
+    // Where the syntax requires a statement, an absent one is the null
+    // statement (IEEE 1800-2017 A.6.4 statement_or_null).
+    const std::string result = block_or_single_statement_to_string(stmt);
+    return result.empty() ? ";" : result;
 }
 
 std::string VerilogGenerator::block_or_single_statement_to_string(AST::Node::Ptr stmt) const

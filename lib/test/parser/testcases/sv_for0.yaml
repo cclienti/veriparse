@@ -12,6 +12,7 @@ Source:
           name: sv_for0
           lifetime: NONE
           default_nettype: WIRE
+          timescale: ''
           params:
           - Param:
               filename: ../../test/parser/testcases/sv_for0.sv
@@ -179,6 +180,7 @@ Source:
                           name: clk
                           hier:
                             HierName: null
+                      condition: null
                   - Sens:
                       filename: ../../test/parser/testcases/sv_for0.sv
                       line: 9
@@ -190,6 +192,7 @@ Source:
                           name: rst_n
                           hier:
                             HierName: null
+                      condition: null
               statement:
                 Block:
                   filename: ../../test/parser/testcases/sv_for0.sv
@@ -219,6 +222,7 @@ Source:
                           - ForStatement:
                               filename: ../../test/parser/testcases/sv_for0.sv
                               line: 11
+                              var_decl: INT
                               pre:
                                 BlockingSubstitution:
                                   filename: ../../test/parser/testcases/sv_for0.sv
@@ -366,6 +370,7 @@ Source:
                           - ForStatement:
                               filename: ../../test/parser/testcases/sv_for0.sv
                               line: 15
+                              var_decl: INT
                               pre:
                                 BlockingSubstitution:
                                   filename: ../../test/parser/testcases/sv_for0.sv

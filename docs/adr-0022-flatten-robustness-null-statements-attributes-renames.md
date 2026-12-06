@@ -110,7 +110,7 @@ name adjuster hook to support this; without one they behave as before.
 
 | Gap | Behavior | Future home |
 |---|---|---|
-| `for (int i = 0; …)` over a non-constant bound (not unrolled) | the header declaration is not stored, so the loop variable is undeclared in the output; rejected by `OutputCheck` (ADR-0021) | a declaration child on `ForStatement` |
+| `for (int i = 0; …)` over a non-constant bound (not unrolled) | **closed by ADR-0024**: the loop records its header declaration | — |
 | an attribute on an instance (`(* dont_touch *) ch u (…)`) | carried onto the first item the instance flattens to | drop or re-attach per item |
 | a hierarchical reference into a named block of an instance (`u.blk.tmp`) | not resolved; rejected by `OutputCheck` | hierarchical resolution through block scopes |
 | a non-blocking assignment directly in a task body, without `begin`/`end` | parse error | grammar |

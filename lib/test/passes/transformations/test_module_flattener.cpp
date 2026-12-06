@@ -331,6 +331,8 @@ TEST(PassesTransformation_ModuleFlattener, header_localparam0) { TEST_CORE_SV; }
 TEST(PassesTransformation_ModuleFlattener, rename_collision0) { TEST_CORE_SV; }
 // Immediate assertions are carried through flattening (ADR-0023).
 TEST(PassesTransformation_ModuleFlattener, assert0) { TEST_CORE_SV; }
+// A loop that is not unrolled keeps its header declaration (ADR-0024).
+TEST(PassesTransformation_ModuleFlattener, for_kept0) { TEST_CORE_SV; }
 // Typedef error catalogue (ADR-0009 §10).
 TEST(PassesTransformation_ModuleFlattener, tdef_err_unknown0) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ModuleFlattener, tdef_err_order0) { TEST_ERROR_SV; }
