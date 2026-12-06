@@ -5,6 +5,8 @@
 
 #include <veriparse/AST/nodes.hpp>
 #include <veriparse/passes/transformations/transformation_base.hpp>
+#include <map>
+#include <set>
 #include <string>
 
 namespace Veriparse
@@ -18,6 +20,11 @@ class LocalparamInliner : public TransformationBase
 {
 public:
     LocalparamInliner();
+
+    /**
+     * @return the parameters the last run replaced by their value
+     */
+    const std::map<std::string, AST::Node::Ptr> &inlined() const { return m_inlined; }
 
 private:
     /**
@@ -47,6 +54,10 @@ private:
 
 private:
     AST::Param::ListPtr m_localparamlist;
+    /// The localparams that stay declared: their type cannot be given to
+    /// their value here (ADR-0026).
+    std::set<std::string> m_declared;
+    std::map<std::string, AST::Node::Ptr> m_inlined;
 };
 
 } // namespace Transformations

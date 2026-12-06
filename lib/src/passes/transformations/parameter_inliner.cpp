@@ -42,7 +42,7 @@ int ParameterInliner::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         AST::Node::Ptr val = p->get_value();
         if(val) {
             const auto &var = AST::cast_to<AST::Rvalue>(val)->get_var();
-            const bool keep_param = is_kept(p->get_name());
+            const bool keep_param = is_kept(p->get_name()) || m_declared.count(p->get_name()) != 0;
 
             if(var && !keep_param) {
                 rmap[p->get_name()] = var;
@@ -51,6 +51,7 @@ int ParameterInliner::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     }
 
     ASTReplace::replace_identifier(node, rmap, parent);
+    m_inlined = rmap;
 
     // We does not know what parameter match in the
     // replace_identifier. This is not completely safe to
@@ -60,7 +61,7 @@ int ParameterInliner::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         remove_parameter(node, elt.first, parent);
     }
 
-    return 0;
+    return declare_local(node);
 }
 
 bool ParameterInliner::is_kept(const std::string &name) const
@@ -72,6 +73,56 @@ bool ParameterInliner::is_kept(const std::string &name) const
                        [&name](const AST::ParamArg::Ptr &pinst) {
                            return pinst->get_name() == name && !pinst->get_value();
                        });
+}
+
+int ParameterInliner::declare_local(const AST::Node::Ptr &node)
+{
+    if(m_declared.empty() || !node) {
+        return 0;
+    }
+    if(!node->is_node_type(AST::NodeType::Module)) {
+        if(node->is_node_type(AST::NodeType::Source) ||
+           node->is_node_type(AST::NodeType::Description)) {
+            const AST::Node::ListPtr children = node->get_children();
+            for(const AST::Node::Ptr &child : *children) {
+                declare_local(child);
+            }
+        }
+        return 0;
+    }
+
+    // The parameter has its value: it is a localparam from here on.
+    for(const AST::Param::Ptr &param : *m_paramlist) {
+        if(m_declared.count(param->get_name()) != 0) {
+            param->set_is_local(true);
+        }
+    }
+
+    // One of the parameter port list goes first among the items: the list
+    // holds no localparam in Verilog-1364.
+    const auto &module = AST::cast_to<AST::Module>(node);
+    const AST::Declaration::ListPtr header = module->get_params();
+    if(!header) {
+        return 0;
+    }
+    AST::Node::ListPtr items = module->get_items();
+    if(!items) {
+        items = std::make_shared<AST::Node::List>();
+        module->set_items(items);
+    }
+    auto at = items->begin();
+    for(auto it = header->begin(); it != header->end();) {
+        if((*it)->is_node_type(AST::NodeType::Param) && m_declared.count((*it)->get_name()) != 0) {
+            at = std::next(items->insert(at, *it));
+            it = header->erase(it);
+        } else {
+            ++it;
+        }
+    }
+    if(header->empty()) {
+        module->set_params(nullptr);
+    }
+    return 0;
 }
 
 int ParameterInliner::resolve_paramlist()
@@ -138,7 +189,11 @@ int ParameterInliner::resolve_paramlist()
             }
             // Every parameter this one reads is declared before it and has
             // been spread into it: its value can take the parameter's type.
-            ParamValue::convert(pa);
+            // One that cannot stays declared, and a name in the others.
+            if(m_declared.count(pa->get_name()) != 0 || ParamValue::convert(pa)) {
+                m_declared.insert(pa->get_name());
+                continue;
+            }
             var = AST::cast_to<AST::Rvalue>(pa->get_value())->get_var();
             for(AST::Param::Ptr &pb : *m_paramlist) {
                 if(pa->get_name() != pb->get_name()) {

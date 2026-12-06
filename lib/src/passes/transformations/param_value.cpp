@@ -105,6 +105,25 @@ AST::IntConstN::Ptr fold(const AST::Node::Ptr &node)
     return to_width(value, width, false, node, base);
 }
 
+// True when @p node reads a name: a parameter that is kept, the only names
+// left in a parameter once the others were spread into it.
+bool reads_name(const AST::Node::Ptr &node)
+{
+    if(!node) {
+        return false;
+    }
+    if(node->is_node_type(AST::NodeType::Identifier)) {
+        return true;
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        if(reads_name(child)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool fits_int(const mpz_class &value)
 {
     return value >= mpz_class(INT32_MIN) && value <= mpz_class(INT32_MAX);
@@ -131,19 +150,19 @@ AST::IntConstN::Ptr to_width(const mpz_class &value, std::uint64_t width, bool i
                                             where->get_filename(), where->get_line());
 }
 
-void convert(const AST::Param::Ptr &param)
+bool convert(const AST::Param::Ptr &param)
 {
     if(!param || !param->get_value() || !param->get_value()->is_node_type(AST::NodeType::Rvalue)) {
-        return;
+        return false;
     }
     if(param->get_unpacked_dims() && !param->get_unpacked_dims()->empty()) {
-        return;
+        return false;
     }
     const auto &rvalue = AST::cast_to<AST::Rvalue>(param->get_value());
     const AST::Node::Ptr var = rvalue->get_var();
     const auto &type = param->get_type();
     if(!var || !type) {
-        return;
+        return false;
     }
 
     const AST::IntConstN::Ptr number = fold(var);
@@ -156,26 +175,26 @@ void convert(const AST::Param::Ptr &param)
             rvalue->set_var(
                 to_width(number->get_value(), number->get_size(), true, var, number->get_base()));
         }
-        return;
+        return false;
     }
 
     std::uint64_t width = 0;
     std::uint64_t base_width = 0;
     bool is_signed = false;
     if(!Analysis::Dimensions::integral_base(type, base_width, is_signed)) {
-        return;
+        return false;
     }
 
     if(number && UnbasedUnsized::type_width(type, width, is_signed)) {
         if(is_int(type) && number->get_size() < 0 && fits_int(number->get_value())) {
             rvalue->set_var(number);
-            return;
+            return false;
         }
         const auto sized = to_width(number->get_value(), width, is_signed, var, number->get_base());
         if(sized) {
             rvalue->set_var(sized);
         }
-        return;
+        return false;
     }
 
     // The value or the range does not fold here: one of them reads a
@@ -183,25 +202,31 @@ void convert(const AST::Param::Ptr &param)
     // literal that does not fold (x, z, a string, a real) is left to the
     // declaration's own conversion rules.
     if((!number && var->is_node_category(AST::NodeType::Constant)) || is_int(type)) {
-        return;
+        return false;
     }
     // Already cast to the parameter's type, to size its unbased unsized
     // literals.
     if(var->is_node_category(AST::NodeType::Cast)) {
-        return;
+        return false;
     }
     if(is_sv_keyword_type(type)) {
         const auto cast = UnbasedUnsized::cast_to_type(var, type);
         if(cast) {
             rvalue->set_var(cast);
-            return;
+            return false;
         }
+    }
+    // The type cannot be given to the value here and no cast can be
+    // written: the declaration does the conversion, where it stands.
+    if(reads_name(var) || reads_name(type)) {
+        return true;
     }
     LOG_WARNING_N(param)
         << "parameter '" << param->get_name()
         << "': its value or its range is not constant here; it is inlined as written, "
            "without the conversion to the parameter's type "
            "(IEEE 1800-2017 §6.20.2)";
+    return false;
 }
 
 } // namespace ParamValue

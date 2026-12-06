@@ -5,6 +5,8 @@
 
 #include <veriparse/AST/nodes.hpp>
 #include <veriparse/passes/transformations/transformation_base.hpp>
+#include <map>
+#include <set>
 #include <string>
 
 namespace Veriparse
@@ -26,6 +28,11 @@ public:
      * ParamArg::value can be a rvalue node or directly an expression.
      */
     ParameterInliner(AST::ParamArg::ListPtr paramlist_inst);
+
+    /**
+     * @return the parameters the last run replaced by their value
+     */
+    const std::map<std::string, AST::Node::Ptr> &inlined() const { return m_inlined; }
 
 private:
     /**
@@ -53,6 +60,13 @@ private:
     bool is_kept(const std::string &name) const;
 
     /**
+     * Turn the parameters that stay declared into localparams of the
+     * module body.
+     * @return zero on success.
+     */
+    int declare_local(const AST::Node::Ptr &node);
+
+    /**
      * Remove the parameter using its name.
      * @return zero on success.
      */
@@ -61,6 +75,10 @@ private:
 private:
     AST::Param::ListPtr m_paramlist;
     AST::ParamArg::ListPtr m_paramlist_inst;
+    /// The parameters that stay declared: their type cannot be given to
+    /// their value here (ADR-0026).
+    std::set<std::string> m_declared;
+    std::map<std::string, AST::Node::Ptr> m_inlined;
 };
 
 } // namespace Transformations
