@@ -358,7 +358,8 @@ Removes unnecessary named or unnamed `begin`/`end` blocks by lifting their conte
 Normalizes module port declarations into a canonical form.
 
 - Merges `Ioport` pairs (port + variable declaration) by removing redundant inline declarations.
-- Handles `parameter` ports.
+- Handles `parameter` ports; a `localparam` of the parameter port list stays
+  in the header for `LocalparamInliner` (ADR-0022 §4).
 - Creates default net-type variables for ports that lack an explicit variable declaration.
 
 ---
