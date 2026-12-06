@@ -50,11 +50,37 @@ std::string delete_surrounding_brackets(const std::string &expression_str)
         return expression_str;
     }
 
-    std::string result(expression_str);
-    if((result.front() == '(') && (result.back() == ')')) {
-        result = result.substr(1, result.size() - 2);
+    if((expression_str.front() != '(') || (expression_str.back() != ')')) {
+        return expression_str;
     }
-    return result;
+
+    // Strip only when the leading '(' is closed by the trailing ')': in
+    // `(a)'(b)` or `(a) + (b)` the two belong to different groups and
+    // removing them would unbalance the text. Parentheses inside string
+    // literals do not count.
+    int depth = 0;
+    bool in_string = false;
+    const std::size_t last = expression_str.size() - 1;
+    for(std::size_t i = 0; i < last; ++i) {
+        const char c = expression_str[i];
+        if(in_string) {
+            if(c == '\\') {
+                ++i;
+            } else if(c == '"') {
+                in_string = false;
+            }
+        } else if(c == '"') {
+            in_string = true;
+        } else if(c == '(') {
+            ++depth;
+        } else if((c == ')') && (--depth == 0)) {
+            return expression_str;
+        }
+    }
+    if(depth != 1 || in_string) {
+        return expression_str;
+    }
+    return expression_str.substr(1, last - 1);
 }
 
 std::string remove_spaces(const std::string &str)
