@@ -89,6 +89,7 @@ int TypedefInliner::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     case AST::NodeType::Module: {
         const auto &module = AST::cast_to<AST::Module>(node);
         m_scopes.emplace_back();
+        register_header(module->get_ports(), module->get_params());
         // The body first: it registers the module-scope typedefs, including
         // the package/unit-scope ones PackageInliner splices at its head.
         // Header ports and parameters then resolve against the whole module
@@ -112,6 +113,7 @@ int TypedefInliner::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     case AST::NodeType::Interface: {
         const auto &interface = AST::cast_to<AST::Interface>(node);
         m_scopes.emplace_back();
+        register_header(interface->get_ports(), interface->get_params());
         int ret = process_items(interface->get_items());
         if(ret == 0 && interface->get_ports()) {
             for(const AST::Port::Ptr &port : *interface->get_ports()) {
@@ -159,6 +161,8 @@ int TypedefInliner::process_items(const AST::Node::ListPtr &items)
             }
             if(is_value_decl(*it)) {
                 register_value(AST::cast_to<AST::Declaration>(*it)->get_name());
+            } else if((*it)->is_node_type(AST::NodeType::Genvar)) {
+                register_value(AST::cast_to<AST::Genvar>(*it)->get_name());
             }
             ++it;
         }
@@ -168,11 +172,29 @@ int TypedefInliner::process_items(const AST::Node::ListPtr &items)
 
 void TypedefInliner::register_value(const std::string &name)
 {
-    // One name cannot denote both a value and a type in one scope (§3.13):
-    // a clash with a typedef of the same scope keeps the typedef binding.
+    // One name cannot denote both a value and a type in one scope (§3.13).
+    // The two meet only when the typedef came in through a wildcard import,
+    // and there the local declaration is the one the name denotes (§26.3).
     Alias value;
     value.is_value = true;
-    m_scopes.back().emplace(name, value);
+    m_scopes.back()[name] = value;
+}
+
+void TypedefInliner::register_header(const AST::Port::ListPtr &ports,
+                                     const AST::Declaration::ListPtr &params)
+{
+    if(params) {
+        for(const AST::Declaration::Ptr &param : *params) {
+            if(is_value_decl(param)) {
+                register_value(param->get_name());
+            }
+        }
+    }
+    if(ports) {
+        for(const AST::Port::Ptr &port : *ports) {
+            register_value(port->get_name());
+        }
+    }
 }
 
 int TypedefInliner::register_typedef(const AST::Typedef::Ptr &tdef)
@@ -196,6 +218,11 @@ int TypedefInliner::register_typedef(const AST::Typedef::Ptr &tdef)
     }
 
     const auto it = scope.find(name);
+    if(it != scope.end() && it->second.is_value) {
+        // A wildcard-imported typedef the scope's own declaration of the
+        // name hides (§26.3).
+        return 0;
+    }
     if(it != scope.end() && it->second.complete) {
         LOG_ERROR_N(tdef) << "typedef '" << name << "' is already declared in this scope";
         return 1;
@@ -328,6 +355,26 @@ int TypedefInliner::substitute(const AST::Node::Ptr &node, const AST::Node::Ptr 
     case AST::NodeType::ParallelBlock: {
         m_scopes.emplace_back();
         const int ret = process_items(AST::cast_to<AST::ParallelBlock>(node)->get_statements());
+        m_scopes.pop_back();
+        return ret;
+    }
+
+    case AST::NodeType::ForStatement: {
+        // A variable the header declares is local to the loop (§12.7.1).
+        const auto &loop = AST::cast_to<AST::ForStatement>(node);
+        const auto &pre = loop->get_pre();
+        const bool declares = loop->get_var_decl() != AST::ForStatement::Var_declEnum::NONE &&
+                              pre && pre->get_left() && pre->get_left()->get_var() &&
+                              pre->get_left()->get_var()->is_node_type(AST::NodeType::Identifier);
+        m_scopes.emplace_back();
+        if(declares) {
+            register_value(AST::cast_to<AST::Identifier>(pre->get_left()->get_var())->get_name());
+        }
+        int ret = 0;
+        const AST::Node::ListPtr children = node->get_children();
+        for(const AST::Node::Ptr &child : *children) {
+            ret |= substitute(child, node);
+        }
         m_scopes.pop_back();
         return ret;
     }
