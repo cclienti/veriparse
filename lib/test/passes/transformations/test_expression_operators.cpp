@@ -143,11 +143,34 @@ TEST(PassesTransformation_ExpressionOperators, UnaryLogicalNot)
     AST::IntConstN::Ptr res;
     Passes::Transformations::ulnot<AST::IntConstN::Ptr> ulnot_intconstn;
     x = std::make_shared<AST::IntConstN>(10, -1, true, 5);
+    // One unsigned bit, whatever the operand.
     res = ulnot_intconstn(x);
-    ASSERT_EQ(x->get_base(), res->get_base());
-    ASSERT_EQ(x->get_size(), res->get_size());
-    ASSERT_EQ(x->get_sign(), res->get_sign());
+    ASSERT_EQ(2, res->get_base());
+    ASSERT_EQ(1, res->get_size());
+    ASSERT_FALSE(res->get_sign());
     ASSERT_EQ(mpz_class(0), res->get_value());
+}
+
+// An operation without a constant value gives no constant: a division by
+// zero, and a shift by a negative unsized amount. The amount of a shift is
+// unsigned: a sized signed one gives its bits (IEEE 1800-2017 §11.4.10).
+TEST(PassesTransformation_ExpressionOperators, NoConstantValue)
+{
+    const auto x = std::make_shared<AST::IntConstN>(10, 8, false, 4);
+    const auto zero = std::make_shared<AST::IntConstN>(10, 8, false, 0);
+    EXPECT_EQ(nullptr, Passes::Transformations::divide<AST::IntConstN::Ptr>()(x, zero));
+    EXPECT_EQ(nullptr, Passes::Transformations::mod<AST::IntConstN::Ptr>()(x, zero));
+
+    const auto negative = std::make_shared<AST::IntConstN>(10, -1, true, -1);
+    EXPECT_EQ(nullptr, Passes::Transformations::sll<AST::IntConstN::Ptr>()(x, negative));
+    EXPECT_EQ(nullptr, Passes::Transformations::srl<AST::IntConstN::Ptr>()(x, negative));
+    EXPECT_EQ(nullptr, Passes::Transformations::sra<AST::IntConstN::Ptr>()(x, negative));
+
+    // 4'sd12 holds -4, and shifts by 12.
+    const auto twelve = std::make_shared<AST::IntConstN>(10, 4, true, -4);
+    const auto shifted = Passes::Transformations::sll<AST::IntConstN::Ptr>()(x, twelve);
+    ASSERT_NE(nullptr, shifted);
+    EXPECT_EQ(mpz_class(4 << 12), shifted->get_value());
 }
 
 TEST(PassesTransformation_ExpressionOperators, UnaryNot)

@@ -168,5 +168,6 @@ TEST(PassesTransformation_ExpressionEvaluation, expression_evaluation0)
     AST::Node::Ptr evalK =
         Passes::Transformations::ExpressionEvaluation(map_id).evaluate_node(exprK);
     ASSERT_TRUE(evalK != nullptr);
-    ASSERT_EQ(-1, AST::cast_to<AST::IntConstN>(evalK)->get_value());
+    // ~32'h0 is an unsigned 32-bit vector: all ones, not -1.
+    ASSERT_EQ(mpz_class(0xFFFFFFFFULL), AST::cast_to<AST::IntConstN>(evalK)->get_value());
 }

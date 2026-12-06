@@ -54,12 +54,18 @@ bool is_sv_keyword_type(const AST::DataType::Ptr &type)
 
 // The constant @p node folds to. A concatenation or a replication of sized
 // constants is a constant of the summed width, unsigned (§11.4.12).
-AST::IntConstN::Ptr fold(const AST::Node::Ptr &node)
+//
+// With @p at_width, the node is the value given to a parameter of that
+// width: it is evaluated at the wider of the two (§11.6.1). Without, it is
+// self-determined.
+AST::IntConstN::Ptr fold(const AST::Node::Ptr &node, std::uint64_t at_width = 0)
 {
     if(!node) {
         return nullptr;
     }
-    const AST::Node::Ptr folded = ExpressionEvaluation().evaluate_node(node);
+    const AST::Node::Ptr folded = at_width != 0
+                                      ? ExpressionEvaluation().evaluate_node_at(node, at_width)
+                                      : ExpressionEvaluation().evaluate_node(node);
     if(folded && folded->is_node_type(AST::NodeType::IntConstN)) {
         return AST::cast_to<AST::IntConstN>(folded);
     }
@@ -167,15 +173,18 @@ bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept)
         return false;
     }
 
-    const AST::IntConstN::Ptr number = fold(var);
-
-    // A signing alone (`parameter signed P`): the value keeps its width
-    // and takes the sign.
+    // No type and no range: the parameter has the type of its value
+    // (§6.20.2), which is self-determined. A sized value is inlined as that
+    // constant, so the context it lands in cannot widen the expression. A
+    // signing alone (`parameter signed P`) keeps the width and gives the
+    // sign.
     if(type->is_node_type(AST::NodeType::ImplicitType) && !has_packed_dims(type)) {
-        if(type->get_signing() == AST::DataType::SigningEnum::SIGNED && number &&
-           number->get_size() > 0) {
+        const AST::IntConstN::Ptr value = fold(var);
+        if(value && value->get_size() > 0) {
+            const bool is_signed =
+                type->get_signing() == AST::DataType::SigningEnum::SIGNED || value->get_sign();
             rvalue->set_var(
-                to_width(number->get_value(), number->get_size(), true, var, number->get_base()));
+                to_width(value->get_value(), value->get_size(), is_signed, var, value->get_base()));
         }
         return false;
     }
@@ -187,7 +196,12 @@ bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept)
         return false;
     }
 
-    if(number && UnbasedUnsized::type_width(type, width, is_signed)) {
+    // The value is assigned to the parameter: it is evaluated at the wider
+    // of its own width and the parameter's.
+    const bool has_width = UnbasedUnsized::type_width(type, width, is_signed);
+    const AST::IntConstN::Ptr number = fold(var, has_width ? width : 0);
+
+    if(number && has_width) {
         if(is_int(type) && number->get_size() < 0 && fits_int(number->get_value())) {
             rvalue->set_var(number);
             return false;

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <iterator>
 #include <functional>
+#include <map>
 
 namespace Veriparse
 {
@@ -84,18 +85,501 @@ bool ExpressionEvaluation::evaluate_node(const AST::Node::Ptr &node, double &val
     return false;
 }
 
+namespace
+{
+
+using Pow = unsigned;
+
+mpz_class pow2(std::uint64_t bits) { return boost::multiprecision::pow(mpz_class(2), Pow(bits)); }
+
+// A binary operator whose operands and result share one width and one sign
+// (IEEE 1800-2017 Table 11-21: `i op j`, max(L(i), L(j))).
+bool is_arithmetic(AST::NodeType type)
+{
+    switch(type) {
+    case AST::NodeType::Plus:
+    case AST::NodeType::Minus:
+    case AST::NodeType::Times:
+    case AST::NodeType::Divide:
+    case AST::NodeType::Mod:
+    case AST::NodeType::And:
+    case AST::NodeType::Or:
+    case AST::NodeType::Xor:
+    case AST::NodeType::Xnor:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// The result has the width of the left operand; the right one is
+// self-determined.
+bool is_shift_or_power(AST::NodeType type)
+{
+    switch(type) {
+    case AST::NodeType::Sll:
+    case AST::NodeType::Srl:
+    case AST::NodeType::Sra:
+    case AST::NodeType::Power:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool is_context_unary(AST::NodeType type)
+{
+    return type == AST::NodeType::Uplus || type == AST::NodeType::Uminus ||
+           type == AST::NodeType::Unot;
+}
+
+// An operator that takes its width from its context, and gives it to its
+// operands.
+bool is_context_operator(const AST::Node::Ptr &node)
+{
+    const AST::NodeType type = node->get_node_type();
+    return is_arithmetic(type) || is_shift_or_power(type) || is_context_unary(type) ||
+           type == AST::NodeType::Cond;
+}
+
+// The widest expression evaluated at its width: beyond it the growing
+// operators are used.
+constexpr std::uint64_t max_width = 1U << 20;
+
+} // namespace
+
+/**
+ * A constant expression whose operands are all sized, evaluated as IEEE
+ * 1800-2017 §11.6 and §11.8 define it: the width and the sign of the
+ * expression are found from its operands, then given to them, and each
+ * operator works at that width.
+ */
+class SizedExpression
+{
+public:
+    struct Type
+    {
+        std::uint64_t width = 0;
+        bool is_signed = false;
+    };
+
+    explicit SizedExpression(ExpressionEvaluation &evaluator) : m_evaluator(evaluator) {}
+
+    /**
+     * The self-determined type of @p node (§11.6.1, §11.8.1).
+     *
+     * @return false when an operand is unsized, not an integer or not a
+     * constant
+     */
+    bool type_of(const AST::Node::Ptr &node, Type &type)
+    {
+        if(!node) {
+            return false;
+        }
+        const AST::NodeType kind = node->get_node_type();
+        if(is_arithmetic(kind)) {
+            const auto &op = AST::cast_to<AST::Operator>(node);
+            Type left, right;
+            if(!type_of(op->get_left(), left) || !type_of(op->get_right(), right)) {
+                return false;
+            }
+            type.width = std::max(left.width, right.width);
+            type.is_signed = left.is_signed && right.is_signed;
+            return true;
+        }
+        if(is_shift_or_power(kind)) {
+            const auto &op = AST::cast_to<AST::Operator>(node);
+            return type_of(op->get_left(), type) && operand(op->get_right()) != nullptr;
+        }
+        if(is_context_unary(kind)) {
+            return type_of(AST::cast_to<AST::UnaryOperator>(node)->get_right(), type);
+        }
+        if(kind == AST::NodeType::Cond) {
+            const auto &cond = AST::cast_to<AST::Cond>(node);
+            Type left, right;
+            if(!operand(cond->get_cond()) || !type_of(cond->get_left(), left) ||
+               !type_of(cond->get_right(), right)) {
+                return false;
+            }
+            type.width = std::max(left.width, right.width);
+            type.is_signed = left.is_signed && right.is_signed;
+            return true;
+        }
+        const AST::IntConstN::Ptr leaf = operand(node);
+        if(!leaf || leaf->get_size() <= 0 ||
+           static_cast<std::uint64_t>(leaf->get_size()) > max_width) {
+            return false;
+        }
+        type.width = static_cast<std::uint64_t>(leaf->get_size());
+        type.is_signed = leaf->get_sign();
+        return true;
+    }
+
+    /**
+     * The value of @p node at @p type, as the integer a vector of that type
+     * holds.
+     *
+     * @param exact cleared when the value depends on @p type: a wider or
+     * an unsigned context would give another one.
+     * @return false when the expression has no constant value (a division
+     * by zero, a negative exponent)
+     */
+    bool value_of(const AST::Node::Ptr &node, const Type &type, mpz_class &value, bool &exact)
+    {
+        const AST::NodeType kind = node->get_node_type();
+        if(is_arithmetic(kind)) {
+            const auto &op = AST::cast_to<AST::Operator>(node);
+            mpz_class left, right;
+            if(!value_of(op->get_left(), type, left, exact) ||
+               !value_of(op->get_right(), type, right, exact)) {
+                return false;
+            }
+            return arithmetic(kind, type, left, right, value, exact);
+        }
+        if(is_shift_or_power(kind)) {
+            const auto &op = AST::cast_to<AST::Operator>(node);
+            mpz_class left;
+            if(!value_of(op->get_left(), type, left, exact)) {
+                return false;
+            }
+            return shift_or_power(kind, type, left, operand(op->get_right()), value, exact);
+        }
+        if(is_context_unary(kind)) {
+            mpz_class right;
+            if(!value_of(AST::cast_to<AST::UnaryOperator>(node)->get_right(), type, right, exact)) {
+                return false;
+            }
+            switch(kind) {
+            case AST::NodeType::Uminus:
+                return fit(-right, type, value, exact);
+            case AST::NodeType::Unot:
+                // Every bit of the context is inverted.
+                exact = false;
+                value = normalize(pow2(type.width) - 1 - pattern(right, type.width), type);
+                return true;
+            default:
+                value = right;
+                return true;
+            }
+        }
+        if(kind == AST::NodeType::Cond) {
+            const auto &cond = AST::cast_to<AST::Cond>(node);
+            const AST::IntConstN::Ptr selector = operand(cond->get_cond());
+            return value_of(selector->get_value() != 0 ? cond->get_left() : cond->get_right(), type,
+                            value, exact);
+        }
+
+        // A simple operand is extended to the width of the expression, with
+        // its sign only when the expression is signed (§11.8.2).
+        const AST::IntConstN::Ptr leaf = operand(node);
+        const std::uint64_t width = static_cast<std::uint64_t>(leaf->get_size());
+        const mpz_class bits = pattern(leaf->get_value(), width);
+        const bool negative = leaf->get_sign() && bits >= pow2(width - 1);
+        if(negative) {
+            // Sign-extended in a signed context, zero-extended in an
+            // unsigned one.
+            exact = false;
+        }
+        value = (type.is_signed && negative) ? bits - pow2(width) : bits;
+        return true;
+    }
+
+    /**
+     * Evaluate a comparison: its operands are sized to the wider of the
+     * two, and compared as signed when both are (§11.8.1).
+     */
+    bool compare(const AST::Operator::Ptr &node, bool &result)
+    {
+        Type left_type, right_type;
+        if(!type_of(node->get_left(), left_type) || !type_of(node->get_right(), right_type)) {
+            return false;
+        }
+        Type type;
+        type.width = std::max(left_type.width, right_type.width);
+        type.is_signed = left_type.is_signed && right_type.is_signed;
+        mpz_class left, right;
+        bool exact = true;
+        if(!value_of(node->get_left(), type, left, exact) ||
+           !value_of(node->get_right(), type, right, exact)) {
+            return false;
+        }
+        switch(node->get_node_type()) {
+        case AST::NodeType::LessThan:
+            result = left < right;
+            return true;
+        case AST::NodeType::GreaterThan:
+            result = left > right;
+            return true;
+        case AST::NodeType::LessEq:
+            result = left <= right;
+            return true;
+        case AST::NodeType::GreaterEq:
+            result = left >= right;
+            return true;
+        case AST::NodeType::Eq:
+        case AST::NodeType::Eql:
+            result = left == right;
+            return true;
+        case AST::NodeType::NotEq:
+        case AST::NodeType::NotEql:
+            result = left != right;
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    /// The base of the first operand, for the constant the expression
+    /// becomes.
+    int base_of(const AST::Node::Ptr &node)
+    {
+        const AST::NodeType kind = node->get_node_type();
+        if(is_arithmetic(kind) || is_shift_or_power(kind)) {
+            return base_of(AST::cast_to<AST::Operator>(node)->get_left());
+        }
+        if(is_context_unary(kind)) {
+            return base_of(AST::cast_to<AST::UnaryOperator>(node)->get_right());
+        }
+        if(kind == AST::NodeType::Cond) {
+            return base_of(AST::cast_to<AST::Cond>(node)->get_left());
+        }
+        const AST::IntConstN::Ptr leaf = operand(node);
+        return leaf ? leaf->get_base() : 10;
+    }
+
+private:
+    // The constant an operand that keeps its own width evaluates to. It is
+    // evaluated once: an operand may be a function call.
+    AST::IntConstN::Ptr operand(const AST::Node::Ptr &node)
+    {
+        const auto known = m_operands.find(node.get());
+        if(known != m_operands.end()) {
+            return known->second;
+        }
+        const AST::Node::Ptr folded = node ? m_evaluator.evaluate_node(node) : nullptr;
+        AST::IntConstN::Ptr result;
+        if(folded && folded->is_node_type(AST::NodeType::IntConstN)) {
+            result = AST::cast_to<AST::IntConstN>(folded);
+        }
+        m_operands.emplace(node.get(), result);
+        return result;
+    }
+
+    // The bits of @p value in a vector of @p width bits, as a number.
+    static mpz_class pattern(const mpz_class &value, std::uint64_t width)
+    {
+        const mpz_class modulus = pow2(width);
+        mpz_class bits = value % modulus;
+        if(bits < 0) {
+            bits = bits + modulus;
+        }
+        return bits;
+    }
+
+    // The integer a vector of @p type holding the bits of @p value stands
+    // for.
+    static mpz_class normalize(const mpz_class &value, const Type &type)
+    {
+        const mpz_class bits = pattern(value, type.width);
+        return (type.is_signed && bits >= pow2(type.width - 1)) ? bits - pow2(type.width) : bits;
+    }
+
+    // Store the mathematical result @p result into @p type. It is exact
+    // when no bit is lost and the sign bit stays clear: every wider type,
+    // signed or not, then holds the same number.
+    static bool fit(const mpz_class &result, const Type &type, mpz_class &value, bool &exact)
+    {
+        if(result < 0 || result >= pow2(type.is_signed ? type.width - 1 : type.width)) {
+            exact = false;
+        }
+        value = normalize(result, type);
+        return true;
+    }
+
+    static bool arithmetic(AST::NodeType kind, const Type &type, const mpz_class &left,
+                           const mpz_class &right, mpz_class &value, bool &exact)
+    {
+        switch(kind) {
+        case AST::NodeType::Plus:
+            return fit(left + right, type, value, exact);
+        case AST::NodeType::Minus:
+            return fit(left - right, type, value, exact);
+        case AST::NodeType::Times:
+            return fit(left * right, type, value, exact);
+        case AST::NodeType::Divide:
+            // A division by zero is x.
+            return right != 0 && fit(left / right, type, value, exact);
+        case AST::NodeType::Mod:
+            return right != 0 && fit(left % right, type, value, exact);
+        case AST::NodeType::And:
+            value = normalize(pattern(left, type.width) & pattern(right, type.width), type);
+            return true;
+        case AST::NodeType::Or:
+            value = normalize(pattern(left, type.width) | pattern(right, type.width), type);
+            return true;
+        case AST::NodeType::Xor:
+            value = normalize(pattern(left, type.width) ^ pattern(right, type.width), type);
+            return true;
+        case AST::NodeType::Xnor:
+            exact = false;
+            value = normalize(pow2(type.width) - 1 -
+                                  (pattern(left, type.width) ^ pattern(right, type.width)),
+                              type);
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    static bool shift_or_power(AST::NodeType kind, const Type &type, const mpz_class &left,
+                               const AST::IntConstN::Ptr &right, mpz_class &value, bool &exact)
+    {
+        if(kind == AST::NodeType::Power) {
+            // An unsized decimal number is signed, whatever the constant
+            // records (§5.7.1).
+            const bool is_signed = right->get_sign() || right->get_size() < 0;
+            const mpz_class exponent =
+                (is_signed || right->get_size() <= 0)
+                    ? right->get_value()
+                    : pattern(right->get_value(), static_cast<std::uint64_t>(right->get_size()));
+            // A negative exponent has its own rules (Table 11-4), and a
+            // huge power is not worth its bits: both are left as written.
+            const bool trivial = left >= -1 && left <= 1;
+            if(exponent < 0 || exponent > max_width ||
+               (!trivial && exponent * type.width > (max_width << 4))) {
+                return false;
+            }
+            return fit(boost::multiprecision::pow(left, exponent.convert_to<Pow>()), type, value,
+                       exact);
+        }
+
+        // The amount is always unsigned (§11.4.10).
+        const mpz_class amount =
+            right->get_size() > 0
+                ? pattern(right->get_value(), static_cast<std::uint64_t>(right->get_size()))
+                : right->get_value();
+        if(amount < 0) {
+            return false;
+        }
+        const bool all = amount >= type.width;
+        const Pow count = all ? Pow(type.width) : amount.convert_to<Pow>();
+        switch(kind) {
+        case AST::NodeType::Sll:
+            return fit(left * pow2(count), type, value, exact);
+        case AST::NodeType::Srl:
+            value = normalize(pattern(left, type.width) / pow2(count), type);
+            return true;
+        case AST::NodeType::Sra:
+            if(type.is_signed && left < 0) {
+                value = -((-left + pow2(count) - 1) / pow2(count));
+            } else {
+                value = normalize(pattern(left, type.width) / pow2(count), type);
+            }
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    ExpressionEvaluation &m_evaluator;
+    std::map<const AST::Node *, AST::IntConstN::Ptr> m_operands;
+};
+
 AST::Node::Ptr ExpressionEvaluation::evaluate_node(const AST::Node::Ptr node)
+{
+    return evaluate(node, Context::self);
+}
+
+AST::Node::Ptr ExpressionEvaluation::evaluate_assigned(const AST::Node::Ptr &node)
+{
+    return evaluate(node, Context::assigned);
+}
+
+AST::Node::Ptr ExpressionEvaluation::evaluate_any_context(const AST::Node::Ptr &node)
+{
+    return evaluate(node, Context::any);
+}
+
+AST::Node::Ptr ExpressionEvaluation::evaluate_node_at(const AST::Node::Ptr &node,
+                                                      std::uint64_t width)
+{
+    if(node && is_context_operator(node) && width <= max_width) {
+        SizedExpression sized(*this);
+        SizedExpression::Type type;
+        if(sized.type_of(node, type)) {
+            type.width = std::max(type.width, width);
+            mpz_class value;
+            bool exact = true;
+            if(!sized.value_of(node, type, value, exact)) {
+                return nullptr;
+            }
+            return ParamValue::to_width(value, type.width, type.is_signed, node,
+                                        sized.base_of(node));
+        }
+    }
+    return evaluate(node, Context::assigned);
+}
+
+AST::Node::Ptr ExpressionEvaluation::evaluate(const AST::Node::Ptr &node, Context context)
+{
+    if(!node) {
+        return nullptr;
+    }
+    if(node->is_node_category(AST::NodeType::Operator) &&
+       UnbasedUnsized::is_comparison(node->get_node_type())) {
+        // A comparison gives its operands their width: its value is the
+        // same in every context.
+        SizedExpression sized(*this);
+        bool result = false;
+        SizedExpression::Type type;
+        const auto &op = AST::cast_to<AST::Operator>(node);
+        if(sized.type_of(op->get_left(), type) && sized.type_of(op->get_right(), type)) {
+            if(!sized.compare(op, result)) {
+                return nullptr;
+            }
+            return std::make_shared<AST::IntConstN>(2, 1, false, mpz_class(result ? 1 : 0),
+                                                    node->get_filename(), node->get_line());
+        }
+    } else if(is_context_operator(node)) {
+        SizedExpression sized(*this);
+        SizedExpression::Type type;
+        if(sized.type_of(node, type)) {
+            mpz_class value;
+            bool exact = true;
+            if(!sized.value_of(node, type, value, exact)) {
+                return nullptr;
+            }
+            if(exact || context == Context::self) {
+                return ParamValue::to_width(value, type.width, type.is_signed, node,
+                                            sized.base_of(node));
+            }
+            if(context == Context::any) {
+                return nullptr;
+            }
+        }
+    }
+    return evaluate_grown(node);
+}
+
+AST::Node::Ptr ExpressionEvaluation::evaluate_operand(const AST::Node::Ptr &node)
+{
+    return node && is_context_operator(node) ? evaluate_grown(node) : evaluate_node(node);
+}
+
+AST::Node::Ptr ExpressionEvaluation::evaluate_grown(const AST::Node::Ptr &node)
 {
     if(node) {
         if(node->is_node_type(AST::NodeType::Cond)) {
             AST::Cond::Ptr cond_node = AST::cast_to<AST::Cond>(node);
             AST::Node::Ptr cond_value = evaluate_node(cond_node->get_cond());
-            AST::Node::Ptr cond_true = evaluate_node(cond_node->get_left());
-            AST::Node::Ptr cond_false = evaluate_node(cond_node->get_right());
+            AST::Node::Ptr cond_true = evaluate_operand(cond_node->get_left());
+            AST::Node::Ptr cond_false = evaluate_operand(cond_node->get_right());
             return evaluate_constant_node(AST::NodeType::Cond, cond_value, cond_true, cond_false);
         } else if(node->is_node_category(AST::NodeType::UnaryOperator)) {
             AST::UnaryOperator::Ptr unary_node = AST::cast_to<AST::UnaryOperator>(node);
-            AST::Node::Ptr right = evaluate_node(unary_node->get_right());
+            AST::Node::Ptr right = is_context_operator(node)
+                                       ? evaluate_operand(unary_node->get_right())
+                                       : evaluate_node(unary_node->get_right());
             return evaluate_constant_node(unary_node->get_node_type(), right);
         } else if(node->is_node_category(AST::NodeType::Operator)) {
             AST::Operator::Ptr binary_node = AST::cast_to<AST::Operator>(node);
@@ -109,8 +593,14 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_node(const AST::Node::Ptr node)
                 }
                 return nullptr;
             }
-            AST::Node::Ptr left = evaluate_node(binary_node->get_left());
-            AST::Node::Ptr right = evaluate_node(binary_node->get_right());
+            // The operands of a logical operator are self-determined, and
+            // so is the right operand of a shift or a power (Table 11-21).
+            const bool context = is_context_operator(node);
+            AST::Node::Ptr left = context ? evaluate_operand(binary_node->get_left())
+                                          : evaluate_node(binary_node->get_left());
+            AST::Node::Ptr right = context && !is_shift_or_power(node->get_node_type())
+                                       ? evaluate_operand(binary_node->get_right())
+                                       : evaluate_node(binary_node->get_right());
             return evaluate_constant_node(binary_node->get_node_type(), left, right);
         } else if(node->is_node_type(AST::NodeType::Pointer)) {
             AST::Pointer::Ptr pointer_node = AST::cast_to<AST::Pointer>(node);
@@ -203,7 +693,8 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_node(const AST::Node::Ptr node)
                 if(fargs) {
                     const auto &fargs_resolved = std::make_shared<AST::Node::List>();
                     for(const auto &farg : *fargs) {
-                        const auto &resolved = evaluate_node(farg);
+                        // An argument is assigned to its formal.
+                        const auto &resolved = evaluate_assigned(farg);
                         if(!resolved) {
                             return nullptr;
                         }
@@ -228,8 +719,8 @@ bool ExpressionEvaluation::evaluate_comparison_operands(const AST::Operator::Ptr
     const bool lit_left = raw_left && raw_left->is_node_type(AST::NodeType::UnbasedUnsizedConst);
     const bool lit_right = raw_right && raw_right->is_node_type(AST::NodeType::UnbasedUnsizedConst);
 
-    left = lit_left ? nullptr : evaluate_node(raw_left);
-    right = lit_right ? nullptr : evaluate_node(raw_right);
+    left = lit_left ? nullptr : evaluate_operand(raw_left);
+    right = lit_right ? nullptr : evaluate_operand(raw_right);
 
     // Self-determined, a lone unbased unsized literal is one bit (§5.7.1).
     std::uint64_t width = 1;

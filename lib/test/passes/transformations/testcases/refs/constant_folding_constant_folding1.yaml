@@ -1,80 +1,8 @@
 Module:
-  filename: ../test/passes/transformations/testcases/constant_folding1.v
+  filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/constant_folding1.v
   line: 1
   name: constant_folding1
   lifetime: NONE
   default_nettype: WIRE
-  items:
-  - Var:
-      filename: ../test/passes/transformations/testcases/constant_folding1.v
-      line: 2
-      is_var: false
-      is_const: false
-      lifetime: NONE
-      name: invert
-      init:
-        Rvalue: null
-      type:
-        RegType:
-          filename: ../test/passes/transformations/testcases/constant_folding1.v
-          line: 2
-          signing: NONE
-          packed_dims:
-          - RangeDim:
-              filename: ../test/passes/transformations/testcases/constant_folding1.v
-              line: 2
-              left:
-                IntConstN:
-                  filename: ../test/passes/transformations/testcases/constant_folding1.v
-                  line: 2
-                  base: 10
-                  size: -1
-                  sign: false
-                  value: 31
-              right:
-                IntConstN:
-                  filename: ../test/passes/transformations/testcases/constant_folding1.v
-                  line: 2
-                  base: 10
-                  size: -1
-                  sign: false
-                  value: 0
-  - Initial:
-      filename: ../test/passes/transformations/testcases/constant_folding1.v
-      line: 4
-      statement:
-        Block:
-          filename: ../test/passes/transformations/testcases/constant_folding1.v
-          line: 4
-          scope: ''
-          statements:
-          - BlockingSubstitution:
-              filename: ../test/passes/transformations/testcases/constant_folding1.v
-              line: 5
-              left:
-                Lvalue:
-                  filename: ../test/passes/transformations/testcases/constant_folding1.v
-                  line: 5
-                  var:
-                    Identifier:
-                      filename: ../test/passes/transformations/testcases/constant_folding1.v
-                      line: 5
-                      name: invert
-                      hier:
-                        HierName: null
-              right:
-                Rvalue:
-                  filename: ../test/passes/transformations/testcases/constant_folding1.v
-                  line: 5
-                  var:
-                    IntConstN:
-                      filename: ''
-                      line: 0
-                      base: 16
-                      size: 32
-                      sign: false
-                      value: -1
-              ldelay:
-                DelayStatement: null
-              rdelay:
-                DelayStatement: null
+  timescale: ""
+  items: [{Var: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/constant_folding1.v, line: 2, is_var: false, is_const: false, lifetime: NONE, name: invert, init: {Rvalue: ~}, type: {RegType: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/constant_folding1.v, line: 2, signing: NONE, packed_dims: [{RangeDim: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/constant_folding1.v, line: 2, left: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/constant_folding1.v, line: 2, base: 10, size: -1, sign: false, value: 31}}, right: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/constant_folding1.v, line: 2, base: 10, size: -1, sign: false, value: 0}}}}]}}}}, {Initial: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/constant_folding1.v, line: 4, statement: {Block: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/constant_folding1.v, line: 4, scope: "", statements: [{BlockingSubstitution: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/constant_folding1.v, line: 5, left: {Lvalue: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/constant_folding1.v, line: 5, var: {Identifier: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/constant_folding1.v, line: 5, name: invert, hier: {HierName: ~}}}}}, right: {Rvalue: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/constant_folding1.v, line: 5, var: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/constant_folding1.v, line: 5, base: 16, size: 32, sign: false, value: 4294967295}}}}, ldelay: {DelayStatement: ~}, rdelay: {DelayStatement: ~}}}]}}}}]

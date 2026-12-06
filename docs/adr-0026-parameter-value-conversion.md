@@ -165,9 +165,10 @@ It now has the lowest precedence (Table 11-2), below `||`.
 | a parameter with a range alone whose value reads a genvar, or a localparam inlined after it (`parameter [3:0] P = AW - 1`, `AW` a body localparam) | inlined as written, with a warning: the later pass that gives the name its value needs the parameter inlined | one inliner for parameters and localparams, in declaration order |
 | a typed parameter whose value is a literal that does not fold (`x`/`z` digits, a string, a real) | inlined as written, with its own width | cast it, or keep it declared |
 | a parameter with a range alone whose value is a function call the inliner cannot fold | inlined as written, with a warning | evaluate the function at inlining |
-| an untyped parameter whose value is an expression (`parameter P = 3'd7 + 3'd1`) | inlined as the expression; its width then follows the context it lands in | fold it self-determined |
-| the width `ConstantFolding` gives a folded expression (`3'd7 + 3'd1` → `4'd8`, `S >>> 1` narrower than `S`) | unchanged: wrong inside a concatenation or another self-determined context | width rules of §11.6 in `ExpressionEvaluation` |
 | a concatenation of constants outside a parameter value | not folded | `ExpressionEvaluation` |
+
+The width of a folded expression, and an untyped parameter whose value is
+an expression, are closed by ADR-0027.
 
 ## 7. Tests
 
