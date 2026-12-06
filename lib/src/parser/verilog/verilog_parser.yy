@@ -3814,6 +3814,27 @@ casting_type:   integer_vector_type
                     c->set_size($2);
                     $$ = c;
                 }
+
+        |       function_call
+                {
+                    // constant function call as the size: `f(N)'(x)`,
+                    // `pkg::f(N)'(x)` — A.8.4 constant_primary admits
+                    // constant_function_call. A call yields a value, never a
+                    // type, so this is decisively a size cast.
+                    auto c = std::make_shared<AST::SizeCast>(scanner.get_filename(), @1.begin.line);
+                    c->set_size(AST::to_node($1));
+                    $$ = c;
+                }
+
+        |       systemcall
+                {
+                    // constant system function call as the size:
+                    // `$clog2(N)'(x)` — constant_function_call covers
+                    // system_tf_call (A.8.2).
+                    auto c = std::make_shared<AST::SizeCast>(scanner.get_filename(), @1.begin.line);
+                    c->set_size(AST::to_node($1));
+                    $$ = c;
+                }
         ;
 
 

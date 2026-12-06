@@ -1,0 +1,589 @@
+Source:
+  filename: ../../test/parser/testcases/sv_cast2.sv
+  line: 6
+  description:
+    Description:
+      filename: ../../test/parser/testcases/sv_cast2.sv
+      line: 6
+      definitions:
+      - Package:
+          filename: ../../test/parser/testcases/sv_cast2.sv
+          line: 6
+          name: sv_cast2_pkg
+          lifetime: NONE
+          items:
+          - Function:
+              filename: ../../test/parser/testcases/sv_cast2.sv
+              line: 7
+              name: width
+              lifetime: AUTOMATIC
+              return_type:
+                IntegerType:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 7
+                  signing: NONE
+              args:
+              - Arg:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 7
+                  is_var: false
+                  direction: INPUT
+                  name: n
+                  default_value: null
+                  type:
+                    IntegerType:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 7
+                      signing: NONE
+              statements:
+              - SingleStatement:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 8
+                  scope: ''
+                  statement:
+                    Return:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 8
+                      value:
+                        Plus:
+                          filename: ../../test/parser/testcases/sv_cast2.sv
+                          line: 8
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 8
+                              name: n
+                              hier:
+                                HierName: null
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 8
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 1
+                  delay:
+                    DelayStatement: null
+      - Module:
+          filename: ../../test/parser/testcases/sv_cast2.sv
+          line: 12
+          name: sv_cast2
+          lifetime: NONE
+          default_nettype: WIRE
+          timescale: ''
+          params:
+          - Param:
+              filename: ../../test/parser/testcases/sv_cast2.sv
+              line: 12
+              is_local: false
+              name: N
+              value:
+                Rvalue:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 12
+                  var:
+                    IntConstN:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 12
+                      base: 10
+                      size: -1
+                      sign: false
+                      value: 16
+              type:
+                ImplicitType:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 12
+                  signing: NONE
+          ports:
+          - Port:
+              filename: ../../test/parser/testcases/sv_cast2.sv
+              line: 13
+              name: x
+              direction: INPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 13
+                  is_vectored: false
+                  is_scalared: false
+                  name: x
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 13
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_cast2.sv
+                          line: 13
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 13
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 31
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 13
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/sv_cast2.sv
+              line: 14
+              name: a
+              direction: OUTPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 14
+                  is_vectored: false
+                  is_scalared: false
+                  name: a
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 14
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_cast2.sv
+                          line: 14
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 14
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 31
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 14
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/sv_cast2.sv
+              line: 15
+              name: b
+              direction: OUTPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 15
+                  is_vectored: false
+                  is_scalared: false
+                  name: b
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 15
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_cast2.sv
+                          line: 15
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 15
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 31
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 15
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/sv_cast2.sv
+              line: 16
+              name: c
+              direction: OUTPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 16
+                  is_vectored: false
+                  is_scalared: false
+                  name: c
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 16
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_cast2.sv
+                          line: 16
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 16
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 31
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 16
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/sv_cast2.sv
+              line: 17
+              name: d
+              direction: OUTPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 17
+                  is_vectored: false
+                  is_scalared: false
+                  name: d
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 17
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_cast2.sv
+                          line: 17
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 17
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 31
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 17
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          items:
+          - Function:
+              filename: ../../test/parser/testcases/sv_cast2.sv
+              line: 19
+              name: half
+              lifetime: AUTOMATIC
+              return_type:
+                IntegerType:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 19
+                  signing: NONE
+              args:
+              - Arg:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 19
+                  is_var: false
+                  direction: INPUT
+                  name: n
+                  default_value: null
+                  type:
+                    IntegerType:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 19
+                      signing: NONE
+              statements:
+              - SingleStatement:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 20
+                  scope: ''
+                  statement:
+                    Return:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 20
+                      value:
+                        Divide:
+                          filename: ../../test/parser/testcases/sv_cast2.sv
+                          line: 20
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 20
+                              name: n
+                              hier:
+                                HierName: null
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 20
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 2
+                  delay:
+                    DelayStatement: null
+          - Assign:
+              filename: ../../test/parser/testcases/sv_cast2.sv
+              line: 23
+              left:
+                Lvalue:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 23
+                  var:
+                    Identifier:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 23
+                      name: a
+                      hier:
+                        HierName: null
+              right:
+                Rvalue:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 23
+                  var:
+                    SizeCast:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 23
+                      size:
+                        SystemCall:
+                          filename: ../../test/parser/testcases/sv_cast2.sv
+                          line: 23
+                          syscall: clog2
+                          args:
+                          - Identifier:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 23
+                              name: N
+                              hier:
+                                HierName: null
+                      expr:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_cast2.sv
+                          line: 23
+                          name: x
+                          hier:
+                            HierName: null
+              ldelay:
+                DelayStatement: null
+              rdelay:
+                DelayStatement: null
+          - Assign:
+              filename: ../../test/parser/testcases/sv_cast2.sv
+              line: 24
+              left:
+                Lvalue:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 24
+                  var:
+                    Identifier:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 24
+                      name: b
+                      hier:
+                        HierName: null
+              right:
+                Rvalue:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 24
+                  var:
+                    SizeCast:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 24
+                      size:
+                        FunctionCall:
+                          filename: ../../test/parser/testcases/sv_cast2.sv
+                          line: 24
+                          name: half
+                          args:
+                          - Identifier:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 24
+                              name: N
+                              hier:
+                                HierName: null
+                          hier:
+                            HierName: null
+                      expr:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_cast2.sv
+                          line: 24
+                          name: x
+                          hier:
+                            HierName: null
+              ldelay:
+                DelayStatement: null
+              rdelay:
+                DelayStatement: null
+          - Assign:
+              filename: ../../test/parser/testcases/sv_cast2.sv
+              line: 25
+              left:
+                Lvalue:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 25
+                  var:
+                    Identifier:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 25
+                      name: c
+                      hier:
+                        HierName: null
+              right:
+                Rvalue:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 25
+                  var:
+                    SizeCast:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 25
+                      size:
+                        FunctionCall:
+                          filename: ../../test/parser/testcases/sv_cast2.sv
+                          line: 25
+                          name: width
+                          args:
+                          - Identifier:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 25
+                              name: N
+                              hier:
+                                HierName: null
+                          scope:
+                          - ScopeName:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 25
+                              name: sv_cast2_pkg
+                          hier:
+                            HierName: null
+                      expr:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_cast2.sv
+                          line: 25
+                          name: x
+                          hier:
+                            HierName: null
+              ldelay:
+                DelayStatement: null
+              rdelay:
+                DelayStatement: null
+          - Assign:
+              filename: ../../test/parser/testcases/sv_cast2.sv
+              line: 26
+              left:
+                Lvalue:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 26
+                  var:
+                    Identifier:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 26
+                      name: d
+                      hier:
+                        HierName: null
+              right:
+                Rvalue:
+                  filename: ../../test/parser/testcases/sv_cast2.sv
+                  line: 26
+                  var:
+                    SizeCast:
+                      filename: ../../test/parser/testcases/sv_cast2.sv
+                      line: 26
+                      size:
+                        SystemCall:
+                          filename: ../../test/parser/testcases/sv_cast2.sv
+                          line: 26
+                          syscall: clog2
+                          args:
+                          - Identifier:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 26
+                              name: N
+                              hier:
+                                HierName: null
+                      expr:
+                        SizeCast:
+                          filename: ../../test/parser/testcases/sv_cast2.sv
+                          line: 26
+                          size:
+                            FunctionCall:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 26
+                              name: half
+                              args:
+                              - Identifier:
+                                  filename: ../../test/parser/testcases/sv_cast2.sv
+                                  line: 26
+                                  name: N
+                                  hier:
+                                    HierName: null
+                              hier:
+                                HierName: null
+                          expr:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_cast2.sv
+                              line: 26
+                              name: x
+                              hier:
+                                HierName: null
+              ldelay:
+                DelayStatement: null
+              rdelay:
+                DelayStatement: null

@@ -299,6 +299,8 @@ TEST(PassesTransformation_ModuleFlattener, tdef_dims0) { TEST_CORE_SV; }
 // A forward typedef completed in the same scope; the enum-typedef cast
 // lowers to a SizeCast of the alias width (§6.24.1).
 TEST(PassesTransformation_ModuleFlattener, tdef_forward0) { TEST_CORE_SV; }
+// A size cast sized by a constant function call folds to a literal width.
+TEST(PassesTransformation_ModuleFlattener, size_cast_call0) { TEST_CORE_SV; }
 // Typedef error catalogue (ADR-0009 §10).
 TEST(PassesTransformation_ModuleFlattener, tdef_err_unknown0) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ModuleFlattener, tdef_err_order0) { TEST_ERROR_SV; }

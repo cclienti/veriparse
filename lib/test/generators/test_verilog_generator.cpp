@@ -272,6 +272,7 @@ TEST(VerilogGeneratorTest, sv_cast0) { TEST_CORE_SV; }
 // Size casts sized by a parenthesized expression and by a constant (system)
 // function call render with balanced parentheses and re-parse (A.8.4).
 TEST(VerilogGeneratorTest, sv_cast1) { TEST_CORE_SV; }
+TEST(VerilogGeneratorTest, sv_cast2) { TEST_CORE_SV; }
 TEST(VerilogGeneratorTest, sv_data_type_net0) { TEST_CORE_SV; }
 TEST(VerilogGeneratorTest, sv_data_type_funcret0) { TEST_CORE_SV; }
 TEST(VerilogGeneratorTest, sv_data_type_port0) { TEST_CORE_SV; }
