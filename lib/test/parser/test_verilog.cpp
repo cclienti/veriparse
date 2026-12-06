@@ -331,6 +331,8 @@ TEST(VerilogParserTest, sv_cast2) { TEST_CORE_SV; }
 TEST(VerilogParserTest, sv_null_stmt0) { TEST_CORE_SV; }
 // Immediate assertions, simple and deferred (ADR-0023).
 TEST(VerilogParserTest, sv_assert0) { TEST_CORE_SV; }
+// An assertion as the whole body of a function and of a task (A.2.6, A.2.7).
+TEST(VerilogParserTest, sv_assert_subroutine0) { TEST_CORE_SV; }
 // A loop variable declared in the for header (ADR-0024).
 TEST(VerilogParserTest, sv_for_decl0) { TEST_CORE_SV; }
 TEST(VerilogParserTest, sv_data_type_net0) { TEST_CORE_SV; }
