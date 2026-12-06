@@ -20,6 +20,11 @@ AnnotateScope::AnnotateScope(const std::string &search, const std::string &repla
 {
 }
 
+void AnnotateScope::set_name_adjuster(std::function<std::string(const std::string &)> adjust)
+{
+    m_adjust = std::move(adjust);
+}
+
 void AnnotateScope::set_search_replace(const std::string &search, const std::string &replace)
 {
     m_search = search;
@@ -62,7 +67,8 @@ int AnnotateScope::get_scope_names(const AST::Node::Ptr node, ReplaceDict &repla
     }
 
     if(found_scope) {
-        replace_dict[scope] = std::regex_replace(scope, m_search, m_replace);
+        const std::string renamed = std::regex_replace(scope, m_search, m_replace);
+        replace_dict[scope] = m_adjust ? m_adjust(renamed) : renamed;
     }
 
     const auto &children = node->get_children();

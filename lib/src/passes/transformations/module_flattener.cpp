@@ -414,14 +414,50 @@ int ModuleFlattener::flattener(const AST::Node::Ptr &node, const AST::Node::Ptr 
             return 1;
         }
 
-        // Prefix content of the module
+        // Prefix content of the module. A prefixed name the enclosing
+        // module already uses (`u` + `t` against its own `u_t`) is moved
+        // aside. Ports keep their plain prefixed name here: the instance
+        // connections are matched on it, and bind() settles their clashes.
+        std::set<std::string> port_names;
+        for(const std::string &name : Analysis::Module::get_iodir_names(module)) {
+            port_names.insert(instance_name + "_" + name);
+        }
+        // What the instance itself moved aside, by actual name: the path
+        // name of such a declaration is built from its original name.
+        std::map<std::string, std::string> child_original;
+        for(const auto &moved : flattener.m_moved) {
+            child_original[moved.second] = moved.first;
+        }
+        const std::string prefix = instance_name + "_";
+        const auto avoid_declared = [this, &port_names, &child_original, &prefix,
+                                     &node](const std::string &name) {
+            if(port_names.count(name) != 0) {
+                return name;
+            }
+            const auto original = child_original.find(name.substr(prefix.size()));
+            const std::string path_name =
+                original == child_original.end() ? name : prefix + original->second;
+            std::string actual = name;
+            if(Analysis::UniqueDeclaration::identifier_declaration_exists(name, m_declared)) {
+                actual = Analysis::UniqueDeclaration::get_unique_identifier(name, m_declared);
+                LOG_DEBUG_N(node) << "'" << name << "' is already used, renaming to '" << actual
+                                  << "'";
+            }
+            if(actual != path_name) {
+                m_moved[path_name] = actual;
+            }
+            return actual;
+        };
+
         AnnotateDeclaration decl_prefixer("^.*$", instance_name + "_$&", false);
+        decl_prefixer.set_name_adjuster(avoid_declared);
         if(decl_prefixer.run(module)) {
             LOG_ERROR_N(node) << "cannot prefix module instance";
             return 1;
         }
 
         AnnotateScope scope_prefixer("^.*$", instance_name + "_$&");
+        scope_prefixer.set_name_adjuster(avoid_declared);
         if(scope_prefixer.run(module)) {
             LOG_ERROR_N(node) << "cannot prefix module instance";
             return 1;
@@ -476,6 +512,36 @@ int ModuleFlattener::flattener(const AST::Node::Ptr &node, const AST::Node::Ptr 
     return 0;
 }
 
+namespace
+{
+// @p text as an ECMAScript pattern matching exactly itself.
+std::string regex_literal(const std::string &text)
+{
+    static const std::string special = R"(\^$.|?*+()[]{})";
+    std::string result;
+    for(const char c : text) {
+        if(special.find(c) != std::string::npos) {
+            result.push_back('\\');
+        }
+        result.push_back(c);
+    }
+    return result;
+}
+
+// @p text as a regex replacement yielding exactly itself.
+std::string replacement_literal(const std::string &text)
+{
+    std::string result;
+    for(const char c : text) {
+        if(c == '$') {
+            result.push_back('$');
+        }
+        result.push_back(c);
+    }
+    return result;
+}
+} // namespace
+
 AST::Node::ListPtr ModuleFlattener::bind(const AST::Instance::Ptr &instance,
                                          const AST::Module::Ptr &module)
 {
@@ -513,9 +579,13 @@ AST::Node::ListPtr ModuleFlattener::bind(const AST::Instance::Ptr &instance,
         // Renamed the cloned declaration
         if(var_new_name != var_name) {
             LOG_DEBUG_N(var) << "renaming '" << var_name << "' to '" << var_new_name << "'";
-            AnnotateDeclaration renamer(var_name, var_new_name, false);
+            // The pattern must match this one name and nothing that merely
+            // contains it; both sides are taken literally.
+            AnnotateDeclaration renamer("^" + regex_literal(var_name) + "$",
+                                        replacement_literal(var_new_name), false);
             // renaming variable in the module will also rename "var"
             renamer.run(module);
+            m_moved[var_name] = var_new_name;
         }
 
         // Append declaration
@@ -822,7 +892,8 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
         if(tree.match_scope(identifier, matched, error)) {
             identifier->set_hier(nullptr);
             matched += "_" + identifier->get_name();
-            identifier->set_name(matched);
+            const auto moved = m_moved.find(matched);
+            identifier->set_name(moved == m_moved.end() ? matched : moved->second);
         } else if(error) {
             LOG_ERROR_N(identifier)
                 << "hierarchical reference '" << identifier->get_name()

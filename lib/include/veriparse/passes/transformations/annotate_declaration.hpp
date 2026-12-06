@@ -6,6 +6,7 @@
 #include <veriparse/AST/nodes.hpp>
 #include <veriparse/passes/transformations/transformation_base.hpp>
 
+#include <functional>
 #include <regex>
 #include <string>
 #include <set>
@@ -46,6 +47,13 @@ public:
      */
     void set_search_replace(const std::string &search, const std::string &replace);
 
+    /**
+     * @brief Give each new name a last say: @p adjust receives the name the
+     * search/replace produced and returns the one to use, for instance to
+     * steer it away from names already taken.
+     */
+    void set_name_adjuster(std::function<std::string(const std::string &)> adjust);
+
 private:
     /**
      * @return zero on success
@@ -67,6 +75,7 @@ private:
     bool m_ignore_io;
     std::regex m_search;
     std::string m_replace;
+    std::function<std::string(const std::string &)> m_adjust;
 };
 
 } // namespace Transformations
