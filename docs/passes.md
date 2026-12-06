@@ -124,6 +124,22 @@ Rejects constructs outside the synthesizable RTL subset before flattening
 are mode-independent, so a marked input passes), `veridump`/`veriobf`
 stay permissive.
 
+### `OutputCheck`
+Verifies that a flattened module is self-contained (ADR-0021): the sum of the
+transformation passes' post-conditions, checked on the result. Mutates
+nothing. `veriflat` runs it last, before the generator; a violation fails the
+run and no output file is written.
+
+- Every identifier, function call and task call binds to a declaration
+  visible from where it is written; a hierarchical name binds from its first
+  label (a named block or an instance).
+- No typedef, type name, type parameter, import or package-scoped name is
+  left.
+- A cast size and a dimension read constants only: parameters, genvars,
+  enum items, constant function calls, system functions.
+- A loop still present declares its variable outside its header: a header
+  declaration (`for (int i = 0; …)`) is not kept.
+
 ---
 
 ### `Search<blacklist...>` (template base)
@@ -575,3 +591,5 @@ DeadcodeElimination                ← optional (--deadcode-end)
 WireSplit                          ← post-flatten cleanup
 VerilogGenerator                   ← emit output file
 ```
+OutputCheck                        ← fails the run on a dangling name, a
+                                      leftover type, a non-constant size

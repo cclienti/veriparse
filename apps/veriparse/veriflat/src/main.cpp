@@ -9,6 +9,7 @@
 #include <veriparse/parser/verilog.hpp>
 #include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/passes/analysis/module.hpp>
+#include <veriparse/passes/analysis/output_check.hpp>
 #include <veriparse/passes/analysis/synthesizable_check.hpp>
 #include <veriparse/passes/analysis/unique_declaration.hpp>
 #include <veriparse/passes/transformations/module_flattener.hpp>
@@ -379,6 +380,17 @@ static int veriflat(int argc, char *argv[])
     {
         Veriparse::Passes::Transformations::WireSplit wire_split;
         wire_split.run(module);
+    }
+
+    //---------------------------------------------------------
+    // The result must be self-contained (ADR-0021): a name, a type or a
+    // non-constant size a pass left behind fails the run instead of
+    // reaching the output file.
+    //---------------------------------------------------------
+
+    if(Veriparse::Passes::Analysis::OutputCheck::check(module) != 0) {
+        LOG_ERROR << "the flattened module is not self-contained: no output written";
+        return 1;
     }
 
     // Write the result into the output file, renamed on request: the

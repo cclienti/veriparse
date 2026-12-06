@@ -542,6 +542,19 @@ if(NOT WIN32)
                      ${CMAKE_SOURCE_DIR}/lib/test/passes/analysis/testcases/synthesizable_check_virtual0.sv")
     set_tests_properties(test_fsm_virtual_iface PROPERTIES LABELS unittest)
 
+    # The flattened module must be self-contained (ADR-0021): a name that
+    # nothing declares fails the run, with the reason logged, and no output
+    # file is written for another tool to trip on.
+    add_test(NAME test_veriflat_output_check
+             COMMAND sh -c "rm -f ${CMAKE_CURRENT_BINARY_DIR}/output_check.sv \
+                     && ! $<TARGET_FILE:veriflat> --sv -t output_check_undeclared0 \
+                     --log ${CMAKE_CURRENT_BINARY_DIR}/output_check.log \
+                     -o ${CMAKE_CURRENT_BINARY_DIR}/output_check.sv \
+                     ${CMAKE_SOURCE_DIR}/lib/test/passes/analysis/testcases/output_check_undeclared0.sv \
+                     && grep -q \"'nowhere' is not declared in the output\" ${CMAKE_CURRENT_BINARY_DIR}/output_check.log \
+                     && ! test -e ${CMAKE_CURRENT_BINARY_DIR}/output_check.sv")
+    set_tests_properties(test_veriflat_output_check PROPERTIES LABELS unittest)
+
     # A parameter map failure is never silent: malformed YAML, a sequence
     # instead of a map, a non-scalar value, a value the Verilog parser
     # refuses, and a name the top module does not declare each exit
