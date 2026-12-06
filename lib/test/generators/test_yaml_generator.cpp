@@ -3664,6 +3664,110 @@ TEST(YAMLGenerator, Continue)
     ASSERT_TRUE(yaml["Continue"]);
 }
 
+TEST(YAMLGenerator, ImmediateAssertion)
+{
+    Logger::remove_all_sinks();
+    Logger::add_text_sink("YAMLGenerator.ImmediateAssertion.log");
+    Logger::add_stderr_sink();
+
+    AST::Node::Ptr c_cond(new AST::Node);
+    AST::Node::Ptr c_pass_statement(new AST::Node);
+    AST::Node::Ptr c_fail_statement(new AST::Node);
+    AST::ImmediateAssertion::DeferralEnum p_deferral =
+        AST::ImmediateAssertion::DeferralEnum::OBSERVED;
+
+    AST::ImmediateAssertion::Ptr m_immediateassertion(new AST::ImmediateAssertion(
+        c_cond, c_pass_statement, c_fail_statement, p_deferral, "filename", 0));
+
+    YAML::Node yaml = Generators::YAMLGenerator().render(m_immediateassertion);
+
+    ASSERT_TRUE(yaml["ImmediateAssertion"]);
+    ASSERT_TRUE(yaml["ImmediateAssertion"]["cond"]);
+    ASSERT_TRUE(yaml["ImmediateAssertion"]["pass_statement"]);
+    ASSERT_TRUE(yaml["ImmediateAssertion"]["fail_statement"]);
+    ASSERT_TRUE(
+        yaml["ImmediateAssertion"]["deferral"].as<AST::ImmediateAssertion::DeferralEnum>() ==
+        AST::ImmediateAssertion::DeferralEnum::OBSERVED);
+}
+
+TEST(YAMLGenerator, ImmediateAssert)
+{
+    Logger::remove_all_sinks();
+    Logger::add_text_sink("YAMLGenerator.ImmediateAssert.log");
+    Logger::add_stderr_sink();
+
+    AST::Node::Ptr c_cond(new AST::Node);
+    AST::Node::Ptr c_pass_statement(new AST::Node);
+    AST::Node::Ptr c_fail_statement(new AST::Node);
+    AST::ImmediateAssert::ImmediateAssertion::DeferralEnum p_deferral =
+        AST::ImmediateAssert::ImmediateAssertion::DeferralEnum::OBSERVED;
+
+    AST::ImmediateAssert::Ptr m_immediateassert(new AST::ImmediateAssert(
+        c_cond, c_pass_statement, c_fail_statement, p_deferral, "filename", 0));
+
+    YAML::Node yaml = Generators::YAMLGenerator().render(m_immediateassert);
+
+    ASSERT_TRUE(yaml["ImmediateAssert"]);
+    ASSERT_TRUE(yaml["ImmediateAssert"]["cond"]);
+    ASSERT_TRUE(yaml["ImmediateAssert"]["pass_statement"]);
+    ASSERT_TRUE(yaml["ImmediateAssert"]["fail_statement"]);
+    ASSERT_TRUE(yaml["ImmediateAssert"]["deferral"]
+                    .as<AST::ImmediateAssert::ImmediateAssertion::DeferralEnum>() ==
+                AST::ImmediateAssert::ImmediateAssertion::DeferralEnum::OBSERVED);
+}
+
+TEST(YAMLGenerator, ImmediateAssume)
+{
+    Logger::remove_all_sinks();
+    Logger::add_text_sink("YAMLGenerator.ImmediateAssume.log");
+    Logger::add_stderr_sink();
+
+    AST::Node::Ptr c_cond(new AST::Node);
+    AST::Node::Ptr c_pass_statement(new AST::Node);
+    AST::Node::Ptr c_fail_statement(new AST::Node);
+    AST::ImmediateAssume::ImmediateAssertion::DeferralEnum p_deferral =
+        AST::ImmediateAssume::ImmediateAssertion::DeferralEnum::OBSERVED;
+
+    AST::ImmediateAssume::Ptr m_immediateassume(new AST::ImmediateAssume(
+        c_cond, c_pass_statement, c_fail_statement, p_deferral, "filename", 0));
+
+    YAML::Node yaml = Generators::YAMLGenerator().render(m_immediateassume);
+
+    ASSERT_TRUE(yaml["ImmediateAssume"]);
+    ASSERT_TRUE(yaml["ImmediateAssume"]["cond"]);
+    ASSERT_TRUE(yaml["ImmediateAssume"]["pass_statement"]);
+    ASSERT_TRUE(yaml["ImmediateAssume"]["fail_statement"]);
+    ASSERT_TRUE(yaml["ImmediateAssume"]["deferral"]
+                    .as<AST::ImmediateAssume::ImmediateAssertion::DeferralEnum>() ==
+                AST::ImmediateAssume::ImmediateAssertion::DeferralEnum::OBSERVED);
+}
+
+TEST(YAMLGenerator, ImmediateCover)
+{
+    Logger::remove_all_sinks();
+    Logger::add_text_sink("YAMLGenerator.ImmediateCover.log");
+    Logger::add_stderr_sink();
+
+    AST::Node::Ptr c_cond(new AST::Node);
+    AST::Node::Ptr c_pass_statement(new AST::Node);
+    AST::Node::Ptr c_fail_statement(new AST::Node);
+    AST::ImmediateCover::ImmediateAssertion::DeferralEnum p_deferral =
+        AST::ImmediateCover::ImmediateAssertion::DeferralEnum::OBSERVED;
+
+    AST::ImmediateCover::Ptr m_immediatecover(new AST::ImmediateCover(
+        c_cond, c_pass_statement, c_fail_statement, p_deferral, "filename", 0));
+
+    YAML::Node yaml = Generators::YAMLGenerator().render(m_immediatecover);
+
+    ASSERT_TRUE(yaml["ImmediateCover"]);
+    ASSERT_TRUE(yaml["ImmediateCover"]["cond"]);
+    ASSERT_TRUE(yaml["ImmediateCover"]["pass_statement"]);
+    ASSERT_TRUE(yaml["ImmediateCover"]["fail_statement"]);
+    ASSERT_TRUE(yaml["ImmediateCover"]["deferral"]
+                    .as<AST::ImmediateCover::ImmediateAssertion::DeferralEnum>() ==
+                AST::ImmediateCover::ImmediateAssertion::DeferralEnum::OBSERVED);
+}
+
 TEST(YAMLGenerator, ParallelBlock)
 {
     Logger::remove_all_sinks();

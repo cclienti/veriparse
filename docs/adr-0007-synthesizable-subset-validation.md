@@ -75,7 +75,8 @@ sibling interface checks). It does **not**, for two reasons:
 |---|---|---|---|
 | Virtual interface | §25.9 | `InterfaceType.is_virtual == true` | **rejected** |
 | Clocking blocks | §14 | (no grammar — natural parse error) | n/a here |
-| Classes / covergroups / assertions / DPI | §8/§18/§16/§35 | future nodes | additive |
+| Classes / covergroups / concurrent assertions / DPI | §8/§18/§16/§35 | future nodes | additive |
+| Immediate assertions | §16.3 | `ImmediateAssert` / `ImmediateAssume` / `ImmediateCover` (ADR-0023) | **accepted**: ignored by synthesis |
 
 A virtual interface is a **dynamic handle** — a class/testbench construct with no
 static hardware. It reaches this pass as an `InterfaceType` whose `is_virtual` flag

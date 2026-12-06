@@ -183,6 +183,10 @@
 #include <veriparse/AST/return.hpp>
 #include <veriparse/AST/break.hpp>
 #include <veriparse/AST/continue.hpp>
+#include <veriparse/AST/immediateassertion.hpp>
+#include <veriparse/AST/immediateassert.hpp>
+#include <veriparse/AST/immediateassume.hpp>
+#include <veriparse/AST/immediatecover.hpp>
 #include <veriparse/AST/parallelblock.hpp>
 #include <veriparse/AST/singlestatement.hpp>
 #include <veriparse/AST/node_operators.hpp>

@@ -4169,6 +4169,111 @@ TEST(YAMLImporter, Continue)
     ASSERT_TRUE(yaml["Continue"]["line"].as<int>() == 8);
 }
 
+TEST(YAMLImporter, ImmediateAssertion)
+{
+    Logger::remove_all_sinks();
+    Logger::add_text_sink("YAMLImporter.ImmediateAssertion.log");
+    Logger::add_stderr_sink();
+    std::string str("ImmediateAssertion:\n"
+                    "  filename: immediateassertion.v\n"
+                    "  line: 18\n"
+                    "  cond:\n"
+                    "  pass_statement:\n"
+                    "  fail_statement:\n"
+                    "  deferral: OBSERVED\n");
+
+    AST::Node::Ptr ast = Importers::YAMLImporter().import(str);
+    YAML::Node yaml = Generators::YAMLGenerator().render(ast);
+
+    ASSERT_TRUE(yaml["ImmediateAssertion"]);
+    ASSERT_TRUE(yaml["ImmediateAssertion"]["filename"].as<std::string>() == "immediateassertion.v");
+    ASSERT_TRUE(yaml["ImmediateAssertion"]["line"].as<int>() == 18);
+    ASSERT_TRUE(yaml["ImmediateAssertion"]["cond"]);
+    ASSERT_TRUE(yaml["ImmediateAssertion"]["pass_statement"]);
+    ASSERT_TRUE(yaml["ImmediateAssertion"]["fail_statement"]);
+    ASSERT_TRUE(
+        yaml["ImmediateAssertion"]["deferral"].as<AST::ImmediateAssertion::DeferralEnum>() ==
+        AST::ImmediateAssertion::DeferralEnum::OBSERVED);
+}
+
+TEST(YAMLImporter, ImmediateAssert)
+{
+    Logger::remove_all_sinks();
+    Logger::add_text_sink("YAMLImporter.ImmediateAssert.log");
+    Logger::add_stderr_sink();
+    std::string str("ImmediateAssert:\n"
+                    "  filename: immediateassert.v\n"
+                    "  line: 15\n"
+                    "  cond:\n"
+                    "  pass_statement:\n"
+                    "  fail_statement:\n"
+                    "  deferral: OBSERVED\n");
+
+    AST::Node::Ptr ast = Importers::YAMLImporter().import(str);
+    YAML::Node yaml = Generators::YAMLGenerator().render(ast);
+
+    ASSERT_TRUE(yaml["ImmediateAssert"]);
+    ASSERT_TRUE(yaml["ImmediateAssert"]["filename"].as<std::string>() == "immediateassert.v");
+    ASSERT_TRUE(yaml["ImmediateAssert"]["line"].as<int>() == 15);
+    ASSERT_TRUE(yaml["ImmediateAssert"]["cond"]);
+    ASSERT_TRUE(yaml["ImmediateAssert"]["pass_statement"]);
+    ASSERT_TRUE(yaml["ImmediateAssert"]["fail_statement"]);
+    ASSERT_TRUE(yaml["ImmediateAssert"]["deferral"].as<AST::ImmediateAssertion::DeferralEnum>() ==
+                AST::ImmediateAssertion::DeferralEnum::OBSERVED);
+}
+
+TEST(YAMLImporter, ImmediateAssume)
+{
+    Logger::remove_all_sinks();
+    Logger::add_text_sink("YAMLImporter.ImmediateAssume.log");
+    Logger::add_stderr_sink();
+    std::string str("ImmediateAssume:\n"
+                    "  filename: immediateassume.v\n"
+                    "  line: 15\n"
+                    "  cond:\n"
+                    "  pass_statement:\n"
+                    "  fail_statement:\n"
+                    "  deferral: OBSERVED\n");
+
+    AST::Node::Ptr ast = Importers::YAMLImporter().import(str);
+    YAML::Node yaml = Generators::YAMLGenerator().render(ast);
+
+    ASSERT_TRUE(yaml["ImmediateAssume"]);
+    ASSERT_TRUE(yaml["ImmediateAssume"]["filename"].as<std::string>() == "immediateassume.v");
+    ASSERT_TRUE(yaml["ImmediateAssume"]["line"].as<int>() == 15);
+    ASSERT_TRUE(yaml["ImmediateAssume"]["cond"]);
+    ASSERT_TRUE(yaml["ImmediateAssume"]["pass_statement"]);
+    ASSERT_TRUE(yaml["ImmediateAssume"]["fail_statement"]);
+    ASSERT_TRUE(yaml["ImmediateAssume"]["deferral"].as<AST::ImmediateAssertion::DeferralEnum>() ==
+                AST::ImmediateAssertion::DeferralEnum::OBSERVED);
+}
+
+TEST(YAMLImporter, ImmediateCover)
+{
+    Logger::remove_all_sinks();
+    Logger::add_text_sink("YAMLImporter.ImmediateCover.log");
+    Logger::add_stderr_sink();
+    std::string str("ImmediateCover:\n"
+                    "  filename: immediatecover.v\n"
+                    "  line: 14\n"
+                    "  cond:\n"
+                    "  pass_statement:\n"
+                    "  fail_statement:\n"
+                    "  deferral: OBSERVED\n");
+
+    AST::Node::Ptr ast = Importers::YAMLImporter().import(str);
+    YAML::Node yaml = Generators::YAMLGenerator().render(ast);
+
+    ASSERT_TRUE(yaml["ImmediateCover"]);
+    ASSERT_TRUE(yaml["ImmediateCover"]["filename"].as<std::string>() == "immediatecover.v");
+    ASSERT_TRUE(yaml["ImmediateCover"]["line"].as<int>() == 14);
+    ASSERT_TRUE(yaml["ImmediateCover"]["cond"]);
+    ASSERT_TRUE(yaml["ImmediateCover"]["pass_statement"]);
+    ASSERT_TRUE(yaml["ImmediateCover"]["fail_statement"]);
+    ASSERT_TRUE(yaml["ImmediateCover"]["deferral"].as<AST::ImmediateAssertion::DeferralEnum>() ==
+                AST::ImmediateAssertion::DeferralEnum::OBSERVED);
+}
+
 TEST(YAMLImporter, ParallelBlock)
 {
     Logger::remove_all_sinks();

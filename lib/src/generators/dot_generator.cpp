@@ -9197,6 +9197,250 @@ std::string DotGenerator::render_continue(const AST::Continue::Ptr node) const
     return ss.str();
 }
 
+std::string DotGenerator::render_immediateassertion(const AST::ImmediateAssertion::Ptr node) const
+{
+    std::stringstream ss;
+
+    if(node) {
+        if(node->get_node_type() != AST::NodeType::ImmediateAssertion) {
+            return render(AST::cast_to<AST::Node>(node));
+        }
+
+        uint64_t nodeID = reinterpret_cast<uint64_t>(node.get());
+
+        ss << "\tn" << nodeID
+           << " [label=< <TABLE BORDER=\"1\" CELLBORDER=\"1\" CELLSPACING=\"4\">\n"
+           << "\t\t<TR><TD PORT=\"p0\" BGCOLOR=\"gray10\">"
+           << "<FONT COLOR=\"white\">ImmediateAssertion</FONT></TD></TR>\n"
+           << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">line: " << node->get_line() << "</TD></TR>\n";
+        switch(node->get_deferral()) {
+        case Veriparse::AST::ImmediateAssertion::DeferralEnum::NONE:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">deferral: NONE</TD></TR>\n";
+            break;
+        case Veriparse::AST::ImmediateAssertion::DeferralEnum::OBSERVED:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">deferral: OBSERVED</TD></TR>\n";
+            break;
+        default:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">deferral: FINAL</TD></TR>\n";
+        }
+        ss << "\t\t<TR><TD PORT=\"p1\" BGCOLOR=\"darkslategray\">"
+           << "<FONT COLOR=\"wheat\">cond</FONT></TD></TR>\n";
+        ss << "\t\t<TR><TD PORT=\"p2\" BGCOLOR=\"darkslategray\">"
+           << "<FONT COLOR=\"wheat\">pass_statement</FONT></TD></TR>\n";
+        ss << "\t\t<TR><TD PORT=\"p3\" BGCOLOR=\"darkslategray\">"
+           << "<FONT COLOR=\"wheat\">fail_statement</FONT></TD></TR>\n";
+
+        ss << "\t\t</TABLE>>];" << std::endl;
+        if(node->get_cond().get()) {
+            ss << render(node->get_cond());
+        }
+        if(node->get_pass_statement().get()) {
+            ss << render(node->get_pass_statement());
+        }
+        if(node->get_fail_statement().get()) {
+            ss << render(node->get_fail_statement());
+        }
+        uint64_t childID;
+        childID = reinterpret_cast<uint64_t>(node->get_cond().get());
+        if(childID) {
+            ss << "\tn" << nodeID << ":p1 -> n" << childID << ";" << std::endl;
+        }
+        childID = reinterpret_cast<uint64_t>(node->get_pass_statement().get());
+        if(childID) {
+            ss << "\tn" << nodeID << ":p2 -> n" << childID << ";" << std::endl;
+        }
+        childID = reinterpret_cast<uint64_t>(node->get_fail_statement().get());
+        if(childID) {
+            ss << "\tn" << nodeID << ":p3 -> n" << childID << ";" << std::endl;
+        }
+    }
+
+    return ss.str();
+}
+
+std::string DotGenerator::render_immediateassert(const AST::ImmediateAssert::Ptr node) const
+{
+    std::stringstream ss;
+
+    if(node) {
+        if(node->get_node_type() != AST::NodeType::ImmediateAssert) {
+            return render(AST::cast_to<AST::Node>(node));
+        }
+
+        uint64_t nodeID = reinterpret_cast<uint64_t>(node.get());
+
+        ss << "\tn" << nodeID
+           << " [label=< <TABLE BORDER=\"1\" CELLBORDER=\"1\" CELLSPACING=\"4\">\n"
+           << "\t\t<TR><TD PORT=\"p0\" BGCOLOR=\"gray10\">"
+           << "<FONT COLOR=\"white\">ImmediateAssert</FONT></TD></TR>\n"
+           << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">line: " << node->get_line() << "</TD></TR>\n";
+        switch(node->get_deferral()) {
+        case Veriparse::AST::ImmediateAssert::ImmediateAssertion::DeferralEnum::NONE:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">deferral: NONE</TD></TR>\n";
+            break;
+        case Veriparse::AST::ImmediateAssert::ImmediateAssertion::DeferralEnum::OBSERVED:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">deferral: OBSERVED</TD></TR>\n";
+            break;
+        default:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">deferral: FINAL</TD></TR>\n";
+        }
+        ss << "\t\t<TR><TD PORT=\"p1\" BGCOLOR=\"darkslategray\">"
+           << "<FONT COLOR=\"wheat\">cond</FONT></TD></TR>\n";
+        ss << "\t\t<TR><TD PORT=\"p2\" BGCOLOR=\"darkslategray\">"
+           << "<FONT COLOR=\"wheat\">pass_statement</FONT></TD></TR>\n";
+        ss << "\t\t<TR><TD PORT=\"p3\" BGCOLOR=\"darkslategray\">"
+           << "<FONT COLOR=\"wheat\">fail_statement</FONT></TD></TR>\n";
+
+        ss << "\t\t</TABLE>>];" << std::endl;
+        if(node->get_cond().get()) {
+            ss << render(node->get_cond());
+        }
+        if(node->get_pass_statement().get()) {
+            ss << render(node->get_pass_statement());
+        }
+        if(node->get_fail_statement().get()) {
+            ss << render(node->get_fail_statement());
+        }
+        uint64_t childID;
+        childID = reinterpret_cast<uint64_t>(node->get_cond().get());
+        if(childID) {
+            ss << "\tn" << nodeID << ":p1 -> n" << childID << ";" << std::endl;
+        }
+        childID = reinterpret_cast<uint64_t>(node->get_pass_statement().get());
+        if(childID) {
+            ss << "\tn" << nodeID << ":p2 -> n" << childID << ";" << std::endl;
+        }
+        childID = reinterpret_cast<uint64_t>(node->get_fail_statement().get());
+        if(childID) {
+            ss << "\tn" << nodeID << ":p3 -> n" << childID << ";" << std::endl;
+        }
+    }
+
+    return ss.str();
+}
+
+std::string DotGenerator::render_immediateassume(const AST::ImmediateAssume::Ptr node) const
+{
+    std::stringstream ss;
+
+    if(node) {
+        if(node->get_node_type() != AST::NodeType::ImmediateAssume) {
+            return render(AST::cast_to<AST::Node>(node));
+        }
+
+        uint64_t nodeID = reinterpret_cast<uint64_t>(node.get());
+
+        ss << "\tn" << nodeID
+           << " [label=< <TABLE BORDER=\"1\" CELLBORDER=\"1\" CELLSPACING=\"4\">\n"
+           << "\t\t<TR><TD PORT=\"p0\" BGCOLOR=\"gray10\">"
+           << "<FONT COLOR=\"white\">ImmediateAssume</FONT></TD></TR>\n"
+           << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">line: " << node->get_line() << "</TD></TR>\n";
+        switch(node->get_deferral()) {
+        case Veriparse::AST::ImmediateAssume::ImmediateAssertion::DeferralEnum::NONE:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">deferral: NONE</TD></TR>\n";
+            break;
+        case Veriparse::AST::ImmediateAssume::ImmediateAssertion::DeferralEnum::OBSERVED:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">deferral: OBSERVED</TD></TR>\n";
+            break;
+        default:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">deferral: FINAL</TD></TR>\n";
+        }
+        ss << "\t\t<TR><TD PORT=\"p1\" BGCOLOR=\"darkslategray\">"
+           << "<FONT COLOR=\"wheat\">cond</FONT></TD></TR>\n";
+        ss << "\t\t<TR><TD PORT=\"p2\" BGCOLOR=\"darkslategray\">"
+           << "<FONT COLOR=\"wheat\">pass_statement</FONT></TD></TR>\n";
+        ss << "\t\t<TR><TD PORT=\"p3\" BGCOLOR=\"darkslategray\">"
+           << "<FONT COLOR=\"wheat\">fail_statement</FONT></TD></TR>\n";
+
+        ss << "\t\t</TABLE>>];" << std::endl;
+        if(node->get_cond().get()) {
+            ss << render(node->get_cond());
+        }
+        if(node->get_pass_statement().get()) {
+            ss << render(node->get_pass_statement());
+        }
+        if(node->get_fail_statement().get()) {
+            ss << render(node->get_fail_statement());
+        }
+        uint64_t childID;
+        childID = reinterpret_cast<uint64_t>(node->get_cond().get());
+        if(childID) {
+            ss << "\tn" << nodeID << ":p1 -> n" << childID << ";" << std::endl;
+        }
+        childID = reinterpret_cast<uint64_t>(node->get_pass_statement().get());
+        if(childID) {
+            ss << "\tn" << nodeID << ":p2 -> n" << childID << ";" << std::endl;
+        }
+        childID = reinterpret_cast<uint64_t>(node->get_fail_statement().get());
+        if(childID) {
+            ss << "\tn" << nodeID << ":p3 -> n" << childID << ";" << std::endl;
+        }
+    }
+
+    return ss.str();
+}
+
+std::string DotGenerator::render_immediatecover(const AST::ImmediateCover::Ptr node) const
+{
+    std::stringstream ss;
+
+    if(node) {
+        if(node->get_node_type() != AST::NodeType::ImmediateCover) {
+            return render(AST::cast_to<AST::Node>(node));
+        }
+
+        uint64_t nodeID = reinterpret_cast<uint64_t>(node.get());
+
+        ss << "\tn" << nodeID
+           << " [label=< <TABLE BORDER=\"1\" CELLBORDER=\"1\" CELLSPACING=\"4\">\n"
+           << "\t\t<TR><TD PORT=\"p0\" BGCOLOR=\"gray10\">"
+           << "<FONT COLOR=\"white\">ImmediateCover</FONT></TD></TR>\n"
+           << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">line: " << node->get_line() << "</TD></TR>\n";
+        switch(node->get_deferral()) {
+        case Veriparse::AST::ImmediateCover::ImmediateAssertion::DeferralEnum::NONE:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">deferral: NONE</TD></TR>\n";
+            break;
+        case Veriparse::AST::ImmediateCover::ImmediateAssertion::DeferralEnum::OBSERVED:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">deferral: OBSERVED</TD></TR>\n";
+            break;
+        default:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">deferral: FINAL</TD></TR>\n";
+        }
+        ss << "\t\t<TR><TD PORT=\"p1\" BGCOLOR=\"darkslategray\">"
+           << "<FONT COLOR=\"wheat\">cond</FONT></TD></TR>\n";
+        ss << "\t\t<TR><TD PORT=\"p2\" BGCOLOR=\"darkslategray\">"
+           << "<FONT COLOR=\"wheat\">pass_statement</FONT></TD></TR>\n";
+        ss << "\t\t<TR><TD PORT=\"p3\" BGCOLOR=\"darkslategray\">"
+           << "<FONT COLOR=\"wheat\">fail_statement</FONT></TD></TR>\n";
+
+        ss << "\t\t</TABLE>>];" << std::endl;
+        if(node->get_cond().get()) {
+            ss << render(node->get_cond());
+        }
+        if(node->get_pass_statement().get()) {
+            ss << render(node->get_pass_statement());
+        }
+        if(node->get_fail_statement().get()) {
+            ss << render(node->get_fail_statement());
+        }
+        uint64_t childID;
+        childID = reinterpret_cast<uint64_t>(node->get_cond().get());
+        if(childID) {
+            ss << "\tn" << nodeID << ":p1 -> n" << childID << ";" << std::endl;
+        }
+        childID = reinterpret_cast<uint64_t>(node->get_pass_statement().get());
+        if(childID) {
+            ss << "\tn" << nodeID << ":p2 -> n" << childID << ";" << std::endl;
+        }
+        childID = reinterpret_cast<uint64_t>(node->get_fail_statement().get());
+        if(childID) {
+            ss << "\tn" << nodeID << ":p3 -> n" << childID << ";" << std::endl;
+        }
+    }
+
+    return ss.str();
+}
+
 std::string DotGenerator::render_parallelblock(const AST::ParallelBlock::Ptr node) const
 {
     std::stringstream ss;

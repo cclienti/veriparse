@@ -202,6 +202,9 @@ class VerilogGenerator : public GeneratorBase<std::string>
     virtual std::string render_return(const AST::Return::Ptr node) const;
     virtual std::string render_break(const AST::Break::Ptr node) const;
     virtual std::string render_continue(const AST::Continue::Ptr node) const;
+    virtual std::string render_immediateassert(const AST::ImmediateAssert::Ptr node) const;
+    virtual std::string render_immediateassume(const AST::ImmediateAssume::Ptr node) const;
+    virtual std::string render_immediatecover(const AST::ImmediateCover::Ptr node) const;
     virtual std::string render_parallelblock(const AST::ParallelBlock::Ptr node) const;
     virtual std::string render_singlestatement(const AST::SingleStatement::Ptr node) const;
 
@@ -238,6 +241,9 @@ class VerilogGenerator : public GeneratorBase<std::string>
                                             const AST::Dimension::ListPtr unpacked_dims,
                                             const AST::Node::Ptr init) const;
 
+    virtual std::string
+    immediate_assertion_to_string(const std::string &keyword,
+                                  const AST::ImmediateAssertion::Ptr node) const;
     virtual std::string block_or_single_statement_to_string(AST::Node::Ptr stmt) const;
     virtual std::string statement_or_null_to_string(AST::Node::Ptr stmt) const;
     virtual std::string procedure_body_to_string(AST::Node::Ptr stmt) const;

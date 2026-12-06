@@ -944,6 +944,24 @@ Continue:
   properties:
   children:
 
+# Immediate assertions (IEEE 1800-2017 §16.3, A.6.10) — SystemVerilog-only
+# (in Verilog-1364 `assert`/`assume`/`cover` are ordinary identifiers). Node
+# per form (ADR-0001). `pass_statement` and `fail_statement` are the two
+# halves of the action block, null when absent; a cover has no
+# `fail_statement`. `deferral` tells a simple assertion (NONE) from a
+# deferred one: `assert #0 (...)` is OBSERVED, `assert final (...)` is FINAL.
+ImmediateAssertion:
+  properties:
+    deferral: enum(NONE, OBSERVED, FINAL)
+  children:
+    cond: Node
+    pass_statement: Node
+    fail_statement: Node
+
+ImmediateAssert: {inherit: ImmediateAssertion}
+ImmediateAssume: {inherit: ImmediateAssertion}
+ImmediateCover:  {inherit: ImmediateAssertion}
+
 ParallelBlock:
   properties:
     scope: "std::string"

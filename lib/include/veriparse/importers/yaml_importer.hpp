@@ -203,6 +203,10 @@ private:
     AST::Node::Ptr convert_return(const YAML::Node node) const;
     AST::Node::Ptr convert_break(const YAML::Node node) const;
     AST::Node::Ptr convert_continue(const YAML::Node node) const;
+    AST::Node::Ptr convert_immediateassertion(const YAML::Node node) const;
+    AST::Node::Ptr convert_immediateassert(const YAML::Node node) const;
+    AST::Node::Ptr convert_immediateassume(const YAML::Node node) const;
+    AST::Node::Ptr convert_immediatecover(const YAML::Node node) const;
     AST::Node::Ptr convert_parallelblock(const YAML::Node node) const;
     AST::Node::Ptr convert_singlestatement(const YAML::Node node) const;
 };

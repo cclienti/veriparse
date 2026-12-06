@@ -2488,6 +2488,21 @@ std::string VerilogGenerator::render_parallelblock(const AST::ParallelBlock::Ptr
             result += ": " + StringUtils::escape(scope);
         }
 
+std::string VerilogGenerator::render_immediateassert(const AST::ImmediateAssert::Ptr node) const
+{
+    return immediate_assertion_to_string("assert", node);
+}
+
+std::string VerilogGenerator::render_immediateassume(const AST::ImmediateAssume::Ptr node) const
+{
+    return immediate_assertion_to_string("assume", node);
+}
+
+std::string VerilogGenerator::render_immediatecover(const AST::ImmediateCover::Ptr node) const
+{
+    return immediate_assertion_to_string("cover", node);
+}
+
         result += "\n";
 
         const AST::Node::ListPtr statements = node->get_statements();
@@ -2590,6 +2605,48 @@ std::string VerilogGenerator::statement_or_null_to_string(AST::Node::Ptr stmt) c
     // statement (IEEE 1800-2017 A.6.4 statement_or_null).
     const std::string result = block_or_single_statement_to_string(stmt);
     return result.empty() ? ";" : result;
+}
+
+std::string
+VerilogGenerator::immediate_assertion_to_string(const std::string &keyword,
+                                                const AST::ImmediateAssertion::Ptr node) const
+{
+    std::string result;
+    if(node) {
+        result = keyword;
+        switch(node->get_deferral()) {
+        case AST::ImmediateAssertion::DeferralEnum::OBSERVED:
+            result += " #0 ";
+            break;
+        case AST::ImmediateAssertion::DeferralEnum::FINAL:
+            result += " final ";
+            break;
+        default:
+            break;
+        }
+        result += "(" + StringUtils::delete_surrounding_brackets(render(node->get_cond())) + ")";
+
+        const AST::Node::Ptr pass_stmt = node->get_pass_statement();
+        const AST::Node::Ptr fail_stmt = node->get_fail_statement();
+        const std::string fail_str = block_or_single_statement_to_string(fail_stmt);
+
+        if(fail_str.empty()) {
+            result += statement_or_null_to_string(pass_stmt);
+        } else {
+            // A pass statement that could take the `else` for itself is
+            // enclosed in a block, so the `else` stays with this assertion.
+            const bool takes_else =
+                pass_stmt && (pass_stmt->is_node_type(AST::NodeType::IfStatement) ||
+                              pass_stmt->is_node_category(AST::NodeType::ImmediateAssertion));
+            if(takes_else) {
+                result += " begin\n" + indent(render(pass_stmt)) + "\nend";
+            } else {
+                result += block_or_single_statement_to_string(pass_stmt);
+            }
+            result += "\nelse" + fail_str;
+        }
+    }
+    return result;
 }
 
 std::string VerilogGenerator::block_or_single_statement_to_string(AST::Node::Ptr stmt) const

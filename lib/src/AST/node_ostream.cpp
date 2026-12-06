@@ -548,6 +548,18 @@ std::ostream &operator<<(std::ostream &os, const Node &p)
     case NodeType::Continue:
         os << static_cast<const AST::Continue &>(p);
         break;
+    case NodeType::ImmediateAssertion:
+        os << static_cast<const AST::ImmediateAssertion &>(p);
+        break;
+    case NodeType::ImmediateAssert:
+        os << static_cast<const AST::ImmediateAssert &>(p);
+        break;
+    case NodeType::ImmediateAssume:
+        os << static_cast<const AST::ImmediateAssume &>(p);
+        break;
+    case NodeType::ImmediateCover:
+        os << static_cast<const AST::ImmediateCover &>(p);
+        break;
     case NodeType::ParallelBlock:
         os << static_cast<const AST::ParallelBlock &>(p);
         break;

@@ -195,6 +195,26 @@ using token = Veriparse::Parser::VerilogParser::token;
                   yylval->build<std::string>(yytext);
                   return token::TK_IDENTIFIER;
               }
+"assert"      {
+                  if(m_sv_mode) return token::TK_ASSERT;
+                  yylval->build<std::string>(yytext);
+                  return token::TK_IDENTIFIER;
+              }
+"assume"      {
+                  if(m_sv_mode) return token::TK_ASSUME;
+                  yylval->build<std::string>(yytext);
+                  return token::TK_IDENTIFIER;
+              }
+"cover"       {
+                  if(m_sv_mode) return token::TK_COVER;
+                  yylval->build<std::string>(yytext);
+                  return token::TK_IDENTIFIER;
+              }
+"final"       {
+                  if(m_sv_mode) return token::TK_FINAL;
+                  yylval->build<std::string>(yytext);
+                  return token::TK_IDENTIFIER;
+              }
 "break"       {
                   if(m_sv_mode) return token::TK_BREAK;
                   yylval->build<std::string>(yytext);

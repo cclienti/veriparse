@@ -976,6 +976,44 @@ template <> struct convert<Veriparse::AST::Task::LifetimeEnum>
         return false;
     }
 };
+template <> struct convert<Veriparse::AST::ImmediateAssertion::DeferralEnum>
+{
+    static Node encode(const Veriparse::AST::ImmediateAssertion::DeferralEnum &rhs)
+    {
+        switch(rhs) {
+        case Veriparse::AST::ImmediateAssertion::DeferralEnum::NONE:
+            return Node("NONE");
+        case Veriparse::AST::ImmediateAssertion::DeferralEnum::OBSERVED:
+            return Node("OBSERVED");
+        default:
+            return Node("FINAL");
+        }
+    }
+
+    static bool decode(const Node &node, Veriparse::AST::ImmediateAssertion::DeferralEnum &rhs)
+    {
+        if(!node.IsScalar()) {
+            return false;
+        }
+
+        if(node.as<std::string>() == "NONE") {
+            rhs = Veriparse::AST::ImmediateAssertion::DeferralEnum::NONE;
+            return true;
+        }
+
+        if(node.as<std::string>() == "OBSERVED") {
+            rhs = Veriparse::AST::ImmediateAssertion::DeferralEnum::OBSERVED;
+            return true;
+        }
+
+        if(node.as<std::string>() == "FINAL") {
+            rhs = Veriparse::AST::ImmediateAssertion::DeferralEnum::FINAL;
+            return true;
+        }
+
+        return false;
+    }
+};
 
 template <> struct convert<mpz_class>
 {
