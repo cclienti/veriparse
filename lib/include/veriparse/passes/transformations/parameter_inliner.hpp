@@ -60,6 +60,12 @@ private:
     bool is_kept(const std::string &name) const;
 
     /**
+     * @return the names of the parameters that stay declared: the kept
+     * ones, and those that could not take their type.
+     */
+    std::set<std::string> kept_names() const;
+
+    /**
      * Turn the parameters that stay declared into localparams of the
      * module body.
      * @return zero on success.

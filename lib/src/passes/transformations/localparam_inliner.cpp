@@ -27,6 +27,15 @@ int LocalparamInliner::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         return 0;
     }
 
+    // The parameters still declared are the kept ones.
+    m_parameters.clear();
+    const AST::Param::ListPtr parameters = Analysis::Module::get_parameter_nodes(node);
+    if(parameters) {
+        for(const AST::Param::Ptr &param : *parameters) {
+            m_parameters.insert(param->get_name());
+        }
+    }
+
     int ret = resolve_localparamlist();
     if(ret != 0) {
         return ret;
@@ -81,7 +90,9 @@ int LocalparamInliner::resolve_localparamlist()
             // Every parameter this one reads is declared before it and has
             // been spread into it: its value can take the parameter's type.
             // One that cannot stays declared, and a name in the others.
-            if(m_declared.count(pa->get_name()) != 0 || ParamValue::convert(pa)) {
+            std::set<std::string> kept = m_parameters;
+            kept.insert(m_declared.cbegin(), m_declared.cend());
+            if(m_declared.count(pa->get_name()) != 0 || ParamValue::convert(pa, kept)) {
                 m_declared.insert(pa->get_name());
                 continue;
             }

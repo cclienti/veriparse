@@ -158,8 +158,12 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_node(const AST::Node::Ptr node)
             if(expr && expr->is_node_type(AST::NodeType::IntConstN) &&
                evaluate_node(cast->get_size(), width) && width > 0 && width <= INT32_MAX) {
                 const auto &value = AST::cast_to<AST::IntConstN>(expr);
+                // An unsized decimal number is signed (§5.7.1), whatever
+                // the constant records.
+                const bool is_signed =
+                    value->get_sign() || (value->get_size() < 0 && value->get_base() == 10);
                 return ParamValue::to_width(value->get_value(), width.convert_to<std::uint64_t>(),
-                                            value->get_sign(), node, value->get_base());
+                                            is_signed, node, value->get_base());
             }
         } else if(node->is_node_type(AST::NodeType::SigningCast)) {
             const auto &cast = AST::cast_to<AST::SigningCast>(node);

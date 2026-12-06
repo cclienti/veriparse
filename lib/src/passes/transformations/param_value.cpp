@@ -7,6 +7,8 @@
 #include <veriparse/logger/logger.hpp>
 
 #include <cstdint>
+#include <set>
+#include <string>
 #include <vector>
 
 namespace Veriparse
@@ -105,19 +107,19 @@ AST::IntConstN::Ptr fold(const AST::Node::Ptr &node)
     return to_width(value, width, false, node, base);
 }
 
-// True when @p node reads a name: a parameter that is kept, the only names
-// left in a parameter once the others were spread into it.
-bool reads_name(const AST::Node::Ptr &node)
+// True when @p node reads one of @p names.
+bool reads_name(const AST::Node::Ptr &node, const std::set<std::string> &names)
 {
     if(!node) {
         return false;
     }
     if(node->is_node_type(AST::NodeType::Identifier)) {
-        return true;
+        const auto &identifier = AST::cast_to<AST::Identifier>(node);
+        return !identifier->get_hier() && names.count(identifier->get_name()) != 0;
     }
     const AST::Node::ListPtr children = node->get_children();
     for(const AST::Node::Ptr &child : *children) {
-        if(reads_name(child)) {
+        if(reads_name(child, names)) {
             return true;
         }
     }
@@ -150,7 +152,7 @@ AST::IntConstN::Ptr to_width(const mpz_class &value, std::uint64_t width, bool i
                                             where->get_filename(), where->get_line());
 }
 
-bool convert(const AST::Param::Ptr &param)
+bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept)
 {
     if(!param || !param->get_value() || !param->get_value()->is_node_type(AST::NodeType::Rvalue)) {
         return false;
@@ -210,15 +212,24 @@ bool convert(const AST::Param::Ptr &param)
         return false;
     }
     if(is_sv_keyword_type(type)) {
-        const auto cast = UnbasedUnsized::cast_to_type(var, type);
+        AST::Node::Ptr cast = UnbasedUnsized::cast_to_type(var, type);
         if(cast) {
+            // A size cast keeps the sign of its operand (§6.24.1): an
+            // unsigned type is stated too.
+            if(!is_signed) {
+                cast = std::make_shared<AST::SigningCast>(cast,
+                                                          AST::SigningCast::SigningEnum::UNSIGNED,
+                                                          var->get_filename(), var->get_line());
+            }
             rvalue->set_var(cast);
             return false;
         }
     }
-    // The type cannot be given to the value here and no cast can be
-    // written: the declaration does the conversion, where it stands.
-    if(reads_name(var) || reads_name(type)) {
+    // The value or the range reads a parameter that is kept and no cast
+    // can be written: the declaration does the conversion, where it stands.
+    // Any other name (a genvar, a parameter inlined later) gets its value
+    // in a later pass, which needs this one inlined.
+    if(reads_name(var, kept) || reads_name(type, kept)) {
         return true;
     }
     LOG_WARNING_N(param)

@@ -57,6 +57,8 @@ private:
     /// The localparams that stay declared: their type cannot be given to
     /// their value here (ADR-0026).
     std::set<std::string> m_declared;
+    /// The parameters still declared in the module: the kept ones.
+    std::set<std::string> m_parameters;
     std::map<std::string, AST::Node::Ptr> m_inlined;
 };
 

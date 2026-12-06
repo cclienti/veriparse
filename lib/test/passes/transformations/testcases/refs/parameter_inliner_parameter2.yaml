@@ -1,8 +1,340 @@
 Source:
-  filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v
+  filename: ../test/passes/transformations/testcases/parameter2.v
   line: 1
   description:
     Description:
-      filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v
+      filename: ../test/passes/transformations/testcases/parameter2.v
       line: 1
-      definitions: [{Module: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 1, name: parameter2, lifetime: NONE, default_nettype: WIRE, timescale: "", items: [{Param: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 3, is_local: false, name: WIDTH, value: ~, type: {IntegerType: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 3, signing: NONE}}}}, {Param: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 4, is_local: true, name: RESET_VALUE, value: {Rvalue: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 4, var: {Uminus: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 4, right: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 4, base: 10, size: -1, sign: false, value: 1}}}}}}, type: {ImplicitType: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 4, signing: NONE, packed_dims: [{RangeDim: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 4, left: {Minus: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 4, left: {Identifier: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 4, name: WIDTH, hier: {HierName: ~}}}, right: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 4, base: 10, size: -1, sign: false, value: 1}}}}, right: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 4, base: 10, size: -1, sign: false, value: 0}}}}, {RangeDim: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 4, left: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 4, base: 10, size: -1, sign: false, value: 3}}, right: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 4, base: 10, size: -1, sign: false, value: 0}}}}]}}}}, {Port: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 6, name: reset, direction: INPUT, decl: {WireNet: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 6, is_vectored: false, is_scalared: false, name: reset, cont_assign: {Rvalue: ~}, strength: {Strength: ~}, ldelay: {DelayStatement: ~}, rdelay: {DelayStatement: ~}, type: {ImplicitType: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 6, signing: NONE}}}}, expr: ~}}, {Port: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 7, name: clk, direction: INPUT, decl: {WireNet: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 7, is_vectored: false, is_scalared: false, name: clk, cont_assign: {Rvalue: ~}, strength: {Strength: ~}, ldelay: {DelayStatement: ~}, rdelay: {DelayStatement: ~}, type: {ImplicitType: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 7, signing: NONE}}}}, expr: ~}}, {Port: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 8, name: in0, direction: INPUT, decl: {WireNet: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 8, is_vectored: false, is_scalared: false, name: in0, cont_assign: {Rvalue: ~}, strength: {Strength: ~}, ldelay: {DelayStatement: ~}, rdelay: {DelayStatement: ~}, type: {ImplicitType: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 8, signing: NONE, packed_dims: [{RangeDim: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 8, left: {Minus: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 8, left: {Identifier: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 8, name: WIDTH, hier: {HierName: ~}}}, right: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 8, base: 10, size: -1, sign: false, value: 1}}}}, right: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 8, base: 10, size: -1, sign: false, value: 0}}}}, {RangeDim: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 8, left: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 8, base: 10, size: -1, sign: false, value: 3}}, right: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 8, base: 10, size: -1, sign: false, value: 0}}}}]}}}}, expr: ~}}, {Port: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 9, name: out, direction: OUTPUT, decl: {ImplicitNet: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 9, is_vectored: false, is_scalared: false, name: out, cont_assign: {Rvalue: ~}, strength: {Strength: ~}, ldelay: {DelayStatement: ~}, rdelay: {DelayStatement: ~}, type: {RegType: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 9, signing: NONE, packed_dims: [{RangeDim: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 9, left: {Minus: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 9, left: {Identifier: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 9, name: WIDTH, hier: {HierName: ~}}}, right: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 9, base: 10, size: -1, sign: false, value: 1}}}}, right: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 9, base: 10, size: -1, sign: false, value: 0}}}}, {RangeDim: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 9, left: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 9, base: 10, size: -1, sign: false, value: 3}}, right: {IntConstN: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 9, base: 10, size: -1, sign: false, value: 0}}}}]}}}}, expr: ~}}, {Always: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 11, senslist: {Senslist: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 11, list: [{Sens: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 11, type: POSEDGE, sig: {Identifier: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 11, name: clk, hier: {HierName: ~}}}, condition: ~}}]}}, statement: {Block: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 11, scope: "", statements: [{IfStatement: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 12, cond: {Identifier: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 12, name: reset, hier: {HierName: ~}}}, true_statement: {Block: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 12, scope: "", statements: [{NonblockingSubstitution: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 13, left: {Lvalue: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 13, var: {Identifier: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 13, name: out, hier: {HierName: ~}}}}}, right: {Rvalue: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 13, var: {Identifier: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 13, name: RESET_VALUE, hier: {HierName: ~}}}}}, ldelay: {DelayStatement: ~}, rdelay: {DelayStatement: ~}}}]}}, false_statement: {Block: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 15, scope: "", statements: [{NonblockingSubstitution: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 16, left: {Lvalue: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 16, var: {Identifier: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 16, name: out, hier: {HierName: ~}}}}}, right: {Rvalue: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 16, var: {Identifier: {filename: /home/christophe/src/veriparse/lib/test/passes/transformations/testcases/parameter2.v, line: 16, name: in0, hier: {HierName: ~}}}}}, ldelay: {DelayStatement: ~}, rdelay: {DelayStatement: ~}}}]}}}}]}}}}]}}]
+      definitions:
+      - Module:
+          filename: ../test/passes/transformations/testcases/parameter2.v
+          line: 1
+          name: parameter2
+          lifetime: NONE
+          default_nettype: WIRE
+          items:
+          - Param:
+              filename: ../test/passes/transformations/testcases/parameter2.v
+              line: 3
+              is_local: false
+              name: WIDTH
+              value: null
+              type:
+                IntegerType:
+                  filename: ../test/passes/transformations/testcases/parameter2.v
+                  line: 3
+                  signing: NONE
+          - Port:
+              filename: ../test/passes/transformations/testcases/parameter2.v
+              line: 6
+              name: reset
+              direction: INPUT
+              decl:
+                WireNet:
+                  filename: ../test/passes/transformations/testcases/parameter2.v
+                  line: 6
+                  is_vectored: false
+                  is_scalared: false
+                  name: reset
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    ImplicitType:
+                      filename: ../test/passes/transformations/testcases/parameter2.v
+                      line: 6
+                      signing: NONE
+              expr: null
+          - Port:
+              filename: ../test/passes/transformations/testcases/parameter2.v
+              line: 7
+              name: clk
+              direction: INPUT
+              decl:
+                WireNet:
+                  filename: ../test/passes/transformations/testcases/parameter2.v
+                  line: 7
+                  is_vectored: false
+                  is_scalared: false
+                  name: clk
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    ImplicitType:
+                      filename: ../test/passes/transformations/testcases/parameter2.v
+                      line: 7
+                      signing: NONE
+              expr: null
+          - Port:
+              filename: ../test/passes/transformations/testcases/parameter2.v
+              line: 8
+              name: in0
+              direction: INPUT
+              decl:
+                WireNet:
+                  filename: ../test/passes/transformations/testcases/parameter2.v
+                  line: 8
+                  is_vectored: false
+                  is_scalared: false
+                  name: in0
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    ImplicitType:
+                      filename: ../test/passes/transformations/testcases/parameter2.v
+                      line: 8
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../test/passes/transformations/testcases/parameter2.v
+                          line: 8
+                          left:
+                            Minus:
+                              filename: ../test/passes/transformations/testcases/parameter2.v
+                              line: 8
+                              left:
+                                Identifier:
+                                  filename: ../test/passes/transformations/testcases/parameter2.v
+                                  line: 8
+                                  name: WIDTH
+                                  hier:
+                                    HierName: null
+                              right:
+                                IntConstN:
+                                  filename: ../test/passes/transformations/testcases/parameter2.v
+                                  line: 8
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 1
+                          right:
+                            IntConstN:
+                              filename: ../test/passes/transformations/testcases/parameter2.v
+                              line: 8
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+                      - RangeDim:
+                          filename: ../test/passes/transformations/testcases/parameter2.v
+                          line: 8
+                          left:
+                            IntConstN:
+                              filename: ../test/passes/transformations/testcases/parameter2.v
+                              line: 8
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 3
+                          right:
+                            IntConstN:
+                              filename: ../test/passes/transformations/testcases/parameter2.v
+                              line: 8
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../test/passes/transformations/testcases/parameter2.v
+              line: 9
+              name: out
+              direction: OUTPUT
+              decl:
+                ImplicitNet:
+                  filename: ../test/passes/transformations/testcases/parameter2.v
+                  line: 9
+                  is_vectored: false
+                  is_scalared: false
+                  name: out
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    RegType:
+                      filename: ../test/passes/transformations/testcases/parameter2.v
+                      line: 9
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../test/passes/transformations/testcases/parameter2.v
+                          line: 9
+                          left:
+                            Minus:
+                              filename: ../test/passes/transformations/testcases/parameter2.v
+                              line: 9
+                              left:
+                                Identifier:
+                                  filename: ../test/passes/transformations/testcases/parameter2.v
+                                  line: 9
+                                  name: WIDTH
+                                  hier:
+                                    HierName: null
+                              right:
+                                IntConstN:
+                                  filename: ../test/passes/transformations/testcases/parameter2.v
+                                  line: 9
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 1
+                          right:
+                            IntConstN:
+                              filename: ../test/passes/transformations/testcases/parameter2.v
+                              line: 9
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+                      - RangeDim:
+                          filename: ../test/passes/transformations/testcases/parameter2.v
+                          line: 9
+                          left:
+                            IntConstN:
+                              filename: ../test/passes/transformations/testcases/parameter2.v
+                              line: 9
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 3
+                          right:
+                            IntConstN:
+                              filename: ../test/passes/transformations/testcases/parameter2.v
+                              line: 9
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Always:
+              filename: ../test/passes/transformations/testcases/parameter2.v
+              line: 11
+              senslist:
+                Senslist:
+                  filename: ../test/passes/transformations/testcases/parameter2.v
+                  line: 11
+                  list:
+                  - Sens:
+                      filename: ../test/passes/transformations/testcases/parameter2.v
+                      line: 11
+                      type: POSEDGE
+                      sig:
+                        Identifier:
+                          filename: ../test/passes/transformations/testcases/parameter2.v
+                          line: 11
+                          name: clk
+                          hier:
+                            HierName: null
+              statement:
+                Block:
+                  filename: ../test/passes/transformations/testcases/parameter2.v
+                  line: 11
+                  scope: ''
+                  statements:
+                  - IfStatement:
+                      filename: ../test/passes/transformations/testcases/parameter2.v
+                      line: 12
+                      cond:
+                        Identifier:
+                          filename: ../test/passes/transformations/testcases/parameter2.v
+                          line: 12
+                          name: reset
+                          hier:
+                            HierName: null
+                      true_statement:
+                        Block:
+                          filename: ../test/passes/transformations/testcases/parameter2.v
+                          line: 12
+                          scope: ''
+                          statements:
+                          - NonblockingSubstitution:
+                              filename: ../test/passes/transformations/testcases/parameter2.v
+                              line: 13
+                              left:
+                                Lvalue:
+                                  filename: ../test/passes/transformations/testcases/parameter2.v
+                                  line: 13
+                                  var:
+                                    Identifier:
+                                      filename: ../test/passes/transformations/testcases/parameter2.v
+                                      line: 13
+                                      name: out
+                                      hier:
+                                        HierName: null
+                              right:
+                                Rvalue:
+                                  filename: ../test/passes/transformations/testcases/parameter2.v
+                                  line: 13
+                                  var:
+                                    Uminus:
+                                      filename: ../test/passes/transformations/testcases/parameter2.v
+                                      line: 4
+                                      right:
+                                        IntConstN:
+                                          filename: ../test/passes/transformations/testcases/parameter2.v
+                                          line: 4
+                                          base: 10
+                                          size: -1
+                                          sign: false
+                                          value: 1
+                              ldelay:
+                                DelayStatement: null
+                              rdelay:
+                                DelayStatement: null
+                      false_statement:
+                        Block:
+                          filename: ../test/passes/transformations/testcases/parameter2.v
+                          line: 15
+                          scope: ''
+                          statements:
+                          - NonblockingSubstitution:
+                              filename: ../test/passes/transformations/testcases/parameter2.v
+                              line: 16
+                              left:
+                                Lvalue:
+                                  filename: ../test/passes/transformations/testcases/parameter2.v
+                                  line: 16
+                                  var:
+                                    Identifier:
+                                      filename: ../test/passes/transformations/testcases/parameter2.v
+                                      line: 16
+                                      name: out
+                                      hier:
+                                        HierName: null
+                              right:
+                                Rvalue:
+                                  filename: ../test/passes/transformations/testcases/parameter2.v
+                                  line: 16
+                                  var:
+                                    Identifier:
+                                      filename: ../test/passes/transformations/testcases/parameter2.v
+                                      line: 16
+                                      name: in0
+                                      hier:
+                                        HierName: null
+                              ldelay:
+                                DelayStatement: null
+                              rdelay:
+                                DelayStatement: null
