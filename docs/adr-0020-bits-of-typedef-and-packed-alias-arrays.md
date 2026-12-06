@@ -102,6 +102,14 @@ A packed array of a packed struct is legal and merges, then hits
 StructLowering's existing "a packed array of aggregates is not supported"
 error, as a direct `s_t [1:0]` declaration already did.
 
+**A value hides a typedef of the same name.** One name cannot denote both a
+value and a type in one scope (§3.13). The two meet in one case: the typedef
+came in through a wildcard import, and there the declaration of the
+importing scope is the one the name denotes (§26.3). So a value binding
+always wins over a typedef in its own scope, wherever it is declared: a
+header port, a header value parameter, a body declaration, a genvar. A `for`
+header that declares its variable (ADR-0024) opens a scope of its own.
+
 ## 4. Consequences
 
 - After `TypedefInliner`, no system-call argument names a typedef. The pass's
@@ -121,7 +129,7 @@ error, as a direct `s_t [1:0]` declaration already did.
 | `$bits` of a keyword type (`$bits(logic [3:0])`, `$bits(int)`) | parse error: `sysarg` takes an expression | grammar: `system_tf_identifier ( data_type [, expression] )` (A.8.2) |
 | `$bits` of an expression, folded | left as written (valid output) | `ExpressionEvaluation` with declaration widths |
 | `$size`/`$left`/… of a typedef | rejected (Decision 1) | the same fold, from the alias dims |
-| a value declared in a `for` header or as a genvar shadowing a typedef | not bound as a value; `$bits(name)` there resolves to the outer typedef | bind loop/genvar names in their scopes |
+| `$bits` of a parameter that has a type (`parameter logic [2:0] P`) | the parameter is inlined as its value first, so the output reads `$bits(0)` | keep the declared width when a parameter is inlined |
 | packed array of a signed alias | rejected (Decision 2) | a synthesized typedef in the output |
 | packed dims after a type name in a port, a net, a parameter or localparam type, a function return type or argument, a function-local declaration | parse error: those productions take a bare type name only. Legal per A.2.2.1, loud, never a silent drop | grammar |
 | a select into a struct member with more than one packed dim (`s.f[1]`, `f` a `byte_t [1:0]`) | rejected by StructLowering (ADR-0011): the member is accessible whole | StructLowering select folding |
@@ -131,6 +139,8 @@ error, as a direct `s_t [1:0]` declaration already did.
 - `test_module_flattener`: `tdef_bits0` (vector, atom, parameter-sized,
   array typedef, enum, package struct imported and scoped, chained packed
   alias, localparam, size cast, declaration range, shadowing argument);
+  `bits_shadow_header0` (a port, a body variable and a for-header variable
+  named like a wildcard-imported typedef);
   `tdef_packed0` (`byte_t [5:0]`, a chain, an enum base, element selects);
   `tdef_packed1` (the other positions the grammar admits: a struct member
   and `$bits` through it, packed with unpacked dims, a type parameter, a

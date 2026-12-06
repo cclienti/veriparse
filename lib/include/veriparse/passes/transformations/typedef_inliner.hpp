@@ -122,6 +122,12 @@ private:
     void register_value(const std::string &name);
 
     /**
+     * @brief Bind the names a module or interface header declares (ports,
+     * value parameters) as values of the scope being opened.
+     */
+    void register_header(const AST::Port::ListPtr &ports, const AST::Declaration::ListPtr &params);
+
+    /**
      * @brief The innermost typedef binding of a name, or nullptr. Value
      * bindings are skipped.
      */

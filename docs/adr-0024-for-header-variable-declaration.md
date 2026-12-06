@@ -76,7 +76,6 @@ consistent and still shadows the outer name.
 |---|---|---|
 | a full data type in the header (`for (int unsigned i = 0; …)`, `for (logic [3:0] i = 0; …)`) | parse error | grammar + `DataType` child |
 | several variables or several steps (`for (int i = 0, j = 0; …; i++, j++)`) | parse error | grammar |
-| a value declared in a `for` header shadowing a typedef in `$bits(name)` | resolves to the typedef (ADR-0020 §5) | bind loop names in `TypedefInliner` |
 
 ## 5. Tests
 

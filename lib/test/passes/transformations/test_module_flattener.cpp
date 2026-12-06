@@ -336,6 +336,9 @@ TEST(PassesTransformation_ModuleFlattener, for_kept0) { TEST_CORE_SV; }
 // Hierarchical names into a named block and into a generate block, in the
 // module and through an instance (ADR-0025).
 TEST(PassesTransformation_ModuleFlattener, hier_block0) { TEST_CORE_SV; }
+// A header port, a header parameter and a for-header variable named like a
+// wildcard-imported typedef: `$bits` measures the value (ADR-0020).
+TEST(PassesTransformation_ModuleFlattener, bits_shadow_header0) { TEST_CORE_SV; }
 // Typedef error catalogue (ADR-0009 §10).
 TEST(PassesTransformation_ModuleFlattener, tdef_err_unknown0) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ModuleFlattener, tdef_err_order0) { TEST_ERROR_SV; }
