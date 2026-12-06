@@ -322,6 +322,8 @@ TEST(PassesTransformation_ModuleFlattener, size_cast_call0) { TEST_CORE_SV; }
 // A null statement and an empty block wherever a statement is required
 // (ADR-0022 §2).
 TEST(PassesTransformation_ModuleFlattener, null_stmt0) { TEST_CORE_SV; }
+// Attribute-decorated declarations bind and lower like plain ones (ADR-0022 §3).
+TEST(PassesTransformation_ModuleFlattener, attr_decl0) { TEST_CORE_SV; }
 // Typedef error catalogue (ADR-0009 §10).
 TEST(PassesTransformation_ModuleFlattener, tdef_err_unknown0) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ModuleFlattener, tdef_err_order0) { TEST_ERROR_SV; }
