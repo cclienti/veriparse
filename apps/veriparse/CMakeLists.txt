@@ -651,6 +651,37 @@ if(NOT WIN32)
                    && test ! -e ${_cli_nodir}")
   set_tests_properties(test_cli_unwritable_output PROPERTIES LABELS unittest)
 
+  # verilower --check writes nothing and tells by its exit code whether the
+  # output files hold what the run would write: 0 when they do, 2 when one is
+  # missing or differs, 1 on an error (a design that fails, a stream). A
+  # leading header of comment lines, which a build may add to a generated
+  # file, is not a difference; any other change is, in the output or in the
+  # state map, and the file checked is left as it was.
+  set(_cli_dual ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/dual/src/dual.sv)
+  set(_cli_check ${CMAKE_CURRENT_BINARY_DIR}/cli_check)
+  add_test(NAME test_cli_verilower_check
+           COMMAND sh -c "rm -rf ${_cli_check} && mkdir ${_cli_check}; \
+                   lower() { $<TARGET_FILE:verilower> --sv -t dual -o ${_cli_check}/dual.sv \
+                             \"$@\" ${_cli_dual} > /dev/null 2>&1; }; \
+                   is() { want=$1; shift; \"$@\"; test $? -eq $want; }; \
+                   is 2 lower --check \
+                   && test ! -e ${_cli_check}/dual.sv && test ! -e ${_cli_check}/dual.sv.fsm.json \
+                   && is 0 lower && is 0 lower --check \
+                   && { printf '// licence\\n// generated\\n\\n'; cat ${_cli_check}/dual.sv; } > ${_cli_check}/t \
+                   && mv ${_cli_check}/t ${_cli_check}/dual.sv && is 0 lower --check \
+                   && echo '// edited' >> ${_cli_check}/dual.sv && is 2 lower --check \
+                   && grep -q '^// edited' ${_cli_check}/dual.sv \
+                   && is 0 lower && is 0 lower --check \
+                   && sed -i.bak 's/binary/onehot/' ${_cli_check}/dual.sv.fsm.json && is 2 lower --check \
+                   && grep -q onehot ${_cli_check}/dual.sv.fsm.json \
+                   && is 0 lower \
+                   && { echo 'wire x;'; cat ${_cli_check}/dual.sv; } > ${_cli_check}/t \
+                   && mv ${_cli_check}/t ${_cli_check}/dual.sv && is 2 lower --check \
+                   && is 1 $<TARGET_FILE:verilower> --sv -t dual --check -o /dev/stdout ${_cli_dual} \
+                   && is 1 $<TARGET_FILE:verilower> --sv -t no_such_module --check \
+                        -o ${_cli_check}/dual.sv ${_cli_dual}")
+  set_tests_properties(test_cli_verilower_check PROPERTIES LABELS unittest)
+
   # Outputs are written in place: an existing file keeps its permissions and
   # its hard links, a read-only one is refused and kept, a symbolic link is
   # followed even when dangling. A stream is opened once and appended to: a

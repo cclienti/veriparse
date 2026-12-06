@@ -43,6 +43,26 @@ public:
      */
     bool commit();
 
+    /// What check() found.
+    enum class Check
+    {
+        up_to_date,  ///< every file holds what the run would write
+        out_of_date, ///< at least one file is missing or holds something else
+        error        ///< an output is a stream, or a file cannot be read
+    };
+
+    /**
+     * @brief Compare every queued output with the file it would be written
+     * to, and write nothing.
+     *
+     * A file is up to date when it holds the queued text, alone or after a
+     * header the tool did not write: leading lines that are `//` comments
+     * or blank, such as a licence banner a build adds to a generated file.
+     * Each file that is not is reported. A stream cannot be compared and is
+     * an error.
+     */
+    Check check();
+
 private:
     struct Output
     {

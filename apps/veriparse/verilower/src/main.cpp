@@ -77,7 +77,10 @@ static int verilower(int argc, char *argv[])
         "fsm-dot", boost::program_options::value<std::string>(&config.fsm_dot),
         "Write a graphviz view of the compiled machines to FILE")(
         "fsm-dot-values", boost::program_options::bool_switch(&config.fsm_dot_values),
-        "Label the graphviz edges with the register updates too");
+        "Label the graphviz edges with the register updates too")(
+        "check", boost::program_options::bool_switch(&config.check),
+        "Write nothing: exit 0 when every output file already holds what "
+        "this run would write, 2 when one does not");
 
     boost::program_options::options_description hidden("positional");
     hidden.add_options()("verilog-file",
@@ -350,6 +353,19 @@ static int verilower(int argc, char *argv[])
     }
     if(!config.fsm_dot.empty()) {
         outputs.add(config.fsm_dot, render_fsm_dot(fsm_report, config.fsm_dot_values));
+    }
+    // --check compares and writes nothing. An output that is out of date
+    // exits 2, so a build can tell it from a design that failed (1).
+    if(config.check) {
+        switch(outputs.check()) {
+        case OutputFiles::Check::up_to_date:
+            LOG_INFO << "every output file is up to date";
+            return 0;
+        case OutputFiles::Check::out_of_date:
+            return 2;
+        case OutputFiles::Check::error:
+            return 1;
+        }
     }
     if(!outputs.commit()) {
         return 1;

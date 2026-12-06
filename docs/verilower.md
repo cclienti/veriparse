@@ -138,6 +138,9 @@ options:
                             default <output>.fsm.json
   --fsm-dot arg             Write a graphviz view of the compiled machines to FILE
   --fsm-dot-values          Label the graphviz edges with the register updates too
+  --check                   Write nothing: exit 0 when every output file
+                            already holds what this run would write, 2 when one
+                            does not
 ```
 
 `verilower` runs the same design preamble as `veriflat` (preprocessing,
@@ -180,6 +183,28 @@ leaves the previous `-o` file untouched rather than fresh beside a missing
 state map. With `-o` naming a stream (`/dev/stdout`), the default state map
 `<output>.fsm.json` has nowhere to go and is not written; pass `--state-map`
 to get one.
+
+With `--check` the tool writes nothing. It runs as usual, then compares
+what it would write with each file it was asked for (`-o`, the state map,
+`--fsm-dot`):
+
+| Exit | Meaning |
+|---|---|
+| 0 | every file holds what this run would write |
+| 2 | at least one file is missing or holds something else; each is named |
+| 1 | an error: the design fails, a file cannot be read, an output is a stream |
+
+A build that commits the lowered files uses it to fail when one is stale:
+
+```sh
+verilower --sv --check -t line -o line.sv line.beh.sv || echo "run the lowering again"
+```
+
+A file may start with a header the tool did not write — lines that are
+`//` comments or blank, such as the licence banner a makefile puts on a
+generated file. The header is skipped; anything else that differs makes the
+file out of date. `verilower` itself writes no header, so a normal run
+replaces a file together with its banner: the build adds it again.
 
 A design the tool cannot read fails the run with exit 1 and no output: a
 preprocessing error (an `` `include `` file that does not exist, a misplaced

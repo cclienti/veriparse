@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <regex>
 #include <system_error>
 
@@ -163,6 +164,77 @@ bool OutputFiles::commit()
         }
     }
     return true;
+}
+
+namespace
+{
+
+// True when `header` holds only `//` comment lines and blank lines.
+bool is_comment_header(const std::string &header)
+{
+    std::size_t begin = 0;
+    while(begin < header.size()) {
+        std::size_t end = header.find('\n', begin);
+        if(end == std::string::npos) {
+            // The header stops where the text starts: on a line boundary.
+            return false;
+        }
+        const std::size_t first = header.find_first_not_of(" \t\r", begin);
+        if(first < end && header.compare(first, 2, "//") != 0) {
+            return false;
+        }
+        begin = end + 1;
+    }
+    return true;
+}
+
+// True when `content` is `text`, alone or after a comment header.
+bool holds(const std::string &content, const std::string &text)
+{
+    if(content.size() < text.size() ||
+       content.compare(content.size() - text.size(), text.size(), text) != 0) {
+        return false;
+    }
+    return is_comment_header(content.substr(0, content.size() - text.size()));
+}
+
+} // namespace
+
+OutputFiles::Check OutputFiles::check()
+{
+    const std::vector<Output> outputs = std::move(m_outputs);
+    m_outputs.clear();
+
+    Check result = Check::up_to_date;
+    for(const Output &output : outputs) {
+        const Target target = classify(output.path);
+        if(target.stream) {
+            LOG_ERROR << "cannot check output '" << output.path << "': it is not a file";
+            return Check::error;
+        }
+        std::error_code ec;
+        if(!fs::exists(target.file, ec)) {
+            LOG_ERROR << "output file '" << output.path << "' is out of date: it does not exist";
+            result = Check::out_of_date;
+            continue;
+        }
+        errno = 0;
+        std::ifstream in(output.path, std::ios::binary);
+        std::string content;
+        if(in) {
+            content.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        if(!in || in.bad()) {
+            LOG_ERROR << "cannot read output file '" << output.path
+                      << "': " << stream_error().message();
+            return Check::error;
+        }
+        if(!holds(content, output.text)) {
+            LOG_ERROR << "output file '" << output.path << "' is out of date";
+            result = Check::out_of_date;
+        }
+    }
+    return result;
 }
 
 bool setup_logging(const std::string &log_file)
