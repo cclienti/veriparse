@@ -5086,6 +5086,142 @@ YAML::Node YAMLGenerator::render_continue(const AST::Continue::Ptr node) const
     return node_continue;
 }
 
+YAML::Node YAMLGenerator::render_immediateassertion(const AST::ImmediateAssertion::Ptr node) const
+{
+    YAML::Node node_immediateassertion;
+    YAML::Node content;
+
+    if(node) {
+        if(node->get_node_type() != AST::NodeType::ImmediateAssertion) {
+            return render(AST::cast_to<AST::Node>(node));
+        }
+
+        content["filename"] = node->get_filename();
+        content["line"] = node->get_line();
+        switch(node->get_deferral()) {
+        case Veriparse::AST::ImmediateAssertion::DeferralEnum::NONE:
+            content["deferral"] = "NONE";
+            break;
+        case Veriparse::AST::ImmediateAssertion::DeferralEnum::OBSERVED:
+            content["deferral"] = "OBSERVED";
+            break;
+        default:
+            content["deferral"] = "FINAL";
+        }
+
+        content["cond"] = render(node->get_cond());
+
+        content["pass_statement"] = render(node->get_pass_statement());
+
+        content["fail_statement"] = render(node->get_fail_statement());
+    }
+
+    node_immediateassertion["ImmediateAssertion"] = content;
+    return node_immediateassertion;
+}
+
+YAML::Node YAMLGenerator::render_immediateassert(const AST::ImmediateAssert::Ptr node) const
+{
+    YAML::Node node_immediateassert;
+    YAML::Node content;
+
+    if(node) {
+        if(node->get_node_type() != AST::NodeType::ImmediateAssert) {
+            return render(AST::cast_to<AST::Node>(node));
+        }
+
+        content["filename"] = node->get_filename();
+        content["line"] = node->get_line();
+        switch(node->get_deferral()) {
+        case Veriparse::AST::ImmediateAssert::ImmediateAssertion::DeferralEnum::NONE:
+            content["deferral"] = "NONE";
+            break;
+        case Veriparse::AST::ImmediateAssert::ImmediateAssertion::DeferralEnum::OBSERVED:
+            content["deferral"] = "OBSERVED";
+            break;
+        default:
+            content["deferral"] = "FINAL";
+        }
+
+        content["cond"] = render(node->get_cond());
+
+        content["pass_statement"] = render(node->get_pass_statement());
+
+        content["fail_statement"] = render(node->get_fail_statement());
+    }
+
+    node_immediateassert["ImmediateAssert"] = content;
+    return node_immediateassert;
+}
+
+YAML::Node YAMLGenerator::render_immediateassume(const AST::ImmediateAssume::Ptr node) const
+{
+    YAML::Node node_immediateassume;
+    YAML::Node content;
+
+    if(node) {
+        if(node->get_node_type() != AST::NodeType::ImmediateAssume) {
+            return render(AST::cast_to<AST::Node>(node));
+        }
+
+        content["filename"] = node->get_filename();
+        content["line"] = node->get_line();
+        switch(node->get_deferral()) {
+        case Veriparse::AST::ImmediateAssume::ImmediateAssertion::DeferralEnum::NONE:
+            content["deferral"] = "NONE";
+            break;
+        case Veriparse::AST::ImmediateAssume::ImmediateAssertion::DeferralEnum::OBSERVED:
+            content["deferral"] = "OBSERVED";
+            break;
+        default:
+            content["deferral"] = "FINAL";
+        }
+
+        content["cond"] = render(node->get_cond());
+
+        content["pass_statement"] = render(node->get_pass_statement());
+
+        content["fail_statement"] = render(node->get_fail_statement());
+    }
+
+    node_immediateassume["ImmediateAssume"] = content;
+    return node_immediateassume;
+}
+
+YAML::Node YAMLGenerator::render_immediatecover(const AST::ImmediateCover::Ptr node) const
+{
+    YAML::Node node_immediatecover;
+    YAML::Node content;
+
+    if(node) {
+        if(node->get_node_type() != AST::NodeType::ImmediateCover) {
+            return render(AST::cast_to<AST::Node>(node));
+        }
+
+        content["filename"] = node->get_filename();
+        content["line"] = node->get_line();
+        switch(node->get_deferral()) {
+        case Veriparse::AST::ImmediateCover::ImmediateAssertion::DeferralEnum::NONE:
+            content["deferral"] = "NONE";
+            break;
+        case Veriparse::AST::ImmediateCover::ImmediateAssertion::DeferralEnum::OBSERVED:
+            content["deferral"] = "OBSERVED";
+            break;
+        default:
+            content["deferral"] = "FINAL";
+        }
+
+        content["cond"] = render(node->get_cond());
+
+        content["pass_statement"] = render(node->get_pass_statement());
+
+        content["fail_statement"] = render(node->get_fail_statement());
+    }
+
+    node_immediatecover["ImmediateCover"] = content;
+    return node_immediatecover;
+}
+
 YAML::Node YAMLGenerator::render_parallelblock(const AST::ParallelBlock::Ptr node) const
 {
     YAML::Node node_parallelblock;

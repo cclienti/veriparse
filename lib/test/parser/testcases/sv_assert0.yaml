@@ -1,0 +1,1003 @@
+Source:
+  filename: ../../test/parser/testcases/sv_assert0.sv
+  line: 3
+  description:
+    Description:
+      filename: ../../test/parser/testcases/sv_assert0.sv
+      line: 3
+      definitions:
+      - Module:
+          filename: ../../test/parser/testcases/sv_assert0.sv
+          line: 3
+          name: sv_assert0
+          lifetime: NONE
+          default_nettype: WIRE
+          timescale: ''
+          params:
+          - Param:
+              filename: ../../test/parser/testcases/sv_assert0.sv
+              line: 3
+              is_local: false
+              name: W
+              value:
+                Rvalue:
+                  filename: ../../test/parser/testcases/sv_assert0.sv
+                  line: 3
+                  var:
+                    IntConstN:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 3
+                      base: 10
+                      size: -1
+                      sign: false
+                      value: 8
+              type:
+                IntType:
+                  filename: ../../test/parser/testcases/sv_assert0.sv
+                  line: 3
+                  signing: NONE
+          - Param:
+              filename: ../../test/parser/testcases/sv_assert0.sv
+              line: 3
+              is_local: false
+              name: AW
+              value:
+                Rvalue:
+                  filename: ../../test/parser/testcases/sv_assert0.sv
+                  line: 3
+                  var:
+                    IntConstN:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 3
+                      base: 10
+                      size: -1
+                      sign: false
+                      value: 11
+              type:
+                IntType:
+                  filename: ../../test/parser/testcases/sv_assert0.sv
+                  line: 3
+                  signing: NONE
+          ports:
+          - Port:
+              filename: ../../test/parser/testcases/sv_assert0.sv
+              line: 4
+              name: clk
+              direction: INPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_assert0.sv
+                  line: 4
+                  is_vectored: false
+                  is_scalared: false
+                  name: clk
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 4
+                      signing: NONE
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/sv_assert0.sv
+              line: 4
+              name: a
+              direction: INPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_assert0.sv
+                  line: 4
+                  is_vectored: false
+                  is_scalared: false
+                  name: a
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 4
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 4
+                          left:
+                            Minus:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 4
+                              left:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 4
+                                  name: W
+                                  hier:
+                                    HierName: null
+                              right:
+                                IntConstN:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 4
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 1
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 4
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/sv_assert0.sv
+              line: 4
+              name: b
+              direction: INPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_assert0.sv
+                  line: 4
+                  is_vectored: false
+                  is_scalared: false
+                  name: b
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 4
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 4
+                          left:
+                            Minus:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 4
+                              left:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 4
+                                  name: W
+                                  hier:
+                                    HierName: null
+                              right:
+                                IntConstN:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 4
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 1
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 4
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/sv_assert0.sv
+              line: 4
+              name: y
+              direction: OUTPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_assert0.sv
+                  line: 4
+                  is_vectored: false
+                  is_scalared: false
+                  name: y
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 4
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 4
+                          left:
+                            Minus:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 4
+                              left:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 4
+                                  name: W
+                                  hier:
+                                    HierName: null
+                              right:
+                                IntConstN:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 4
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 1
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 4
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          items:
+          - Initial:
+              filename: ../../test/parser/testcases/sv_assert0.sv
+              line: 6
+              statement:
+                Block:
+                  filename: ../../test/parser/testcases/sv_assert0.sv
+                  line: 6
+                  scope: ''
+                  statements:
+                  - ImmediateAssert:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 7
+                      deferral: NONE
+                      cond:
+                        LessEq:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 7
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 7
+                              name: W
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 7
+                              name: AW
+                              hier:
+                                HierName: null
+                      pass_statement: null
+                      fail_statement:
+                        SingleStatement:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 8
+                          scope: ''
+                          statement:
+                            SystemCall:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 8
+                              syscall: fatal
+                              args:
+                              - IntConstN:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 8
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 1
+                              - StringConst:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 8
+                                  value: W must be <= AW
+                          delay:
+                            DelayStatement: null
+                  - ImmediateAssert:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 9
+                      deferral: NONE
+                      cond:
+                        GreaterThan:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 9
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 9
+                              name: W
+                              hier:
+                                HierName: null
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 9
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+                      pass_statement: null
+                      fail_statement: null
+                  - ImmediateAssert:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 10
+                      deferral: NONE
+                      cond:
+                        GreaterThan:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 10
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 10
+                              name: W
+                              hier:
+                                HierName: null
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 10
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 1
+                      pass_statement:
+                        SingleStatement:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 10
+                          scope: ''
+                          statement:
+                            SystemCall:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 10
+                              syscall: display
+                              args:
+                              - StringConst:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 10
+                                  value: wide
+                          delay:
+                            DelayStatement: null
+                      fail_statement: null
+                  - ImmediateAssert:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 11
+                      deferral: NONE
+                      cond:
+                        GreaterThan:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 11
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 11
+                              name: W
+                              hier:
+                                HierName: null
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 11
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 2
+                      pass_statement:
+                        SingleStatement:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 11
+                          scope: ''
+                          statement:
+                            SystemCall:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 11
+                              syscall: display
+                              args:
+                              - StringConst:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 11
+                                  value: wider
+                          delay:
+                            DelayStatement: null
+                      fail_statement:
+                        SingleStatement:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 12
+                          scope: ''
+                          statement:
+                            SystemCall:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 12
+                              syscall: error
+                              args:
+                              - StringConst:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 12
+                                  value: narrow
+                          delay:
+                            DelayStatement: null
+                  - ImmediateAssert:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 13
+                      deferral: NONE
+                      cond:
+                        GreaterThan:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 13
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 13
+                              name: W
+                              hier:
+                                HierName: null
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 13
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 3
+                      pass_statement:
+                        Block:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 13
+                          scope: ''
+                          statements:
+                          - SingleStatement:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 14
+                              scope: ''
+                              statement:
+                                SystemCall:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 14
+                                  syscall: display
+                                  args:
+                                  - StringConst:
+                                      filename: ../../test/parser/testcases/sv_assert0.sv
+                                      line: 14
+                                      value: pass
+                              delay:
+                                DelayStatement: null
+                      fail_statement:
+                        Block:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 16
+                          scope: ''
+                          statements:
+                          - SingleStatement:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 17
+                              scope: ''
+                              statement:
+                                SystemCall:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 17
+                                  syscall: error
+                                  args:
+                                  - StringConst:
+                                      filename: ../../test/parser/testcases/sv_assert0.sv
+                                      line: 17
+                                      value: fail
+                              delay:
+                                DelayStatement: null
+                  - ImmediateAssert:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 19
+                      deferral: NONE
+                      cond:
+                        GreaterThan:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 19
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 19
+                              name: W
+                              hier:
+                                HierName: null
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 19
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 4
+                      pass_statement: null
+                      fail_statement: null
+                  - ImmediateAssume:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 20
+                      deferral: NONE
+                      cond:
+                        GreaterThan:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 20
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 20
+                              name: AW
+                              hier:
+                                HierName: null
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 20
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+                      pass_statement: null
+                      fail_statement:
+                        SingleStatement:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 20
+                          scope: ''
+                          statement:
+                            SystemCall:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 20
+                              syscall: fatal
+                              args:
+                              - IntConstN:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 20
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 1
+                              - StringConst:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 20
+                                  value: AW
+                          delay:
+                            DelayStatement: null
+                  - ImmediateCover:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 21
+                      deferral: NONE
+                      cond:
+                        Eq:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 21
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 21
+                              name: W
+                              hier:
+                                HierName: null
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 21
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 8
+                      pass_statement: null
+                      fail_statement: null
+                  - ImmediateCover:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 22
+                      deferral: NONE
+                      cond:
+                        Eq:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 22
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 22
+                              name: W
+                              hier:
+                                HierName: null
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 22
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 8
+                      pass_statement:
+                        SingleStatement:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 22
+                          scope: ''
+                          statement:
+                            SystemCall:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 22
+                              syscall: display
+                              args:
+                              - StringConst:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 22
+                                  value: covered
+                          delay:
+                            DelayStatement: null
+                      fail_statement: null
+          - AlwaysComb:
+              filename: ../../test/parser/testcases/sv_assert0.sv
+              line: 25
+              senslist:
+                Senslist:
+                  filename: ../../test/parser/testcases/sv_assert0.sv
+                  line: 25
+                  list:
+                  - Sens:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 25
+                      type: ALL
+                      sig: null
+                      condition: null
+              statement:
+                Block:
+                  filename: ../../test/parser/testcases/sv_assert0.sv
+                  line: 25
+                  scope: ''
+                  statements:
+                  - BlockingSubstitution:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 26
+                      left:
+                        Lvalue:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 26
+                          var:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 26
+                              name: y
+                              hier:
+                                HierName: null
+                      right:
+                        Rvalue:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 26
+                          var:
+                            Plus:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 26
+                              left:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 26
+                                  name: a
+                                  hier:
+                                    HierName: null
+                              right:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 26
+                                  name: b
+                                  hier:
+                                    HierName: null
+                      ldelay:
+                        DelayStatement: null
+                      rdelay:
+                        DelayStatement: null
+                  - ImmediateAssert:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 27
+                      deferral: OBSERVED
+                      cond:
+                        GreaterEq:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 27
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 27
+                              name: y
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 27
+                              name: a
+                              hier:
+                                HierName: null
+                      pass_statement: null
+                      fail_statement:
+                        SingleStatement:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 27
+                          scope: ''
+                          statement:
+                            SystemCall:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 27
+                              syscall: error
+                              args:
+                              - StringConst:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 27
+                                  value: overflow
+                          delay:
+                            DelayStatement: null
+                  - ImmediateAssert:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 28
+                      deferral: FINAL
+                      cond:
+                        GreaterEq:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 28
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 28
+                              name: y
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 28
+                              name: b
+                              hier:
+                                HierName: null
+                      pass_statement: null
+                      fail_statement: null
+                  - ImmediateAssume:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 29
+                      deferral: OBSERVED
+                      cond:
+                        NotEq:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 29
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 29
+                              name: a
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 29
+                              name: b
+                              hier:
+                                HierName: null
+                      pass_statement: null
+                      fail_statement: null
+                  - ImmediateCover:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 30
+                      deferral: FINAL
+                      cond:
+                        Eq:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 30
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 30
+                              name: a
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 30
+                              name: b
+                              hier:
+                                HierName: null
+                      pass_statement:
+                        SingleStatement:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 30
+                          scope: ''
+                          statement:
+                            SystemCall:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 30
+                              syscall: display
+                              args:
+                              - StringConst:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 30
+                                  value: equal
+                          delay:
+                            DelayStatement: null
+                      fail_statement: null
+          - AlwaysFF:
+              filename: ../../test/parser/testcases/sv_assert0.sv
+              line: 34
+              senslist:
+                Senslist:
+                  filename: ../../test/parser/testcases/sv_assert0.sv
+                  line: 34
+                  list:
+                  - Sens:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 34
+                      type: POSEDGE
+                      sig:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 34
+                          name: clk
+                          hier:
+                            HierName: null
+                      condition: null
+              statement:
+                Block:
+                  filename: ../../test/parser/testcases/sv_assert0.sv
+                  line: 34
+                  scope: ''
+                  statements:
+                  - IfStatement:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 35
+                      cond:
+                        Eq:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 35
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 35
+                              name: a
+                              hier:
+                                HierName: null
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 35
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+                      true_statement:
+                        ImmediateAssert:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 36
+                          deferral: NONE
+                          cond:
+                            Eq:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 36
+                              left:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 36
+                                  name: b
+                                  hier:
+                                    HierName: null
+                              right:
+                                IntConstN:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 36
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 0
+                          pass_statement: null
+                          fail_statement:
+                            SingleStatement:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 37
+                              scope: ''
+                              statement:
+                                SystemCall:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 37
+                                  syscall: error
+                                  args:
+                                  - StringConst:
+                                      filename: ../../test/parser/testcases/sv_assert0.sv
+                                      line: 37
+                                      value: b
+                              delay:
+                                DelayStatement: null
+                      false_statement: null
+                  - ImmediateAssert:
+                      filename: ../../test/parser/testcases/sv_assert0.sv
+                      line: 38
+                      deferral: NONE
+                      cond:
+                        NotEq:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 38
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 38
+                              name: a
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 38
+                              name: b
+                              hier:
+                                HierName: null
+                      pass_statement:
+                        IfStatement:
+                          filename: ../../test/parser/testcases/sv_assert0.sv
+                          line: 39
+                          cond:
+                            Eq:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 39
+                              left:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 39
+                                  name: a
+                                  hier:
+                                    HierName: null
+                              right:
+                                IntConstN:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 39
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 1
+                          true_statement:
+                            SingleStatement:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 39
+                              scope: ''
+                              statement:
+                                SystemCall:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 39
+                                  syscall: display
+                                  args:
+                                  - StringConst:
+                                      filename: ../../test/parser/testcases/sv_assert0.sv
+                                      line: 39
+                                      value: one
+                              delay:
+                                DelayStatement: null
+                          false_statement:
+                            SingleStatement:
+                              filename: ../../test/parser/testcases/sv_assert0.sv
+                              line: 40
+                              scope: ''
+                              statement:
+                                SystemCall:
+                                  filename: ../../test/parser/testcases/sv_assert0.sv
+                                  line: 40
+                                  syscall: display
+                                  args:
+                                  - StringConst:
+                                      filename: ../../test/parser/testcases/sv_assert0.sv
+                                      line: 40
+                                      value: other
+                              delay:
+                                DelayStatement: null
+                      fail_statement: null

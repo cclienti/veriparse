@@ -581,6 +581,18 @@ public:
             case AST::NodeType::Continue:
                 return render_continue(AST::cast_to<AST::Continue>(node));
 
+            case AST::NodeType::ImmediateAssertion:
+                return render_immediateassertion(AST::cast_to<AST::ImmediateAssertion>(node));
+
+            case AST::NodeType::ImmediateAssert:
+                return render_immediateassert(AST::cast_to<AST::ImmediateAssert>(node));
+
+            case AST::NodeType::ImmediateAssume:
+                return render_immediateassume(AST::cast_to<AST::ImmediateAssume>(node));
+
+            case AST::NodeType::ImmediateCover:
+                return render_immediatecover(AST::cast_to<AST::ImmediateCover>(node));
+
             case AST::NodeType::ParallelBlock:
                 return render_parallelblock(AST::cast_to<AST::ParallelBlock>(node));
 
@@ -2063,6 +2075,41 @@ public:
     T render(const AST::Continue::Ptr node) const { return render_continue(node); }
 
     /**
+     * Main rendering method for the ImmediateAssertion node, we
+     * dispatch directly to the right rendering method.
+     *
+     * @see GeneratorBase::render_immediateassertion(const AST::ImmediateAssertion::Ptr &node)
+     */
+    T render(const AST::ImmediateAssertion::Ptr node) const
+    {
+        return render_immediateassertion(node);
+    }
+
+    /**
+     * Main rendering method for the ImmediateAssert node, we
+     * dispatch directly to the right rendering method.
+     *
+     * @see GeneratorBase::render_immediateassert(const AST::ImmediateAssert::Ptr &node)
+     */
+    T render(const AST::ImmediateAssert::Ptr node) const { return render_immediateassert(node); }
+
+    /**
+     * Main rendering method for the ImmediateAssume node, we
+     * dispatch directly to the right rendering method.
+     *
+     * @see GeneratorBase::render_immediateassume(const AST::ImmediateAssume::Ptr &node)
+     */
+    T render(const AST::ImmediateAssume::Ptr node) const { return render_immediateassume(node); }
+
+    /**
+     * Main rendering method for the ImmediateCover node, we
+     * dispatch directly to the right rendering method.
+     *
+     * @see GeneratorBase::render_immediatecover(const AST::ImmediateCover::Ptr &node)
+     */
+    T render(const AST::ImmediateCover::Ptr node) const { return render_immediatecover(node); }
+
+    /**
      * Main rendering method for the ParallelBlock node, we
      * dispatch directly to the right rendering method.
      *
@@ -3179,6 +3226,33 @@ protected:
      * overloaded in a derived class to your needs.
      */
     virtual T render_continue(const AST::Continue::Ptr node) const { return T(); }
+
+    /**
+     * Render the ImmediateAssertion node. This method must be
+     * overloaded in a derived class to your needs.
+     */
+    virtual T render_immediateassertion(const AST::ImmediateAssertion::Ptr node) const
+    {
+        return T();
+    }
+
+    /**
+     * Render the ImmediateAssert node. This method must be
+     * overloaded in a derived class to your needs.
+     */
+    virtual T render_immediateassert(const AST::ImmediateAssert::Ptr node) const { return T(); }
+
+    /**
+     * Render the ImmediateAssume node. This method must be
+     * overloaded in a derived class to your needs.
+     */
+    virtual T render_immediateassume(const AST::ImmediateAssume::Ptr node) const { return T(); }
+
+    /**
+     * Render the ImmediateCover node. This method must be
+     * overloaded in a derived class to your needs.
+     */
+    virtual T render_immediatecover(const AST::ImmediateCover::Ptr node) const { return T(); }
 
     /**
      * Render the ParallelBlock node. This method must be

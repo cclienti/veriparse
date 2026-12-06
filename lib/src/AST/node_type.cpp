@@ -371,6 +371,14 @@ const char *NodeTypeToString(NodeType node_type)
         return "Break";
     case NodeType::Continue:
         return "Continue";
+    case NodeType::ImmediateAssertion:
+        return "ImmediateAssertion";
+    case NodeType::ImmediateAssert:
+        return "ImmediateAssert";
+    case NodeType::ImmediateAssume:
+        return "ImmediateAssume";
+    case NodeType::ImmediateCover:
+        return "ImmediateCover";
     case NodeType::ParallelBlock:
         return "ParallelBlock";
     case NodeType::SingleStatement:

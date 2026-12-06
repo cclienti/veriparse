@@ -206,6 +206,10 @@ private:
     virtual std::string render_return(const AST::Return::Ptr node) const;
     virtual std::string render_break(const AST::Break::Ptr node) const;
     virtual std::string render_continue(const AST::Continue::Ptr node) const;
+    virtual std::string render_immediateassertion(const AST::ImmediateAssertion::Ptr node) const;
+    virtual std::string render_immediateassert(const AST::ImmediateAssert::Ptr node) const;
+    virtual std::string render_immediateassume(const AST::ImmediateAssume::Ptr node) const;
+    virtual std::string render_immediatecover(const AST::ImmediateCover::Ptr node) const;
     virtual std::string render_parallelblock(const AST::ParallelBlock::Ptr node) const;
     virtual std::string render_singlestatement(const AST::SingleStatement::Ptr node) const;
 };

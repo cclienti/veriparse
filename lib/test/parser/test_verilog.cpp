@@ -329,6 +329,8 @@ TEST(VerilogParserTest, sv_cast1) { TEST_CORE_SV; }
 TEST(VerilogParserTest, sv_cast2) { TEST_CORE_SV; }
 // The null statement wherever a statement_or_null is taken (A.6.4).
 TEST(VerilogParserTest, sv_null_stmt0) { TEST_CORE_SV; }
+// Immediate assertions, simple and deferred (ADR-0023).
+TEST(VerilogParserTest, sv_assert0) { TEST_CORE_SV; }
 TEST(VerilogParserTest, sv_data_type_net0) { TEST_CORE_SV; }
 TEST(VerilogParserTest, sv_data_type_funcret0) { TEST_CORE_SV; }
 TEST(VerilogParserTest, sv_data_type_port0) { TEST_CORE_SV; }

@@ -257,6 +257,18 @@ static inline AST::Dimension::ListPtr lengths_to_widths(const AST::Dimension::Li
 	 return dims ? AST::Dimension::clone_list(dims) : nullptr;
 }
 
+// A statement_or_null that was the null statement, held as an empty block,
+// read back as no statement.
+static inline AST::Node::Ptr drop_null_statement(const AST::Node::Ptr &stmt) {
+	 if(stmt && stmt->is_node_type(AST::NodeType::Block)) {
+		  const auto &block = AST::cast_to<AST::Block>(stmt);
+		  if(block->get_scope().empty() && !block->get_statements()) {
+				return nullptr;
+		  }
+	 }
+	 return stmt;
+}
+
 namespace ParserHelpers
 {
 // Map the parser's tri-state signing onto the AST enum.
@@ -489,6 +501,10 @@ AST::Port::ListPtr create_ports_decls(const std::list<port_info_t> &port_list,
 %token                  TK_UNION        "'union'"
 %token                  TK_PACKED       "'packed'"
 %token                  TK_PACKAGE      "'package'"
+%token                  TK_ASSERT       "'assert'"
+%token                  TK_ASSUME       "'assume'"
+%token                  TK_COVER        "'cover'"
+%token                  TK_FINAL        "'final'"
 %token                  TK_ENDPACKAGE   "'endpackage'"
 %token                  TK_IMPORT       "'import'"
 %token                  TK_EXPORT       "'export'"
@@ -786,6 +802,8 @@ AST::Port::ListPtr create_ports_decls(const std::list<port_info_t> &port_list,
 %type   <AST::EnumItem::ListPtr>             enum_items
 %type   <AST::EnumItem::Ptr>                 enum_item
 %type   <AST::StructType::Ptr>                struct_def
+%type   <AST::ImmediateAssertion::Ptr>       immediate_assertion immediate_assertion_head
+%type   <AST::ImmediateAssertion::DeferralEnum> assertion_deferral
 %type   <AST::UnionType::Ptr>                    union_def
 %type   <AST::Member::ListPtr>         struct_members struct_member
 
@@ -4370,6 +4388,11 @@ basic_statement_base:
 blocking_assignment:
                 delays lvalue TK_EQUALS delays rvalue TK_SEMICOLON
                 {
+
+        |       immediate_assertion
+                {
+                    $$ = AST::to_node($1);
+                }
                     $$ = std::make_shared<AST::BlockingSubstitution>(scanner.get_filename(), @1.begin.line);
                     $$->set_left($2);
                     $$->set_right($5);
@@ -6563,6 +6586,89 @@ jump_statement: TK_RETURN expression
                 {
                     $$ = AST::to_node(std::make_shared<AST::Continue>(scanner.get_filename(),
                                                                       @1.begin.line));
+// Immediate assertions (IEEE 1800-2017 §16.3, A.6.10): simple, and deferred
+// (`#0`, `final`). The action block is `statement_or_null`, or an optional
+// pass statement followed by `else statement_or_null`; a null statement is
+// held as no statement. An `else` binds to the closest assertion or `if`.
+immediate_assertion:
+                immediate_assertion_head TK_SEMICOLON
+                {
+                    $$ = $1;
+                }
+
+                // A following `else` is shifted: it belongs to this assertion.
+        |       immediate_assertion_head basic_statement %prec TK_SEMICOLON
+                {
+                    $$ = $1;
+                    $$->set_pass_statement($2);
+                }
+
+        |       immediate_assertion_head TK_ELSE statement_or_null
+                {
+                    if($1->is_node_type(AST::NodeType::ImmediateCover)) {
+                        error(@2, "a cover statement takes no else branch");
+                    }
+                    $$ = $1;
+                    $$->set_fail_statement(drop_null_statement($3));
+                }
+
+        |       immediate_assertion_head basic_statement TK_ELSE statement_or_null
+                {
+                    if($1->is_node_type(AST::NodeType::ImmediateCover)) {
+                        error(@3, "a cover statement takes no else branch");
+                    }
+                    $$ = $1;
+                    $$->set_pass_statement($2);
+                    $$->set_fail_statement(drop_null_statement($4));
+                }
+        ;
+
+
+immediate_assertion_head:
+                TK_ASSERT assertion_deferral TK_LPARENTHESIS expression TK_RPARENTHESIS
+                {
+                    $$ = std::make_shared<AST::ImmediateAssert>(scanner.get_filename(), @1.begin.line);
+                    $$->set_deferral($2);
+                    $$->set_cond($4);
+                }
+
+        |       TK_ASSUME assertion_deferral TK_LPARENTHESIS expression TK_RPARENTHESIS
+                {
+                    $$ = std::make_shared<AST::ImmediateAssume>(scanner.get_filename(), @1.begin.line);
+                    $$->set_deferral($2);
+                    $$->set_cond($4);
+                }
+
+        |       TK_COVER assertion_deferral TK_LPARENTHESIS expression TK_RPARENTHESIS
+                {
+                    $$ = std::make_shared<AST::ImmediateCover>(scanner.get_filename(), @1.begin.line);
+                    $$->set_deferral($2);
+                    $$->set_cond($4);
+                }
+        ;
+
+
+assertion_deferral:
+                %empty
+                {
+                    $$ = AST::ImmediateAssertion::DeferralEnum::NONE;
+                }
+
+        |       TK_DELAY TK_INTNUMBER
+                {
+                    if($2 != "0") {
+                        error(@2, "a deferred assertion is written #0");
+                    }
+                    $$ = AST::ImmediateAssertion::DeferralEnum::OBSERVED;
+                }
+
+        |       TK_FINAL
+                {
+                    $$ = AST::ImmediateAssertion::DeferralEnum::FINAL;
+                }
+        ;
+
+
                 }
         ;
 

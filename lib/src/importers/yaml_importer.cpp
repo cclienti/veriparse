@@ -592,6 +592,18 @@ AST::Node::Ptr YAMLImporter::convert(const YAML::Node node) const
         if(node["Continue"]) {
             return convert_continue(node["Continue"]);
         }
+        if(node["ImmediateAssertion"]) {
+            return convert_immediateassertion(node["ImmediateAssertion"]);
+        }
+        if(node["ImmediateAssert"]) {
+            return convert_immediateassert(node["ImmediateAssert"]);
+        }
+        if(node["ImmediateAssume"]) {
+            return convert_immediateassume(node["ImmediateAssume"]);
+        }
+        if(node["ImmediateCover"]) {
+            return convert_immediatecover(node["ImmediateCover"]);
+        }
         if(node["ParallelBlock"]) {
             return convert_parallelblock(node["ParallelBlock"]);
         }
@@ -13035,6 +13047,306 @@ AST::Node::Ptr YAMLImporter::convert_continue(const YAML::Node node) const
 
     // Return the result
     return AST::cast_to<AST::Continue>(result);
+}
+
+AST::Node::Ptr YAMLImporter::convert_immediateassertion(const YAML::Node node) const
+{
+    AST::ImmediateAssertion::Ptr result;
+    if(node.IsMap()) {
+        if(node["filename"]) {
+            if(node["filename"].IsScalar()) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssertion>();
+                }
+                result->set_filename(node["filename"].as<std::string>());
+            }
+        }
+        if(node["line"]) {
+            if(node["line"].IsScalar()) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssertion>();
+                }
+                result->set_line(node["line"].as<int>());
+            }
+        }
+        // Manage property deferral
+        if(node["deferral"]) {
+            if(node["deferral"].IsScalar()) {
+
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssertion>();
+                }
+                result->set_deferral(node["deferral"].as<AST::ImmediateAssertion::DeferralEnum>());
+            }
+        }
+
+        // Manage Child cond
+        if(node["cond"]) {
+            const YAML::Node node_cond = node["cond"];
+            // Set the child
+            AST::Node::Ptr child = convert(node_cond);
+            if(child) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssertion>();
+                }
+                result->set_cond(child);
+            }
+        }
+
+        // Manage Child pass_statement
+        if(node["pass_statement"]) {
+            const YAML::Node node_pass_statement = node["pass_statement"];
+            // Set the child
+            AST::Node::Ptr child = convert(node_pass_statement);
+            if(child) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssertion>();
+                }
+                result->set_pass_statement(child);
+            }
+        }
+
+        // Manage Child fail_statement
+        if(node["fail_statement"]) {
+            const YAML::Node node_fail_statement = node["fail_statement"];
+            // Set the child
+            AST::Node::Ptr child = convert(node_fail_statement);
+            if(child) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssertion>();
+                }
+                result->set_fail_statement(child);
+            }
+        }
+    }
+
+    // Return the result
+    return AST::cast_to<AST::ImmediateAssertion>(result);
+}
+
+AST::Node::Ptr YAMLImporter::convert_immediateassert(const YAML::Node node) const
+{
+    AST::ImmediateAssert::Ptr result;
+    if(node.IsMap()) {
+        if(node["filename"]) {
+            if(node["filename"].IsScalar()) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssert>();
+                }
+                result->set_filename(node["filename"].as<std::string>());
+            }
+        }
+        if(node["line"]) {
+            if(node["line"].IsScalar()) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssert>();
+                }
+                result->set_line(node["line"].as<int>());
+            }
+        }
+        // Manage property deferral
+        if(node["deferral"]) {
+            if(node["deferral"].IsScalar()) {
+
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssert>();
+                }
+                result->set_deferral(node["deferral"].as<AST::ImmediateAssertion::DeferralEnum>());
+            }
+        }
+
+        // Manage Child cond
+        if(node["cond"]) {
+            const YAML::Node node_cond = node["cond"];
+            // Set the child
+            AST::Node::Ptr child = convert(node_cond);
+            if(child) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssert>();
+                }
+                result->set_cond(child);
+            }
+        }
+
+        // Manage Child pass_statement
+        if(node["pass_statement"]) {
+            const YAML::Node node_pass_statement = node["pass_statement"];
+            // Set the child
+            AST::Node::Ptr child = convert(node_pass_statement);
+            if(child) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssert>();
+                }
+                result->set_pass_statement(child);
+            }
+        }
+
+        // Manage Child fail_statement
+        if(node["fail_statement"]) {
+            const YAML::Node node_fail_statement = node["fail_statement"];
+            // Set the child
+            AST::Node::Ptr child = convert(node_fail_statement);
+            if(child) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssert>();
+                }
+                result->set_fail_statement(child);
+            }
+        }
+    }
+
+    // Return the result
+    return AST::cast_to<AST::ImmediateAssert>(result);
+}
+
+AST::Node::Ptr YAMLImporter::convert_immediateassume(const YAML::Node node) const
+{
+    AST::ImmediateAssume::Ptr result;
+    if(node.IsMap()) {
+        if(node["filename"]) {
+            if(node["filename"].IsScalar()) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssume>();
+                }
+                result->set_filename(node["filename"].as<std::string>());
+            }
+        }
+        if(node["line"]) {
+            if(node["line"].IsScalar()) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssume>();
+                }
+                result->set_line(node["line"].as<int>());
+            }
+        }
+        // Manage property deferral
+        if(node["deferral"]) {
+            if(node["deferral"].IsScalar()) {
+
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssume>();
+                }
+                result->set_deferral(node["deferral"].as<AST::ImmediateAssertion::DeferralEnum>());
+            }
+        }
+
+        // Manage Child cond
+        if(node["cond"]) {
+            const YAML::Node node_cond = node["cond"];
+            // Set the child
+            AST::Node::Ptr child = convert(node_cond);
+            if(child) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssume>();
+                }
+                result->set_cond(child);
+            }
+        }
+
+        // Manage Child pass_statement
+        if(node["pass_statement"]) {
+            const YAML::Node node_pass_statement = node["pass_statement"];
+            // Set the child
+            AST::Node::Ptr child = convert(node_pass_statement);
+            if(child) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssume>();
+                }
+                result->set_pass_statement(child);
+            }
+        }
+
+        // Manage Child fail_statement
+        if(node["fail_statement"]) {
+            const YAML::Node node_fail_statement = node["fail_statement"];
+            // Set the child
+            AST::Node::Ptr child = convert(node_fail_statement);
+            if(child) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateAssume>();
+                }
+                result->set_fail_statement(child);
+            }
+        }
+    }
+
+    // Return the result
+    return AST::cast_to<AST::ImmediateAssume>(result);
+}
+
+AST::Node::Ptr YAMLImporter::convert_immediatecover(const YAML::Node node) const
+{
+    AST::ImmediateCover::Ptr result;
+    if(node.IsMap()) {
+        if(node["filename"]) {
+            if(node["filename"].IsScalar()) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateCover>();
+                }
+                result->set_filename(node["filename"].as<std::string>());
+            }
+        }
+        if(node["line"]) {
+            if(node["line"].IsScalar()) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateCover>();
+                }
+                result->set_line(node["line"].as<int>());
+            }
+        }
+        // Manage property deferral
+        if(node["deferral"]) {
+            if(node["deferral"].IsScalar()) {
+
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateCover>();
+                }
+                result->set_deferral(node["deferral"].as<AST::ImmediateAssertion::DeferralEnum>());
+            }
+        }
+
+        // Manage Child cond
+        if(node["cond"]) {
+            const YAML::Node node_cond = node["cond"];
+            // Set the child
+            AST::Node::Ptr child = convert(node_cond);
+            if(child) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateCover>();
+                }
+                result->set_cond(child);
+            }
+        }
+
+        // Manage Child pass_statement
+        if(node["pass_statement"]) {
+            const YAML::Node node_pass_statement = node["pass_statement"];
+            // Set the child
+            AST::Node::Ptr child = convert(node_pass_statement);
+            if(child) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateCover>();
+                }
+                result->set_pass_statement(child);
+            }
+        }
+
+        // Manage Child fail_statement
+        if(node["fail_statement"]) {
+            const YAML::Node node_fail_statement = node["fail_statement"];
+            // Set the child
+            AST::Node::Ptr child = convert(node_fail_statement);
+            if(child) {
+                if(!result) {
+                    result = std::make_shared<AST::ImmediateCover>();
+                }
+                result->set_fail_statement(child);
+            }
+        }
+    }
+
+    // Return the result
+    return AST::cast_to<AST::ImmediateCover>(result);
 }
 
 AST::Node::Ptr YAMLImporter::convert_parallelblock(const YAML::Node node) const
