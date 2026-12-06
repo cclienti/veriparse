@@ -66,6 +66,12 @@ Normative references, pinned by parse mode (clause/annex numbers shift between e
 At the slightest doubt about what is legal, defer to the standard (both Annex A BNF and
 the clause prose), never to memory or an existing comment.
 
+The one exception is a feature or convention the standard does not allow but the common
+tools accept alike (Verilator, Yosys, the commercial simulators and synthesizers) and
+real designs rely on. Follow the tools there, and record it: name the construct, the
+clause it departs from and the tools that accept it, in the ADR and in a comment at the
+place that implements it. A habit of a single tool is not a convention.
+
 ## Take altitude before fixing or adding
 
 The code base is large: a local patch at the place a bug shows usually leaves
@@ -77,7 +83,8 @@ its siblings in. Before writing a fix or a feature:
   it later from the shape of a name or a tree.
 - **Follow the standard, not the reproduction.** Read the clause and the
   Annex A rule first; the fix must be right for every form they allow, or
-  refuse the others with a clear error.
+  refuse the others with a clear error. A convention the common tools
+  share is the only reason to depart from it (see "Specs & ADRs").
 - **Never trade a clear error for a silent wrong output.** When a case cannot
   be handled, reject it with a message that names the construct, and list it
   in the ADR's "Not covered" table.
