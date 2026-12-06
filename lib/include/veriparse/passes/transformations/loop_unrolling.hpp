@@ -13,6 +13,7 @@
 #include <memory>
 #include <vector>
 #include <map>
+#include <set>
 
 namespace Veriparse
 {
@@ -169,6 +170,10 @@ private:
 private:
     Analysis::UniqueDeclaration::IdentifierSet m_scope_declared;
     ScopeMap m_scope_map;
+
+    /// Scope paths of blocks that stand outside every unrolled loop: they
+    /// are still in the tree under their own name, with their declarations.
+    std::set<std::string> m_plain_scopes;
     std::map<std::string, ScopeOwner> m_scope_owner;
     std::map<const AST::Node *, const AST::Node *> m_arm_construct;
     FunctionMap m_function_map;

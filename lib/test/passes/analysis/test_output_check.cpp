@@ -51,6 +51,14 @@ TEST(PassesAnalysis_OutputCheck, output_check_const0)
     ASSERT_EQ(2, Passes::Analysis::OutputCheck::check(source));
 }
 
+// A path into a named block ends on a name the block declares: one legal
+// reference, one violation.
+TEST(PassesAnalysis_OutputCheck, output_check_path0)
+{
+    PARSE_SV_SOURCE;
+    ASSERT_EQ(1, Passes::Analysis::OutputCheck::check(source));
+}
+
 // A kept loop whose header declares its variable is self-contained.
 TEST(PassesAnalysis_OutputCheck, output_check_loop0)
 {

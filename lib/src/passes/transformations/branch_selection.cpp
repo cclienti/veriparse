@@ -175,7 +175,50 @@ int BranchSelection::run(AST::Node::Ptr node)
         return 1;
     }
     collect_all_declared(node, m_declared);
-    return process(node, nullptr);
+    m_dissolved.clear();
+    m_ambiguous.clear();
+    const int ret = process(node, nullptr);
+    if(ret == 0 && !m_dissolved.empty()) {
+        rename_block_references(node);
+    }
+    return ret;
+}
+
+void BranchSelection::rename_block_references(const AST::Node::Ptr &node) const
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::Identifier)) {
+        const auto &id = AST::cast_to<AST::Identifier>(node);
+        const auto &hier = id->get_hier();
+        const auto labels = hier ? hier->get_labellist() : nullptr;
+        // A dissolved block left its content in the enclosing scope (IEEE
+        // 1800-2017 23.6): the path loses that label, and a declaration of
+        // the block is reached by its new name.
+        while(labels && !labels->empty()) {
+            const auto &label = labels->front();
+            const auto block = m_dissolved.find(label->get_name());
+            if(block == m_dissolved.end() || label->get_loop() ||
+               m_ambiguous.count(label->get_name())) {
+                break;
+            }
+            if(labels->size() == 1) {
+                const auto renamed = block->second.find(id->get_name());
+                if(renamed == block->second.end()) {
+                    break;
+                }
+                id->set_name(renamed->second);
+                id->set_hier(nullptr);
+                break;
+            }
+            labels->pop_front();
+        }
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        rename_block_references(child);
+    }
 }
 
 void BranchSelection::localize_declarations(const AST::Node::Ptr &branch)
@@ -187,6 +230,10 @@ void BranchSelection::localize_declarations(const AST::Node::Ptr &branch)
     const auto &block = AST::cast_to<AST::Block>(branch);
     std::vector<AST::Declaration::Ptr> decls;
     collect_own_declarations(block->get_statements(), decls);
+    if(!block->get_scope().empty() &&
+       !m_dissolved.emplace(block->get_scope(), RenameMap()).second) {
+        m_ambiguous.insert(block->get_scope());
+    }
     if(decls.empty()) {
         return;
     }
@@ -208,6 +255,9 @@ void BranchSelection::localize_declarations(const AST::Node::Ptr &branch)
         LOG_DEBUG_N(decl) << "dissolving block '" << prefix << "': " << name << " -> " << renamed;
         decl->set_name(renamed);
         renames.emplace(name, renamed);
+    }
+    if(!block->get_scope().empty()) {
+        m_dissolved[block->get_scope()] = renames;
     }
     const AST::Node::ListPtr children = block->get_children();
     for(const AST::Node::Ptr &child : *children) {

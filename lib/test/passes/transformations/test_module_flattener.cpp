@@ -333,6 +333,9 @@ TEST(PassesTransformation_ModuleFlattener, rename_collision0) { TEST_CORE_SV; }
 TEST(PassesTransformation_ModuleFlattener, assert0) { TEST_CORE_SV; }
 // A loop that is not unrolled keeps its header declaration (ADR-0024).
 TEST(PassesTransformation_ModuleFlattener, for_kept0) { TEST_CORE_SV; }
+// Hierarchical names into a named block and into a generate block, in the
+// module and through an instance (ADR-0025).
+TEST(PassesTransformation_ModuleFlattener, hier_block0) { TEST_CORE_SV; }
 // Typedef error catalogue (ADR-0009 §10).
 TEST(PassesTransformation_ModuleFlattener, tdef_err_unknown0) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ModuleFlattener, tdef_err_order0) { TEST_ERROR_SV; }
@@ -578,8 +581,9 @@ TEST(KnownGap_ModuleFlattener, DISABLED_generate_block_function)
 }
 
 // A hierarchical name into a generate block (§27.5, §23.6), from inside the
-// block or from the module. Today both flatten to an undeclared `m_`.
-TEST(KnownGap_ModuleFlattener, DISABLED_generate_block_hierarchical_name)
+// block or from the module, follows the declaration out of the dissolved
+// block (ADR-0025).
+TEST(PassesTransformation_ModuleFlattener, generate_block_hierarchical_name)
 {
     const auto r = flatten_design("module t(input a, output y0, output y1);\n"
                                   "  generate if (1) begin : blk\n"
