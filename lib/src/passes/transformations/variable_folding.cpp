@@ -615,9 +615,9 @@ int VariableFolding::execute_call(AST::Node::Ptr node)
 
 AST::Node::Ptr VariableFolding::analyze_rvalue(AST::Rvalue::Ptr rvalue)
 {
+    // The value is assigned to a variable whose width is not known here.
     ASTReplace::replace_identifier(AST::to_node(rvalue), m_state_map);
-    AST::Node::Ptr expr = ExpressionEvaluation(m_function_map).evaluate_node(rvalue->get_var());
-    return expr;
+    return ExpressionEvaluation(m_function_map).evaluate_assigned(rvalue->get_var());
 }
 
 std::string VariableFolding::fold_lvalue_indices(AST::Lvalue::Ptr lvalue)
@@ -654,8 +654,10 @@ std::string VariableFolding::fold_lvalue_indices(AST::Lvalue::Ptr lvalue)
 
 AST::Node::Ptr VariableFolding::analyze_expression(AST::Node::Ptr expr)
 {
+    // A condition or a loop count is self-determined.
     auto rvalue = std::make_shared<AST::Rvalue>(expr);
-    return analyze_rvalue(rvalue);
+    ASTReplace::replace_identifier(AST::to_node(rvalue), m_state_map);
+    return ExpressionEvaluation(m_function_map).evaluate_node(rvalue->get_var());
 }
 
 } // namespace Transformations

@@ -64,20 +64,11 @@ Functional
    If obfuscation or systematic renaming of type names is ever required, a dedicated typedef-name rename path
    must be added to both passes.
 
-#. 2026-12-06: [passes] Constant folding does not follow the width and sign rules of the standard
-   (IEEE 1800-2017 §11.6, §11.8.1, §11.8.2). The folder grows the result so the value stays exact
-   (``+`` gives one more bit, ``*`` the sum of the widths) and marks it signed when any operand is
-   signed. ``3'd7 + 3'd1`` folds to ``4'd8``: right for a wide destination, wrong wherever the lost
-   carry is read (``{3'd7 + 3'd1, a}`` is one bit too wide, ``(3'd7 + 3'd1) == 3'd0`` gives ``1'b0``,
-   ``(3'd7 + 3'd1) >> 1`` gives 4 for 0, ``S >>> 1`` is narrower than ``S``). A cast around the grown
-   result cannot fix it: the error is made inside the expression. Decided approach: propagate the
-   width. Fold at the expression's own width in a self-determined position (operand of a
-   concatenation or replication, ``$bits``, index, shift amount), at the larger of the two widths
-   when the destination is known (typed parameter, assignment), and when the context is unknown
-   (constant beside a signal) fold only if no operator loses a bit and no value is negative, else
-   leave the expression as written. Result is unsigned when any operand is unsigned. Own PR with an
-   ADR; 35 operators in ``expression_operators_intconst.cpp``, many reference files to review.
-   Listed in ADR-0026 §6.
+#. 2026-12-06: [passes] The width of an unsized number is not modelled (ADR-0027 §5): an expression
+   with an unsized operand is evaluated with the exact value, where a tool that sizes the number to
+   32 bits wraps (``1 << 40``, ``2**32``), and a comparison mixing an unsized and a sized operand is
+   not made unsigned (``-1 > 8'd5``). ``ConstantFolding`` uses the width of an assignment's
+   destination only for a whole variable declared once.
 
 #. 2026-12-06: [passes] Names in unrolled loops (ADR-0025 §6). Three cases are refused today with a
    clear error: a named block inside an unrolled loop (``for … begin : gl always_comb begin : pb``,
@@ -100,9 +91,6 @@ Functional
 
 #. 2026-12-06: [parser] A select written on a concatenation (``{a, b}[i]``, IEEE 1800-2017 A.8.4)
    is a syntax error. Icarus Verilog and Yosys refuse it too; Verilator accepts it.
-
-#. 2026-12-06: [passes] An untyped parameter whose value is an expression is inlined as written,
-   without sizing (ADR-0026 §6). Rare; optional.
 
 #. 2026-12-06: [passes] ``disable`` of a block renamed by the flattener, and enum items declared
    with a range (``A[3]``, IEEE 1800-2017 §6.19.2), are not handled (recorded with PR #65). Optional.

@@ -3,6 +3,7 @@
 #ifndef VERIPARSE_PASSES_TRANSFORMATIONS_EXPRESSION_EVALUATION
 #define VERIPARSE_PASSES_TRANSFORMATIONS_EXPRESSION_EVALUATION
 
+#include <cstdint>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/AST/nodes.hpp>
 #include <map>
@@ -60,8 +61,39 @@ public:
      * Evaluate node recursively and return a constant node if
      * all parts of the expression are constants, else it
      * returns nullptr.
+     *
+     * The expression is self-determined (IEEE 1800-2017 §11.6): it is
+     * evaluated at its own width. This is the value it has as the operand
+     * of a concatenation, as an index, a range bound or a condition.
      */
     AST::Node::Ptr evaluate_node(const AST::Node::Ptr node);
+
+    /**
+     * Evaluate the expression as the source of an assignment to a
+     * destination of @p width bits: it is evaluated at the wider of its
+     * own width and @p width (§11.6.1), and the constant has that width.
+     */
+    AST::Node::Ptr evaluate_node_at(const AST::Node::Ptr &node, std::uint64_t width);
+
+    /**
+     * Evaluate the expression as the source of an assignment whose
+     * destination width is not known. The constant is the one of
+     * evaluate_any_context() when there is one; otherwise the expression
+     * is evaluated as if the destination were wide enough to lose no bit.
+     */
+    AST::Node::Ptr evaluate_assigned(const AST::Node::Ptr &node);
+
+    /**
+     * Evaluate the expression into a constant that may replace it wherever
+     * it stands, or return nullptr.
+     *
+     * The value of an expression depends on the width and the sign its
+     * context gives it (§11.6, §11.8.2): `3'd7 + 3'd1` is 0 in a
+     * concatenation and 8 assigned to a byte. A constant is returned only
+     * when the value is the same in every context: no operator loses a
+     * bit at the expression's own width and no operand is negative.
+     */
+    AST::Node::Ptr evaluate_any_context(const AST::Node::Ptr &node);
 
     /**
      * Evaluate node recursively and return the value by
@@ -78,6 +110,33 @@ public:
     bool evaluate_node(const AST::Node::Ptr &node, double &value);
 
 private:
+    friend class SizedExpression;
+
+    /// The context an expression is evaluated in.
+    enum class Context
+    {
+        self,
+        assigned,
+        any
+    };
+
+    AST::Node::Ptr evaluate(const AST::Node::Ptr &node, Context context);
+
+    /**
+     * Evaluate @p node with the width-growing operators: an operator on
+     * sized operands returns a constant wide enough for the exact value.
+     * Used for the expressions that hold an unsized operand, whose width
+     * is not modelled.
+     */
+    AST::Node::Ptr evaluate_grown(const AST::Node::Ptr &node);
+
+    /**
+     * Evaluate an operand that takes its width from the operator around
+     * it: with the growing operators when it is such an operator itself,
+     * self-determined otherwise.
+     */
+    AST::Node::Ptr evaluate_operand(const AST::Node::Ptr &node);
+
     /**
      * Evaluate both operands of a comparison, an unbased unsized literal
      * operand taking the width of the other one.

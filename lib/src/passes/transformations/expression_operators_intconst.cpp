@@ -132,14 +132,13 @@ AST::IntConstN::Ptr uminus<AST::IntConstN::Ptr>::operator()(const AST::IntConstN
 AST::IntConstN::Ptr ulnot<AST::IntConstN::Ptr>::operator()(const AST::IntConstN::Ptr x) const
 {
     if(x) {
-        int base_x = x->get_base();
-        int size_x = x->get_size();
-        bool sign_x = x->get_sign();
         mpz_class val_x = x->get_value();
 
-        int base_res = base_x;
-        int size_res = size_x;
-        bool sign_res = sign_x;
+        // A logical negation is one unsigned bit (IEEE 1800-2017 Table
+        // 11-21), whatever its operand.
+        int base_res = 2;
+        int size_res = 1;
+        bool sign_res = false;
         mpz_class res = (val_x != 0) ? mpz_class(0) : mpz_class(1);
 
         return std::make_shared<AST::IntConstN>(base_res, size_res, sign_res, res);
@@ -314,6 +313,10 @@ AST::IntConstN::Ptr power<AST::IntConstN::Ptr>::operator()(const AST::IntConstN:
         int size_y = y->get_size();
         bool sign_y = y->get_sign();
         mpz_class val_y = y->get_value();
+        // A power too large to be worth its bits has no result.
+        if(val_y > (1U << 20) && val_x != 0 && val_x != 1 && val_x != -1) {
+            return AST::IntConstN::Ptr();
+        }
 
         int base_res = base_x;
         int size_res = ((size_x == -1) || (size_y == -1)) ? -1 : size_x * size_y;
@@ -377,6 +380,10 @@ AST::IntConstN::Ptr divide<AST::IntConstN::Ptr>::operator()(const AST::IntConstN
         // int size_y = y->get_size();
         bool sign_y = y->get_sign();
         mpz_class val_y = y->get_value();
+        // A division by zero is x: it has no constant value.
+        if(val_y == 0) {
+            return AST::IntConstN::Ptr();
+        }
 
         int base_res = base_x;
         int size_res = (size_x == -1) ? -1 : size_x;
@@ -402,6 +409,10 @@ AST::IntConstN::Ptr mod<AST::IntConstN::Ptr>::operator()(const AST::IntConstN::P
         int size_y = y->get_size();
         // bool sign_y = y->get_sign();
         mpz_class val_y = y->get_value();
+        // A division by zero is x: it has no constant value.
+        if(val_y == 0) {
+            return AST::IntConstN::Ptr();
+        }
 
         int base_res = base_y;
         int size_res = (size_y == -1) ? -1 : size_y;
@@ -464,6 +475,27 @@ AST::IntConstN::Ptr minus<AST::IntConstN::Ptr>::operator()(const AST::IntConstN:
     }
 }
 
+namespace
+{
+
+// The amount of a shift is unsigned, whatever its operand (IEEE 1800-2017
+// §11.4.10): a sized constant gives its bits. A negative unsized amount,
+// and one too large to be worth its bits, have no result.
+bool shift_amount(const AST::IntConstN::Ptr &y, uint64_t &shift)
+{
+    mpz_class amount = y->get_value();
+    if(amount < 0 && y->get_size() > 0) {
+        amount += mpz_class(1) << static_cast<unsigned>(y->get_size());
+    }
+    if(amount < 0 || amount > (1U << 20)) {
+        return false;
+    }
+    shift = amount.convert_to<unsigned long>();
+    return true;
+}
+
+} // namespace
+
 AST::IntConstN::Ptr sll<AST::IntConstN::Ptr>::operator()(const AST::IntConstN::Ptr x,
                                                          const AST::IntConstN::Ptr y) const
 {
@@ -476,8 +508,10 @@ AST::IntConstN::Ptr sll<AST::IntConstN::Ptr>::operator()(const AST::IntConstN::P
         // int base_y = y->get_base();
         // int size_y = y->get_size();
         // bool sign_y = y->get_sign();
-        mpz_class val_y = y->get_value();
-        uint64_t shift = val_y.convert_to<unsigned long>();
+        uint64_t shift = 0;
+        if(!shift_amount(y, shift)) {
+            return AST::IntConstN::Ptr();
+        }
 
         int base_res = base_x;
         int size_res = (size_x == -1) ? -1 : size_x + shift;
@@ -502,8 +536,10 @@ AST::IntConstN::Ptr srl<AST::IntConstN::Ptr>::operator()(const AST::IntConstN::P
         // int base_y = y->get_base();
         // int size_y = y->get_size();
         // bool sign_y = y->get_sign();
-        mpz_class val_y = y->get_value();
-        uint64_t shift = val_y.convert_to<unsigned long>();
+        uint64_t shift = 0;
+        if(!shift_amount(y, shift)) {
+            return AST::IntConstN::Ptr();
+        }
 
         int base_res = base_x;
         int size_res = (size_x == -1) ? -1 : size_x - shift;
@@ -539,8 +575,10 @@ AST::IntConstN::Ptr sra<AST::IntConstN::Ptr>::operator()(const AST::IntConstN::P
         // int base_y = y->get_base();
         // int size_y = y->get_size();
         // bool sign_y = y->get_sign();
-        mpz_class val_y = y->get_value();
-        uint64_t shift = val_y.convert_to<unsigned long>();
+        uint64_t shift = 0;
+        if(!shift_amount(y, shift)) {
+            return AST::IntConstN::Ptr();
+        }
 
         int base_res = base_x;
         int size_res = (size_x == -1) ? -1 : size_x - shift;

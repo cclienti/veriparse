@@ -724,7 +724,7 @@ LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Pt
              AST::UnbasedUnsizedConst::ValueEnum::ZERO)
             ? std::make_shared<AST::IntConstN>(10, -1, false, mpz_class(0),
                                                pre_rvalue->get_filename(), pre_rvalue->get_line())
-            : ExpressionEvaluation(m_function_map).evaluate_node(pre_rvalue);
+            : ExpressionEvaluation(m_function_map).evaluate_assigned(pre_rvalue);
     if(!loop_pre_rvalue) {
         LOG_WARNING_N(for_node) << "pre-condition rvalue is not constant, could not unroll loop";
         return nullptr;
@@ -765,8 +765,8 @@ LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Pt
 
         if(cond) {
             range->second.push_back(replace_map[loop_pre_lvalue]);
-            AST::Node::Ptr eval =
-                ExpressionEvaluation(replace_map, m_function_map).evaluate_node(loop_post_rvalue);
+            AST::Node::Ptr eval = ExpressionEvaluation(replace_map, m_function_map)
+                                      .evaluate_assigned(loop_post_rvalue);
             if(!eval) {
                 LOG_WARNING_N(for_node) << "could not evaluate post-condition, loop not unrolled";
                 return nullptr;
