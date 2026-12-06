@@ -18,8 +18,9 @@ ForStatement::ForStatement(const std::string &filename, uint32_t line) : Node(fi
 
 ForStatement::ForStatement(const BlockingSubstitution::Ptr pre, const Node::Ptr cond,
                            const BlockingSubstitution::Ptr post, const Node::Ptr statement,
-                           const std::string &filename, uint32_t line)
-    : Node(filename, line), m_pre(pre), m_cond(cond), m_post(post), m_statement(statement)
+                           const Var_declEnum &var_decl, const std::string &filename, uint32_t line)
+    : Node(filename, line), m_pre(pre), m_cond(cond), m_post(post), m_statement(statement),
+      m_var_decl(var_decl)
 {
     set_node_type(NodeType::ForStatement);
     set_node_categories({NodeType::Node});
@@ -28,6 +29,7 @@ ForStatement::ForStatement(const BlockingSubstitution::Ptr pre, const Node::Ptr 
 ForStatement &ForStatement::operator=(const ForStatement &rhs)
 {
     Node::operator=(static_cast<const Node &>(rhs));
+    set_var_decl(rhs.get_var_decl());
     return *this;
 }
 
@@ -40,6 +42,9 @@ Node &ForStatement::operator=(const Node &rhs)
 bool ForStatement::operator==(const ForStatement &rhs) const
 {
     if(Node::operator==(rhs) == false) {
+        return false;
+    }
+    if(get_var_decl() != rhs.get_var_decl()) {
         return false;
     }
     return true;
@@ -171,6 +176,12 @@ std::ostream &operator<<(std::ostream &os, const ForStatement &p)
         os << "filename: " << p.get_filename() << ", "
            << "line: " << p.get_line();
     }
+
+    if(!p.get_filename().empty()) {
+        os << ", ";
+    }
+
+    os << "var_decl: " << p.get_var_decl();
     os << "}";
     return os;
 }
@@ -183,6 +194,27 @@ std::ostream &operator<<(std::ostream &os, const ForStatement::Ptr p)
         os << "ForStatement: {nullptr}";
     }
 
+    return os;
+}
+
+std::ostream &operator<<(std::ostream &os, const ForStatement::Var_declEnum p)
+{
+    switch(p) {
+    case ForStatement::Var_declEnum::NONE:
+        os << "NONE";
+        break;
+    case ForStatement::Var_declEnum::GENVAR:
+        os << "GENVAR";
+        break;
+    case ForStatement::Var_declEnum::INT:
+        os << "INT";
+        break;
+    case ForStatement::Var_declEnum::INTEGER:
+        os << "INTEGER";
+        break;
+    default:
+        break;
+    }
     return os;
 }
 

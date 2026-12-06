@@ -3085,9 +3085,10 @@ TEST(YAMLGenerator, ForStatement)
     AST::Node::Ptr c_cond(new AST::Node);
     AST::BlockingSubstitution::Ptr c_post(new AST::BlockingSubstitution);
     AST::Node::Ptr c_statement(new AST::Node);
+    AST::ForStatement::Var_declEnum p_var_decl = AST::ForStatement::Var_declEnum::INTEGER;
 
     AST::ForStatement::Ptr m_forstatement(
-        new AST::ForStatement(c_pre, c_cond, c_post, c_statement, "filename", 0));
+        new AST::ForStatement(c_pre, c_cond, c_post, c_statement, p_var_decl, "filename", 0));
 
     YAML::Node yaml = Generators::YAMLGenerator().render(m_forstatement);
 
@@ -3096,6 +3097,8 @@ TEST(YAMLGenerator, ForStatement)
     ASSERT_TRUE(yaml["ForStatement"]["cond"]);
     ASSERT_TRUE(yaml["ForStatement"]["post"]);
     ASSERT_TRUE(yaml["ForStatement"]["statement"]);
+    ASSERT_TRUE(yaml["ForStatement"]["var_decl"].as<AST::ForStatement::Var_declEnum>() ==
+                AST::ForStatement::Var_declEnum::INTEGER);
 }
 
 TEST(YAMLGenerator, WhileStatement)

@@ -51,10 +51,9 @@ TEST(PassesAnalysis_OutputCheck, output_check_const0)
     ASSERT_EQ(2, Passes::Analysis::OutputCheck::check(source));
 }
 
-// A kept loop whose header declared its variable: one violation, reported
-// once for the loop rather than at each use.
+// A kept loop whose header declares its variable is self-contained.
 TEST(PassesAnalysis_OutputCheck, output_check_loop0)
 {
     PARSE_SV_SOURCE;
-    ASSERT_EQ(1, Passes::Analysis::OutputCheck::check(source));
+    ASSERT_EQ(0, Passes::Analysis::OutputCheck::check(source));
 }

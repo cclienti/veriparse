@@ -218,18 +218,15 @@ private:
 
     void walk_for(const AST::ForStatement::Ptr &loop)
     {
-        // `for (int i = 0; ...)` and `for (genvar i = 0; ...)` carry no
-        // declaration of the variable, so a loop that is still there has
-        // lost it. The name is bound all the same, to report it once.
+        // A variable the header declares is local to the loop (IEEE
+        // 1800-2017 12.7.1); any other must be declared around it.
         Scope scope;
         const auto &pre = loop->get_pre();
         if(pre && pre->get_left() && pre->get_left()->get_var() &&
            pre->get_left()->get_var()->is_node_type(AST::NodeType::Identifier)) {
             const auto &var = AST::cast_to<AST::Identifier>(pre->get_left()->get_var());
-            if(!lookup(var->get_name())) {
-                fail(loop, std::string() + "loop variable '" + var->get_name() +
-                               "' has no declaration in the output: a loop that is not "
-                               "unrolled must declare its variable outside its header");
+            switch(loop->get_var_decl()) {
+            case AST::ForStatement::Var_declEnum::GENVAR:
                 scope[var->get_name()] = Kind::constant;
             }
         }
@@ -289,6 +286,13 @@ private:
             break;
         }
         case AST::NodeType::Task: {
+                break;
+            case AST::ForStatement::Var_declEnum::INT:
+            case AST::ForStatement::Var_declEnum::INTEGER:
+                scope[var->get_name()] = Kind::value;
+                break;
+            default:
+                break;
             const auto &task = AST::cast_to<AST::Task>(node);
             walk_subroutine(node, task->get_name(), task->get_args(), task->get_statements());
             break;

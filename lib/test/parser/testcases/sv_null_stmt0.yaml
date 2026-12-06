@@ -357,6 +357,7 @@ Source:
                   - ForStatement:
                       filename: ../../test/parser/testcases/sv_null_stmt0.sv
                       line: 22
+                      var_decl: INT
                       pre:
                         BlockingSubstitution:
                           filename: ../../test/parser/testcases/sv_null_stmt0.sv

@@ -11044,6 +11044,16 @@ AST::Node::Ptr YAMLImporter::convert_forstatement(const YAML::Node node) const
                 result->set_line(node["line"].as<int>());
             }
         }
+        // Manage property var_decl
+        if(node["var_decl"]) {
+            if(node["var_decl"].IsScalar()) {
+
+                if(!result) {
+                    result = std::make_shared<AST::ForStatement>();
+                }
+                result->set_var_decl(node["var_decl"].as<AST::ForStatement::Var_declEnum>());
+            }
+        }
 
         // Manage Child pre
         if(node["pre"]) {

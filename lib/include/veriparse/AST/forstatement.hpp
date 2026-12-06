@@ -28,6 +28,14 @@ public:
     using Node::operator==;
     using Node::operator!=;
 
+    enum class Var_declEnum
+    {
+        NONE,
+        GENVAR,
+        INT,
+        INTEGER
+    };
+
     /**
      * Constructor, m_node_type is set to NodeType::ForStatement.
      */
@@ -38,7 +46,7 @@ public:
      */
     ForStatement(const BlockingSubstitution::Ptr pre, const Node::Ptr cond,
                  const BlockingSubstitution::Ptr post, const Node::Ptr statement,
-                 const std::string &filename = "", uint32_t line = 0);
+                 const Var_declEnum &var_decl, const std::string &filename = "", uint32_t line = 0);
 
     /**
      * Assignment operator, do not affect children.
@@ -126,6 +134,16 @@ public:
     virtual void set_statement(Node::Ptr statement) { m_statement = statement; }
 
     /**
+     * Return the property var_decl.
+     */
+    virtual const Var_declEnum &get_var_decl(void) const { return m_var_decl; }
+
+    /**
+     * Change the property var_decl.
+     */
+    virtual void set_var_decl(const Var_declEnum &var_decl) { m_var_decl = var_decl; }
+
+    /**
      * Return the children list using the private children member
      * pointers.
      */
@@ -153,10 +171,13 @@ private:
     Node::Ptr m_cond{};
     BlockingSubstitution::Ptr m_post{};
     Node::Ptr m_statement{};
+    Var_declEnum m_var_decl{};
 };
 
 std::ostream &operator<<(std::ostream &os, const ForStatement &p);
 std::ostream &operator<<(std::ostream &os, const ForStatement::Ptr p);
+
+std::ostream &operator<<(std::ostream &os, const ForStatement::Var_declEnum p);
 
 } // namespace AST
 } // namespace Veriparse

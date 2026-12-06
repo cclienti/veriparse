@@ -900,6 +900,51 @@ template <> struct convert<Veriparse::AST::Sens::TypeEnum>
         return false;
     }
 };
+template <> struct convert<Veriparse::AST::ForStatement::Var_declEnum>
+{
+    static Node encode(const Veriparse::AST::ForStatement::Var_declEnum &rhs)
+    {
+        switch(rhs) {
+        case Veriparse::AST::ForStatement::Var_declEnum::NONE:
+            return Node("NONE");
+        case Veriparse::AST::ForStatement::Var_declEnum::GENVAR:
+            return Node("GENVAR");
+        case Veriparse::AST::ForStatement::Var_declEnum::INT:
+            return Node("INT");
+        default:
+            return Node("INTEGER");
+        }
+    }
+
+    static bool decode(const Node &node, Veriparse::AST::ForStatement::Var_declEnum &rhs)
+    {
+        if(!node.IsScalar()) {
+            return false;
+        }
+
+        if(node.as<std::string>() == "NONE") {
+            rhs = Veriparse::AST::ForStatement::Var_declEnum::NONE;
+            return true;
+        }
+
+        if(node.as<std::string>() == "GENVAR") {
+            rhs = Veriparse::AST::ForStatement::Var_declEnum::GENVAR;
+            return true;
+        }
+
+        if(node.as<std::string>() == "INT") {
+            rhs = Veriparse::AST::ForStatement::Var_declEnum::INT;
+            return true;
+        }
+
+        if(node.as<std::string>() == "INTEGER") {
+            rhs = Veriparse::AST::ForStatement::Var_declEnum::INTEGER;
+            return true;
+        }
+
+        return false;
+    }
+};
 template <> struct convert<Veriparse::AST::Function::LifetimeEnum>
 {
     static Node encode(const Veriparse::AST::Function::LifetimeEnum &rhs)

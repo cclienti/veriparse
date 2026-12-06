@@ -1,0 +1,1026 @@
+Source:
+  filename: ../../test/parser/testcases/sv_for_decl0.sv
+  line: 4
+  description:
+    Description:
+      filename: ../../test/parser/testcases/sv_for_decl0.sv
+      line: 4
+      definitions:
+      - Module:
+          filename: ../../test/parser/testcases/sv_for_decl0.sv
+          line: 4
+          name: sv_for_decl0
+          lifetime: NONE
+          default_nettype: WIRE
+          timescale: ''
+          params:
+          - Param:
+              filename: ../../test/parser/testcases/sv_for_decl0.sv
+              line: 4
+              is_local: false
+              name: N
+              value:
+                Rvalue:
+                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                  line: 4
+                  var:
+                    IntConstN:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 4
+                      base: 10
+                      size: -1
+                      sign: false
+                      value: 4
+              type:
+                IntType:
+                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                  line: 4
+                  signing: NONE
+          ports:
+          - Port:
+              filename: ../../test/parser/testcases/sv_for_decl0.sv
+              line: 5
+              name: a
+              direction: INPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                  line: 5
+                  is_vectored: false
+                  is_scalared: false
+                  name: a
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 5
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 5
+                          left:
+                            Minus:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 5
+                              left:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 5
+                                  name: N
+                                  hier:
+                                    HierName: null
+                              right:
+                                IntConstN:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 5
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 1
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 5
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/sv_for_decl0.sv
+              line: 5
+              name: n
+              direction: INPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                  line: 5
+                  is_vectored: false
+                  is_scalared: false
+                  name: n
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 5
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 5
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 5
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 3
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 5
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/sv_for_decl0.sv
+              line: 5
+              name: y
+              direction: OUTPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                  line: 5
+                  is_vectored: false
+                  is_scalared: false
+                  name: y
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 5
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 5
+                          left:
+                            Minus:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 5
+                              left:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 5
+                                  name: N
+                                  hier:
+                                    HierName: null
+                              right:
+                                IntConstN:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 5
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 1
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 5
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/sv_for_decl0.sv
+              line: 5
+              name: s
+              direction: OUTPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                  line: 5
+                  is_vectored: false
+                  is_scalared: false
+                  name: s
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 5
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 5
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 5
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 7
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 5
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          items:
+          - Var:
+              filename: ../../test/parser/testcases/sv_for_decl0.sv
+              line: 6
+              is_var: false
+              is_const: false
+              lifetime: NONE
+              name: j
+              init:
+                Rvalue: null
+              type:
+                IntegerType:
+                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                  line: 6
+                  signing: NONE
+          - Genvar:
+              filename: ../../test/parser/testcases/sv_for_decl0.sv
+              line: 7
+              name: g
+          - GenerateStatement:
+              filename: ../../test/parser/testcases/sv_for_decl0.sv
+              line: 9
+              items:
+              - ForStatement:
+                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                  line: 9
+                  var_decl: GENVAR
+                  pre:
+                    BlockingSubstitution:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 9
+                      left:
+                        Lvalue:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 9
+                          var:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 9
+                              name: i
+                              hier:
+                                HierName: null
+                      right:
+                        Rvalue:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 9
+                          var:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 9
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+                      ldelay:
+                        DelayStatement: null
+                      rdelay:
+                        DelayStatement: null
+                  cond:
+                    LessThan:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 9
+                      left:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 9
+                          name: i
+                          hier:
+                            HierName: null
+                      right:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 9
+                          name: N
+                          hier:
+                            HierName: null
+                  post:
+                    BlockingSubstitution:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 9
+                      left:
+                        Lvalue:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 9
+                          var:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 9
+                              name: i
+                              hier:
+                                HierName: null
+                      right:
+                        Rvalue:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 9
+                          var:
+                            Plus:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 9
+                              left:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 9
+                                  name: i
+                                  hier:
+                                    HierName: null
+                              right:
+                                IntConstN:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 9
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 1
+                      ldelay:
+                        DelayStatement: null
+                      rdelay:
+                        DelayStatement: null
+                  statement:
+                    Block:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 9
+                      scope: gen_a
+                      statements:
+                      - Assign:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 10
+                          left:
+                            Lvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 10
+                              var:
+                                Pointer:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 10
+                                  ptr:
+                                    Identifier:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 10
+                                      name: i
+                                      hier:
+                                        HierName: null
+                                  var:
+                                    Identifier:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 10
+                                      name: y
+                                      hier:
+                                        HierName: null
+                          right:
+                            Rvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 10
+                              var:
+                                Unot:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 10
+                                  right:
+                                    Pointer:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 10
+                                      ptr:
+                                        Identifier:
+                                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                          line: 10
+                                          name: i
+                                          hier:
+                                            HierName: null
+                                      var:
+                                        Identifier:
+                                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                          line: 10
+                                          name: a
+                                          hier:
+                                            HierName: null
+                          ldelay:
+                            DelayStatement: null
+                          rdelay:
+                            DelayStatement: null
+          - GenerateStatement:
+              filename: ../../test/parser/testcases/sv_for_decl0.sv
+              line: 13
+              items:
+              - ForStatement:
+                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                  line: 13
+                  var_decl: NONE
+                  pre:
+                    BlockingSubstitution:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 13
+                      left:
+                        Lvalue:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 13
+                          var:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 13
+                              name: g
+                              hier:
+                                HierName: null
+                      right:
+                        Rvalue:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 13
+                          var:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 13
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+                      ldelay:
+                        DelayStatement: null
+                      rdelay:
+                        DelayStatement: null
+                  cond:
+                    LessThan:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 13
+                      left:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 13
+                          name: g
+                          hier:
+                            HierName: null
+                      right:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 13
+                          name: N
+                          hier:
+                            HierName: null
+                  post:
+                    BlockingSubstitution:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 13
+                      left:
+                        Lvalue:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 13
+                          var:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 13
+                              name: g
+                              hier:
+                                HierName: null
+                      right:
+                        Rvalue:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 13
+                          var:
+                            Plus:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 13
+                              left:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 13
+                                  name: g
+                                  hier:
+                                    HierName: null
+                              right:
+                                IntConstN:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 13
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 1
+                      ldelay:
+                        DelayStatement: null
+                      rdelay:
+                        DelayStatement: null
+                  statement:
+                    Block:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 13
+                      scope: gen_b
+                      statements:
+                      - WireNet:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 14
+                          is_vectored: false
+                          is_scalared: false
+                          name: t
+                          cont_assign:
+                            Rvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 14
+                              var:
+                                Pointer:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 14
+                                  ptr:
+                                    Identifier:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 14
+                                      name: g
+                                      hier:
+                                        HierName: null
+                                  var:
+                                    Identifier:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 14
+                                      name: a
+                                      hier:
+                                        HierName: null
+                          strength:
+                            Strength: null
+                          ldelay:
+                            DelayStatement: null
+                          rdelay:
+                            DelayStatement: null
+                          type:
+                            ImplicitType:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 14
+                              signing: NONE
+          - AlwaysComb:
+              filename: ../../test/parser/testcases/sv_for_decl0.sv
+              line: 17
+              senslist:
+                Senslist:
+                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                  line: 17
+                  list:
+                  - Sens:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 17
+                      type: ALL
+                      sig: null
+                      condition: null
+              statement:
+                Block:
+                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                  line: 17
+                  scope: ''
+                  statements:
+                  - BlockingSubstitution:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 18
+                      left:
+                        Lvalue:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 18
+                          var:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 18
+                              name: s
+                              hier:
+                                HierName: null
+                      right:
+                        Rvalue:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 18
+                          var:
+                            UnbasedUnsizedConst:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 18
+                              value: ZERO
+                      ldelay:
+                        DelayStatement: null
+                      rdelay:
+                        DelayStatement: null
+                  - ForStatement:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 19
+                      var_decl: INT
+                      pre:
+                        BlockingSubstitution:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 19
+                          left:
+                            Lvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 19
+                              var:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 19
+                                  name: i
+                                  hier:
+                                    HierName: null
+                          right:
+                            Rvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 19
+                              var:
+                                IntConstN:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 19
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 0
+                          ldelay:
+                            DelayStatement: null
+                          rdelay:
+                            DelayStatement: null
+                      cond:
+                        LessThan:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 19
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 19
+                              name: i
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 19
+                              name: n
+                              hier:
+                                HierName: null
+                      post:
+                        BlockingSubstitution:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 19
+                          left:
+                            Lvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 19
+                              var:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 19
+                                  name: i
+                                  hier:
+                                    HierName: null
+                          right:
+                            Rvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 19
+                              var:
+                                Plus:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 19
+                                  left:
+                                    Identifier:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 19
+                                      name: i
+                                      hier:
+                                        HierName: null
+                                  right:
+                                    IntConstN:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 19
+                                      base: 10
+                                      size: -1
+                                      sign: false
+                                      value: 1
+                          ldelay:
+                            DelayStatement: null
+                          rdelay:
+                            DelayStatement: null
+                      statement:
+                        BlockingSubstitution:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 19
+                          left:
+                            Lvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 19
+                              var:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 19
+                                  name: s
+                                  hier:
+                                    HierName: null
+                          right:
+                            Rvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 19
+                              var:
+                                Plus:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 19
+                                  left:
+                                    Identifier:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 19
+                                      name: s
+                                      hier:
+                                        HierName: null
+                                  right:
+                                    IntConstN:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 19
+                                      base: 10
+                                      size: 8
+                                      sign: false
+                                      value: 1
+                          ldelay:
+                            DelayStatement: null
+                          rdelay:
+                            DelayStatement: null
+                  - ForStatement:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 20
+                      var_decl: INTEGER
+                      pre:
+                        BlockingSubstitution:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 20
+                          left:
+                            Lvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 20
+                              var:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 20
+                                  name: k
+                                  hier:
+                                    HierName: null
+                          right:
+                            Rvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 20
+                              var:
+                                IntConstN:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 20
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 0
+                          ldelay:
+                            DelayStatement: null
+                          rdelay:
+                            DelayStatement: null
+                      cond:
+                        LessThan:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 20
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 20
+                              name: k
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 20
+                              name: N
+                              hier:
+                                HierName: null
+                      post:
+                        BlockingSubstitution:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 20
+                          left:
+                            Lvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 20
+                              var:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 20
+                                  name: k
+                                  hier:
+                                    HierName: null
+                          right:
+                            Rvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 20
+                              var:
+                                Plus:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 20
+                                  left:
+                                    Identifier:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 20
+                                      name: k
+                                      hier:
+                                        HierName: null
+                                  right:
+                                    IntConstN:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 20
+                                      base: 10
+                                      size: -1
+                                      sign: false
+                                      value: 1
+                          ldelay:
+                            DelayStatement: null
+                          rdelay:
+                            DelayStatement: null
+                      statement:
+                        BlockingSubstitution:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 20
+                          left:
+                            Lvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 20
+                              var:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 20
+                                  name: s
+                                  hier:
+                                    HierName: null
+                          right:
+                            Rvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 20
+                              var:
+                                Plus:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 20
+                                  left:
+                                    Identifier:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 20
+                                      name: s
+                                      hier:
+                                        HierName: null
+                                  right:
+                                    IntConstN:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 20
+                                      base: 10
+                                      size: 8
+                                      sign: false
+                                      value: 2
+                          ldelay:
+                            DelayStatement: null
+                          rdelay:
+                            DelayStatement: null
+                  - ForStatement:
+                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                      line: 21
+                      var_decl: NONE
+                      pre:
+                        BlockingSubstitution:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 21
+                          left:
+                            Lvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 21
+                              var:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 21
+                                  name: j
+                                  hier:
+                                    HierName: null
+                          right:
+                            Rvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 21
+                              var:
+                                IntConstN:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 21
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 0
+                          ldelay:
+                            DelayStatement: null
+                          rdelay:
+                            DelayStatement: null
+                      cond:
+                        LessThan:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 21
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 21
+                              name: j
+                              hier:
+                                HierName: null
+                          right:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 21
+                              name: N
+                              hier:
+                                HierName: null
+                      post:
+                        BlockingSubstitution:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 21
+                          left:
+                            Lvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 21
+                              var:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 21
+                                  name: j
+                                  hier:
+                                    HierName: null
+                          right:
+                            Rvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 21
+                              var:
+                                Plus:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 21
+                                  left:
+                                    Identifier:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 21
+                                      name: j
+                                      hier:
+                                        HierName: null
+                                  right:
+                                    IntConstN:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 21
+                                      base: 10
+                                      size: -1
+                                      sign: false
+                                      value: 1
+                          ldelay:
+                            DelayStatement: null
+                          rdelay:
+                            DelayStatement: null
+                      statement:
+                        BlockingSubstitution:
+                          filename: ../../test/parser/testcases/sv_for_decl0.sv
+                          line: 21
+                          left:
+                            Lvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 21
+                              var:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 21
+                                  name: s
+                                  hier:
+                                    HierName: null
+                          right:
+                            Rvalue:
+                              filename: ../../test/parser/testcases/sv_for_decl0.sv
+                              line: 21
+                              var:
+                                Plus:
+                                  filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                  line: 21
+                                  left:
+                                    Identifier:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 21
+                                      name: s
+                                      hier:
+                                        HierName: null
+                                  right:
+                                    IntConstN:
+                                      filename: ../../test/parser/testcases/sv_for_decl0.sv
+                                      line: 21
+                                      base: 10
+                                      size: 8
+                                      sign: false
+                                      value: 3
+                          ldelay:
+                            DelayStatement: null
+                          rdelay:
+                            DelayStatement: null

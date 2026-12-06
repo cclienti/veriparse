@@ -12,6 +12,7 @@ Source:
           name: sv_op_assign0
           lifetime: NONE
           default_nettype: WIRE
+          timescale: ''
           ports:
           - Port:
               filename: ../../test/parser/testcases/sv_op_assign0.sv
@@ -167,6 +168,7 @@ Source:
                       line: 10
                       type: ALL
                       sig: null
+                      condition: null
               statement:
                 Block:
                   filename: ../../test/parser/testcases/sv_op_assign0.sv
@@ -1075,6 +1077,7 @@ Source:
                   - ForStatement:
                       filename: ../../test/parser/testcases/sv_op_assign0.sv
                       line: 36
+                      var_decl: NONE
                       pre:
                         BlockingSubstitution:
                           filename: ../../test/parser/testcases/sv_op_assign0.sv
@@ -1311,6 +1314,7 @@ Source:
                       line: 48
                       type: ALL
                       sig: null
+                      condition: null
               statement:
                 Block:
                   filename: ../../test/parser/testcases/sv_op_assign0.sv
@@ -1320,6 +1324,7 @@ Source:
                   - ForStatement:
                       filename: ../../test/parser/testcases/sv_op_assign0.sv
                       line: 49
+                      var_decl: INTEGER
                       pre:
                         BlockingSubstitution:
                           filename: ../../test/parser/testcases/sv_op_assign0.sv
@@ -1488,6 +1493,7 @@ Source:
                   - ForStatement:
                       filename: ../../test/parser/testcases/sv_op_assign0.sv
                       line: 52
+                      var_decl: INTEGER
                       pre:
                         BlockingSubstitution:
                           filename: ../../test/parser/testcases/sv_op_assign0.sv
@@ -1657,6 +1663,7 @@ Source:
               - ForStatement:
                   filename: ../../test/parser/testcases/sv_op_assign0.sv
                   line: 59
+                  var_decl: NONE
                   pre:
                     BlockingSubstitution:
                       filename: ../../test/parser/testcases/sv_op_assign0.sv

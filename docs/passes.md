@@ -137,8 +137,9 @@ run and no output file is written.
   left.
 - A cast size and a dimension read constants only: parameters, genvars,
   enum items, constant function calls, system functions.
-- A loop still present declares its variable outside its header: a header
-  declaration (`for (int i = 0; …)`) is not kept.
+- A loop still present binds the variable its header declares
+  (`for (int i = 0; …)`, ADR-0024); any other loop variable needs a
+  declaration around the loop.
 
 ---
 

@@ -283,6 +283,11 @@ AST::DataType::Ptr make_data_type(const data_type_t &dt,
 AST::NamedType::Ptr make_named_type(const std::string &name, const std::string &package,
                                     const std::string &filename="", uint32_t line=0);
 
+// Start a for loop whose header declares its variable: `<decl> name = init;`.
+AST::ForStatement::Ptr make_for_init(const std::string &name, const AST::Rvalue::Ptr &init,
+                                     AST::ForStatement::Var_declEnum decl,
+                                     const std::string &filename, uint32_t line, uint32_t name_line);
+
 // Value-side SV `::` scope list (single package segment) for a name ref.
 AST::ScopeName::ListPtr pkg_scope(const std::string &package,
                                   const std::string &filename="", uint32_t line=0);
@@ -496,15 +501,15 @@ AST::Port::ListPtr create_ports_decls(const std::list<port_info_t> &port_list,
 %token                  TK_RETURN       "'return'"
 %token                  TK_BREAK        "'break'"
 %token                  TK_CONTINUE     "'continue'"
+%token                  TK_ASSERT       "'assert'"
+%token                  TK_ASSUME       "'assume'"
+%token                  TK_COVER        "'cover'"
+%token                  TK_FINAL        "'final'"
 %token                  TK_ENUM         "'enum'"
 %token                  TK_STRUCT       "'struct'"
 %token                  TK_UNION        "'union'"
 %token                  TK_PACKED       "'packed'"
 %token                  TK_PACKAGE      "'package'"
-%token                  TK_ASSERT       "'assert'"
-%token                  TK_ASSUME       "'assume'"
-%token                  TK_COVER        "'cover'"
-%token                  TK_FINAL        "'final'"
 %token                  TK_ENDPACKAGE   "'endpackage'"
 %token                  TK_IMPORT       "'import'"
 %token                  TK_EXPORT       "'export'"
@@ -753,7 +758,8 @@ AST::Port::ListPtr create_ports_decls(const std::list<port_info_t> &port_list,
 %type   <AST::Node::ListPtr>                 casecontent_conditions
 
 %type   <AST::ForStatement::Ptr>             for_statement
-%type   <AST::BlockingSubstitution::Ptr>     forpre forpost
+%type   <AST::BlockingSubstitution::Ptr>     forpost
+%type   <AST::ForStatement::Ptr>             forpre
 %type   <AST::Node::Ptr>                     forcond forcontent_statement statement_or_null
 
 %type   <AST::RepeatStatement::Ptr>          repeat_statement
@@ -796,14 +802,14 @@ AST::Port::ListPtr create_ports_decls(const std::list<port_info_t> &port_list,
 
 %type   <AST::Disable::Ptr>                  disable
 %type   <AST::Node::Ptr>                     jump_statement
+%type   <AST::ImmediateAssertion::Ptr>       immediate_assertion immediate_assertion_head
+%type   <AST::ImmediateAssertion::DeferralEnum> assertion_deferral
 %type   <lifetime_t>                         declaration_lifetime
 %type   <AST::Typedef::Ptr>                  typedef_decl
 %type   <AST::EnumType::Ptr>                  enum_def
 %type   <AST::EnumItem::ListPtr>             enum_items
 %type   <AST::EnumItem::Ptr>                 enum_item
 %type   <AST::StructType::Ptr>                struct_def
-%type   <AST::ImmediateAssertion::Ptr>       immediate_assertion immediate_assertion_head
-%type   <AST::ImmediateAssertion::DeferralEnum> assertion_deferral
 %type   <AST::UnionType::Ptr>                    union_def
 %type   <AST::Member::ListPtr>         struct_members struct_member
 
@@ -4382,17 +4388,17 @@ basic_statement_base:
                 {
                     $$ = AST::to_node($1);
                 }
+
+        |       immediate_assertion
+                {
+                    $$ = AST::to_node($1);
+                }
         ;
 
 
 blocking_assignment:
                 delays lvalue TK_EQUALS delays rvalue TK_SEMICOLON
                 {
-
-        |       immediate_assertion
-                {
-                    $$ = AST::to_node($1);
-                }
                     $$ = std::make_shared<AST::BlockingSubstitution>(scanner.get_filename(), @1.begin.line);
                     $$->set_left($2);
                     $$->set_right($5);
@@ -4720,8 +4726,8 @@ ifcontent_statement:
 
 for_statement:  TK_FOR TK_LPARENTHESIS forpre forcond forpost TK_RPARENTHESIS forcontent_statement
                 {
-                    $$ = std::make_shared<AST::ForStatement>(scanner.get_filename(), @1.begin.line);
-                    $$->set_pre($3);
+                    $$ = $3;
+                    $$->set_line(@1.begin.line);
                     $$->set_cond($4);
                     $$->set_post($5);
                     $$->set_statement($7);
@@ -4729,54 +4735,44 @@ for_statement:  TK_FOR TK_LPARENTHESIS forpre forcond forpost TK_RPARENTHESIS fo
 
         |       TK_FOR TK_LPARENTHESIS forpre forcond TK_RPARENTHESIS forcontent_statement
                 {
-                    $$ = std::make_shared<AST::ForStatement>(scanner.get_filename(), @1.begin.line);
-                    $$->set_pre($3);
+                    $$ = $3;
+                    $$->set_line(@1.begin.line);
                     $$->set_cond($4);
                     $$->set_statement($6);
                 }
         ;
 
+// The loop initialization, held by the ForStatement it starts. A variable
+// declared here (A.6.8 for_variable_declaration, A.4.2 genvar_initialization)
+// is recorded on the node: `pre` alone is its initial assignment.
 forpre:         blocking_assignment
                 {
-                    $$ = $1;
+                    $$ = std::make_shared<AST::ForStatement>(scanner.get_filename(), @1.begin.line);
+                    $$->set_pre($1);
                 }
 
         |       TK_GENVAR TK_IDENTIFIER TK_EQUALS rvalue TK_SEMICOLON
                 {
-                    $$ = std::make_shared<AST::BlockingSubstitution>(scanner.get_filename(), @1.begin.line);
-                    AST::Identifier::Ptr id = std::make_shared<AST::Identifier>(scanner.get_filename(), @2.begin.line);
-                    id->set_name($2);
-                    AST::Lvalue::Ptr lv = std::make_shared<AST::Lvalue>(scanner.get_filename(), @2.begin.line);
-                    lv->set_var(AST::to_node(id));
-                    $$->set_left(lv);
-                    $$->set_right($4);
+                    $$ = ParserHelpers::make_for_init($2, $4, AST::ForStatement::Var_declEnum::GENVAR,
+                                                      scanner.get_filename(), @1.begin.line, @2.begin.line);
                 }
 
         |       TK_INT TK_IDENTIFIER TK_EQUALS rvalue TK_SEMICOLON
                 {
-                    $$ = std::make_shared<AST::BlockingSubstitution>(scanner.get_filename(), @1.begin.line);
-                    AST::Identifier::Ptr id = std::make_shared<AST::Identifier>(scanner.get_filename(), @2.begin.line);
-                    id->set_name($2);
-                    AST::Lvalue::Ptr lv = std::make_shared<AST::Lvalue>(scanner.get_filename(), @2.begin.line);
-                    lv->set_var(AST::to_node(id));
-                    $$->set_left(lv);
-                    $$->set_right($4);
+                    $$ = ParserHelpers::make_for_init($2, $4, AST::ForStatement::Var_declEnum::INT,
+                                                      scanner.get_filename(), @1.begin.line, @2.begin.line);
                 }
-
 
         |       TK_INTEGER TK_IDENTIFIER TK_EQUALS rvalue TK_SEMICOLON
                 {
-                    $$ = std::make_shared<AST::BlockingSubstitution>(scanner.get_filename(), @1.begin.line);
-                    AST::Identifier::Ptr id = std::make_shared<AST::Identifier>(scanner.get_filename(), @2.begin.line);
-                    id->set_name($2);
-                    AST::Lvalue::Ptr lv = std::make_shared<AST::Lvalue>(scanner.get_filename(), @2.begin.line);
-                    lv->set_var(AST::to_node(id));
-                    $$->set_left(lv);
-                    $$->set_right($4);
+                    $$ = ParserHelpers::make_for_init($2, $4, AST::ForStatement::Var_declEnum::INTEGER,
+                                                      scanner.get_filename(), @1.begin.line, @2.begin.line);
                 }
+
         |       TK_SEMICOLON
                 {
-                    $$ = std::make_shared<AST::BlockingSubstitution>(scanner.get_filename(), @1.begin.line);
+                    $$ = std::make_shared<AST::ForStatement>(scanner.get_filename(), @1.begin.line);
+                    $$->set_pre(std::make_shared<AST::BlockingSubstitution>(scanner.get_filename(), @1.begin.line));
                 }
         ;
 
@@ -5534,8 +5530,8 @@ generate_if:    TK_IF TK_LPARENTHESIS cond TK_RPARENTHESIS generate_content TK_E
 
 generate_for:   TK_FOR TK_LPARENTHESIS forpre forcond forpost TK_RPARENTHESIS generate_content
                 {
-                     $$ = std::make_shared<AST::ForStatement>(scanner.get_filename(), @1.begin.line);
-                     $$->set_pre($3);
+                     $$ = $3;
+                     $$->set_line(@1.begin.line);
                      $$->set_cond($4);
                      $$->set_post($5);
                      $$->set_statement($7);
@@ -6586,6 +6582,10 @@ jump_statement: TK_RETURN expression
                 {
                     $$ = AST::to_node(std::make_shared<AST::Continue>(scanner.get_filename(),
                                                                       @1.begin.line));
+                }
+        ;
+
+
 // Immediate assertions (IEEE 1800-2017 §16.3, A.6.10): simple, and deferred
 // (`#0`, `final`). The action block is `statement_or_null`, or an optional
 // pass statement followed by `else statement_or_null`; a null statement is
@@ -6665,10 +6665,6 @@ assertion_deferral:
         |       TK_FINAL
                 {
                     $$ = AST::ImmediateAssertion::DeferralEnum::FINAL;
-                }
-        ;
-
-
                 }
         ;
 
@@ -6867,6 +6863,24 @@ namespace Veriparse {
                     nt->set_scope(scope);
                 }
                 return nt;
+            }
+
+            AST::ForStatement::Ptr make_for_init(const std::string &name,
+                                                 const AST::Rvalue::Ptr &init,
+                                                 AST::ForStatement::Var_declEnum decl,
+                                                 const std::string &filename, uint32_t line,
+                                                 uint32_t name_line) {
+                auto id = std::make_shared<AST::Identifier>(filename, name_line);
+                id->set_name(name);
+                auto lv = std::make_shared<AST::Lvalue>(filename, name_line);
+                lv->set_var(AST::to_node(id));
+                auto pre = std::make_shared<AST::BlockingSubstitution>(filename, line);
+                pre->set_left(lv);
+                pre->set_right(init);
+                auto loop = std::make_shared<AST::ForStatement>(filename, line);
+                loop->set_pre(pre);
+                loop->set_var_decl(decl);
+                return loop;
             }
 
             AST::DataType::Ptr make_data_type(const data_type_t &dt,

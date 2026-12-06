@@ -7718,6 +7718,19 @@ std::string DotGenerator::render_forstatement(const AST::ForStatement::Ptr node)
            << "\t\t<TR><TD PORT=\"p0\" BGCOLOR=\"gray10\">"
            << "<FONT COLOR=\"white\">ForStatement</FONT></TD></TR>\n"
            << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">line: " << node->get_line() << "</TD></TR>\n";
+        switch(node->get_var_decl()) {
+        case Veriparse::AST::ForStatement::Var_declEnum::NONE:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">var_decl: NONE</TD></TR>\n";
+            break;
+        case Veriparse::AST::ForStatement::Var_declEnum::GENVAR:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">var_decl: GENVAR</TD></TR>\n";
+            break;
+        case Veriparse::AST::ForStatement::Var_declEnum::INT:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">var_decl: INT</TD></TR>\n";
+            break;
+        default:
+            ss << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">var_decl: INTEGER</TD></TR>\n";
+        }
         ss << "\t\t<TR><TD PORT=\"p1\" BGCOLOR=\"darkslategray\">"
            << "<FONT COLOR=\"wheat\">pre</FONT></TD></TR>\n";
         ss << "\t\t<TR><TD PORT=\"p2\" BGCOLOR=\"darkslategray\">"
