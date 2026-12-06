@@ -133,8 +133,8 @@ TEST(PassesTransformation_ParamValue, int_and_untyped_stay_plain)
 }
 
 // A concatenation of constants is one constant of the summed width. A
-// select with a constant index folds; one with a variable index is written
-// on a concatenation, the form a select may follow (A.8.4).
+// select with a constant index folds; one with a variable index reads a
+// localparam that holds the constant, under the parameter's name.
 TEST(PassesTransformation_ParamValue, concat_value_and_select)
 {
     const auto r = resolve("module top(input logic [2:0] i, output logic [3:0] z,\n"
@@ -148,8 +148,10 @@ TEST(PassesTransformation_ParamValue, concat_value_and_select)
                            "top");
     ASSERT_EQ(r.rc, 0) << r.log;
     EXPECT_NE(r.verilog.find("assign z = 4'h1;"), std::string::npos) << r.verilog;
-    EXPECT_NE(r.verilog.find("assign w = { 16'h1101 }[i];"), std::string::npos) << r.verilog;
-    EXPECT_NE(r.verilog.find("assign y = { 8'ha5 }[i];"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("localparam C = 16'h1101;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("localparam K = 8'ha5;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign w = C[i];"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign y = K[i];"), std::string::npos) << r.verilog;
 }
 
 // A value that folds only once a function is evaluated is cast to the
@@ -185,4 +187,57 @@ TEST(PassesTransformation_ParamValue, kept_parameter)
     EXPECT_NE(r.verilog.find("parameter W = 8"), std::string::npos) << r.verilog;
     EXPECT_NE(r.verilog.find("output logic [W*2-1:0] y"), std::string::npos) << r.verilog;
     EXPECT_NE(r.verilog.find("assign z = { 8'(W + 1), 8'd0 };"), std::string::npos) << r.verilog;
+}
+
+// A parameter whose range reads a kept parameter cannot take its type here,
+// and a range takes no cast: it stays declared, as a localparam, and the
+// declaration converts the value. The parameters that read it keep its name.
+TEST(PassesTransformation_ParamValue, kept_parameter_range)
+{
+    auto params = std::make_shared<AST::ParamArg::List>();
+    params->push_back(std::make_shared<AST::ParamArg>(nullptr, "W"));
+    const auto r = resolve("module top #(parameter W = 8, parameter [W-1:0] R = 3,\n"
+                           "             parameter X = R + 1)\n"
+                           "           (output wire [W:0] y, output wire [31:0] x,\n"
+                           "            output wire [8:0] q);\n"
+                           "  localparam [W-1:0] L = 5;\n"
+                           "  localparam [7:0] Q = W + 1;\n"
+                           "  assign y = {R, 1'b1} ^ {L, 1'b0};\n"
+                           "  assign x = X;\n"
+                           "  assign q = {Q, 1'b0};\n"
+                           "endmodule\n",
+                           "top", params);
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_EQ(r.log.find("without the conversion"), std::string::npos) << r.log;
+    EXPECT_NE(r.verilog.find("module top #(parameter W = 8)"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("localparam [W-1:0] R = 3;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("localparam [W-1:0] L = 5;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("localparam [7:0] Q = W + 1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign y = { R, 1'b1 } ^ { L, 1'b0 };"), std::string::npos)
+        << r.verilog;
+    EXPECT_NE(r.verilog.find("assign x = R + 1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign q = { Q, 1'b0 };"), std::string::npos) << r.verilog;
+}
+
+// A constant read by a select that was not a constant yet when its
+// parameter was inlined (a function call folded later) gets a generated
+// name, and is declared once for the selects that read it.
+TEST(PassesTransformation_ParamValue, select_constant_name)
+{
+    const auto r = resolve("module top(input logic [1:0] i, output logic a, b);\n"
+                           "  function automatic logic [7:0] f(input logic [7:0] x);\n"
+                           "    f = x + 8'd200;\n"
+                           "  endfunction\n"
+                           "  localparam logic [3:0] K = f(8'd100);\n"
+                           "  assign a = K[i];\n"
+                           "  assign b = K[~i];\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    const std::string decl = "localparam select_constant = 4'd12;";
+    const auto first = r.verilog.find(decl);
+    ASSERT_NE(first, std::string::npos) << r.verilog;
+    EXPECT_EQ(r.verilog.find(decl, first + 1), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign a = select_constant[i];"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign b = select_constant[~i];"), std::string::npos) << r.verilog;
 }

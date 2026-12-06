@@ -98,6 +98,9 @@ Functional
 #. 2026-12-06: [parser] ``parameter logic signed [3:0] P = …`` is a syntax error: the signing after
    an explicit data type is not accepted in a parameter declaration (IEEE 1800-2017 A.2.2.1).
 
+#. 2026-12-06: [parser] A select written on a concatenation (``{a, b}[i]``, IEEE 1800-2017 A.8.4)
+   is a syntax error. Icarus Verilog and Yosys refuse it too; Verilator accepts it.
+
 #. 2026-12-06: [passes] An untyped parameter whose value is an expression is inlined as written,
    without sizing (ADR-0026 §6). Rare; optional.
 

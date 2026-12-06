@@ -41,12 +41,16 @@ AST::IntConstN::Ptr to_width(const mpz_class &value, std::uint64_t width, bool i
  *  - a value that folds becomes the sized constant;
  *  - a value that does not fold yet is cast to the type, when the type is
  *    written with a SystemVerilog keyword (the cast is SystemVerilog too);
+ *  - a value or a range that reads a kept parameter, with no cast to write,
+ *    is left to the declaration: the parameter must stay declared;
  *  - otherwise the value is left as written, with a warning.
  *
  * An untyped parameter, an `int`/`integer` one given an unsized value, and a
  * non-integral one keep their value: it already has the type.
+ *
+ * @return true when the parameter must stay declared and not be inlined
  */
-void convert(const AST::Param::Ptr &param);
+bool convert(const AST::Param::Ptr &param);
 
 } // namespace ParamValue
 

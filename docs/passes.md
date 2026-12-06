@@ -296,6 +296,8 @@ Inlines `parameter` values into the module body.
 - Resolves inter-parameter dependencies (O(n²) substitution).
 - A parameter declared with a type or a range holds its value converted to that type (IEEE 1800-2017 §6.20.2, ADR-0026): the value is inlined as the sized constant, or cast to the type when it does not fold yet.
 - A parameter that is kept (listed without a value) stays a name in the parameters that read it.
+- A parameter whose value or range reads a kept parameter, and whose type takes no cast, stays declared as a `localparam` of the module body (ADR-0026 §3).
+- `inlined()` gives the parameters the run replaced, for `ConstantSelectNaming`.
 - A value that is an unbased unsized literal (`'0`/`'1`/`'x`/`'z`, ADR-0019) is first replaced by the sized literal of the parameter's width (a size cast over the range when it does not fold yet), and only then spreads to other parameters and the body; a larger value holding one is cast whole to that width. Untyped, a bare literal is one bit and a nested one an error.
 - Removes parameter declarations after inlining.
 
@@ -307,7 +309,16 @@ Same as `ParameterInliner` but for `localparam` declarations.
 - Resolves inter-localparam dependencies.
 - Sizes an unbased unsized literal value the same way (ADR-0019).
 - Converts each value to the localparam's type the same way (ADR-0026).
-- Removes localparam declarations after inlining.
+- Removes localparam declarations after inlining, except one that must stay declared (ADR-0026 §3).
+
+---
+
+### `ConstantSelectNaming`
+Declares a `localparam` for the constant a select is left applied to (ADR-0026 §4).
+
+- A parameter read with a signal (`K[i]`) leaves a select on its inlined value. Icarus Verilog and Yosys refuse `{ 8'ha5 }[i]`, and Verilog-1364 has no form for it.
+- The constant (a literal, or a concatenation or replication of literals) is declared once, untyped, first among the module items, and the select reads the name.
+- The name is the parameter's when the inliners reported that value, a generated one otherwise.
 
 ---
 
@@ -562,6 +573,7 @@ ImplicitFsmElaboration ← optional, opt-in (ADR-0014); on in verilower and veri
 ConstantFolding       ← second pass after branch/generate removal
 VariableFolding
 DeadcodeElimination   ← optional
+ConstantSelectNaming  ← a constant still read by a select gets a localparam (ADR-0026)
 ModuleInstanceNormalizer
 ```
 

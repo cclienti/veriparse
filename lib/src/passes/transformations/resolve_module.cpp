@@ -5,6 +5,7 @@
 #include <veriparse/passes/transformations/parameter_inliner.hpp>
 #include <veriparse/passes/transformations/type_param_inliner.hpp>
 #include <veriparse/passes/transformations/localparam_inliner.hpp>
+#include <veriparse/passes/transformations/constant_select_naming.hpp>
 #include <veriparse/passes/transformations/constant_folding.hpp>
 #include <veriparse/passes/transformations/enum_elaboration.hpp>
 #include <veriparse/passes/transformations/enum_inliner.hpp>
@@ -69,15 +70,20 @@ int ResolveModule::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         return 1;
     }
 
-    if(ParameterInliner(m_paramlist_inst).run(node)) {
+    ConstantSelectNaming::Names parameter_names;
+    ParameterInliner parameter_inliner(m_paramlist_inst);
+    if(parameter_inliner.run(node)) {
         LOG_ERROR_N(node) << "Failed to inline parameters";
         return 1;
     }
+    ConstantSelectNaming::record(parameter_inliner.inlined(), parameter_names);
 
-    if(LocalparamInliner().run(node)) {
+    LocalparamInliner localparam_inliner;
+    if(localparam_inliner.run(node)) {
         LOG_ERROR_N(node) << "Failed to inline local parameters";
         return 1;
     }
+    ConstantSelectNaming::record(localparam_inliner.inlined(), parameter_names);
 
     if(ConstantFolding(function_map).run(node)) {
         LOG_ERROR_N(node) << "Failed to fold constants";
@@ -199,6 +205,13 @@ int ResolveModule::process(AST::Node::Ptr node, AST::Node::Ptr parent)
             LOG_ERROR_N(node) << "Failure to remove dead code";
             return 1;
         }
+    }
+
+    // Once everything that folds has folded: a select still applied to a
+    // constant reads a parameter with a signal.
+    if(ConstantSelectNaming(parameter_names).run(node)) {
+        LOG_ERROR_N(node) << "Failed to name the constants read by a select";
+        return 1;
     }
 
     if(ModuleInstanceNormalizer(m_modules_map).run(node)) {

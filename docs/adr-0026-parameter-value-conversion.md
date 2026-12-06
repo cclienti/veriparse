@@ -1,7 +1,8 @@
 # ADR-0026 — The value a parameter holds
 
 - **Status**: Implemented (2026-12-06: `ParamValue`, `ParameterInliner`,
-  `LocalparamInliner`, `ExpressionEvaluation`, Verilog generator, tests).
+  `LocalparamInliner`, `ConstantSelectNaming`, `ExpressionEvaluation`,
+  Verilog generator, tests).
 - **Date**: 2026-12-06
 - **Scope**: both parse modes; every tool that inlines parameters
   (`veriflat`, `verilower`, `veriobf`).
@@ -84,13 +85,58 @@ module. It is no longer spread into the other parameters: `B = W*2` is
 inlined as `W*2`, and a port `[B-1:0]` comes out as `[W*2-1:0]`. Its own
 declaration is left untouched.
 
-## 4. Decision 3 — a select on a constant is written on a concatenation
+A parameter whose value or range reads a kept parameter, and whose type
+takes no cast (a range alone, `integer`, `reg`), cannot be given its type
+here. It stays declared, and the declaration does the conversion:
 
-A select may follow a name, or once a concatenation (A.8.4:
-`concatenation [ [ range_expression ] ]`). The generator now writes any
-other operand of a select as a concatenation of itself: `{ 8'ha5 }[i]`. The
-tree is unchanged, and a select with a constant index still folds before it
-is printed. This form is SystemVerilog; see §6 for Verilog-1364.
+```
+module top #(parameter W = 8,                 module top #(parameter W = 8) (…);
+             parameter [W-1:0] R = 3) (…);  →   localparam [W-1:0] R = 3;
+  assign y = {R, 1'b1};                         assign y = { R, 1'b1 };
+```
+
+It is a `localparam` from then on, since it has its value, and one of the
+parameter port list moves first among the module items (a list holds no
+localparam in IEEE 1364-2005). The parameters that read it keep its name.
+`LocalparamInliner` applies the same rule and leaves it declared.
+
+## 4. Decision 3 — a constant read by a select keeps a name
+
+A parameter read with a constant index folds to the bits selected. Read
+with a signal (`K[i]`, `C[j*4 +: 2]`), the inlined value left a select on a
+constant. IEEE 1364-2005 has no form for it. IEEE 1800-2017 allows one, on
+a concatenation (A.8.4: `concatenation [ [ range_expression ] ]`), so
+`{ 8'ha5 }[i]` is legal there, but the tools do not agree on it:
+
+| Tool | `{ 8'ha5 }[i]` |
+|---|---|
+| Verilator 5 | accepted |
+| Icarus Verilog, `-g2012` | syntax error |
+| Yosys, `read_verilog -sv` | syntax error |
+
+The output therefore keeps away from the form (`CLAUDE.md`, "Specs &
+ADRs": the convention the tools share wins). `ConstantSelectNaming` runs at
+the end of `ResolveModule`, once everything that folds has folded. A select
+still applied to a constant (a literal, or a concatenation or replication
+of literals) reads a `localparam` declared for that constant, first among
+the module items:
+
+```
+localparam logic [7:0] K = 8'hA5;        localparam K = 8'ha5;
+assign y = K[i];                    →    assign y = K[i];
+assign z = K[3];                         assign z = 1'b0;
+```
+
+- The localparam is declared without a type: it has the width and the sign
+  of its value (§6.20.2), which Decision 1 already converted.
+- It takes the name of the parameter the constant is the value of, when
+  that name is still free; the inliners report what they replaced. Any
+  other constant gets a generated one (`select_constant`, made unique).
+- One constant read by several selects is declared once.
+
+The generator still writes a select on any other operand as a
+concatenation of itself, for a tree that did not go through
+`ResolveModule`.
 
 ## 5. Decision 4 — a conditional operand keeps its parentheses
 
@@ -109,8 +155,10 @@ It now has the lowest precedence (Table 11-2), below `||`.
 
 | Case | Behavior | Future home |
 |---|---|---|
-| a parameter with a range or `integer`/`reg` type whose value or range reads a kept parameter (`parameter [W-1:0] R = 3`, `W` kept) in a Verilog-1364 source | inlined as written, with a warning | keep it as a `localparam` of the output |
-| a select with a variable index on a parameter, in a Verilog-1364 output | written `{ 8'ha5 }[i]`, which 1364-2005 does not allow (it allowed no legal form before either) | keep the parameter as a `localparam` |
+| a parameter that stays declared (§3) and is read by a generate condition, a loop bound or a range | not folded there: the name stays, and the pass that needs the value fails | — (needs the kept parameter's value) |
+| a parameter that stays declared (§3), declared in the parameter port list and read by a port | declared after the port that reads it | keep it in the list in SystemVerilog |
+| a select written on a concatenation in the source (`{a, b}[i]`, 1800-2017 A.8.4) | parse error, as before | grammar |
+| a parameter with a range alone whose value is a function call the inliner cannot fold | inlined as written, with a warning | evaluate the function at inlining |
 | an untyped parameter whose value is an expression (`parameter P = 3'd7 + 3'd1`) | inlined as the expression; its width then follows the context it lands in | fold it self-determined |
 | the width `ConstantFolding` gives a folded expression (`3'd7 + 3'd1` → `4'd8`, `S >>> 1` narrower than `S`) | unchanged: wrong inside a concatenation or another self-determined context | width rules of §11.6 in `ExpressionEvaluation` |
 | a concatenation of constants outside a parameter value | not folded | `ExpressionEvaluation` |
@@ -119,7 +167,11 @@ It now has the lowest precedence (Table 11-2), below `||`.
 
 - `test_param_value`: `width_in_concat`, `truncation_and_sign`,
   `override_and_dependent_localparam`, `int_and_untyped_stay_plain`,
-  `concat_value_and_select`, `function_value`, `kept_parameter`.
+  `concat_value_and_select` (a select with a signal reads a localparam of
+  the parameter's name), `function_value`, `kept_parameter`,
+  `kept_parameter_range` (a range that reads a kept parameter).
+- `test_parameter_inliner`: `parameter2`, `parameter0_overload0` (updated
+  references: `RESET_VALUE`, whose range reads `WIDTH`, stays a localparam).
 - `test_unbased_unsized`: `dependent_range` (a localparam that reads a
   narrower one now has its own width).
 - `test_verilog` / `test_verilog_generator`: `cond_operand0` (a conditional

@@ -37,13 +37,14 @@ int LocalparamInliner::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         const auto &val = p->get_value();
         if(val) {
             const auto &var = AST::cast_to<AST::Rvalue>(val)->get_var();
-            if(var) {
+            if(var && m_declared.count(p->get_name()) == 0) {
                 rmap[p->get_name()] = var;
             }
         }
     }
 
     ASTReplace::replace_identifier(node, rmap, parent);
+    m_inlined = rmap;
 
     for(const auto &elt : rmap) {
         remove_localparam(node, elt.first, parent);
@@ -79,7 +80,11 @@ int LocalparamInliner::resolve_localparamlist()
             }
             // Every parameter this one reads is declared before it and has
             // been spread into it: its value can take the parameter's type.
-            ParamValue::convert(pa);
+            // One that cannot stays declared, and a name in the others.
+            if(m_declared.count(pa->get_name()) != 0 || ParamValue::convert(pa)) {
+                m_declared.insert(pa->get_name());
+                continue;
+            }
             var = AST::cast_to<AST::Rvalue>(pa->get_value())->get_var();
             for(const auto &pb : *m_localparamlist) {
                 if(pa->get_name() != pb->get_name()) {
