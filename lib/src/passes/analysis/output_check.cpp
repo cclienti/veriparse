@@ -8,6 +8,7 @@
 
 #include <iterator>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -38,6 +39,7 @@ public:
     int run(const AST::Node::Ptr &node)
     {
         collect_blocks(node);
+        check_block_names(node, nullptr);
         walk(node, false);
         return m_violations;
     }
@@ -144,6 +146,43 @@ private:
         if(children) {
             for(const AST::Node::Ptr &child : *children) {
                 bind_scope_names(scope, child);
+            }
+        }
+    }
+
+    /// A block name is declared once in its scope (IEEE 1800-2017 3.13).
+    /// @p names holds the block names of the scope `node` stands in, or is
+    /// null where that scope is not followed. Only the two plain cases are
+    /// followed, so a legal design is never rejected: the items of a module,
+    /// through its procedures, and the statements of one block.
+    void check_block_names(const AST::Node::Ptr &node, std::set<std::string> *names)
+    {
+        if(!node) {
+            return;
+        }
+        std::set<std::string> own;
+        std::set<std::string> *below = nullptr;
+        if(node->is_node_type(AST::NodeType::Block) ||
+           node->is_node_type(AST::NodeType::ParallelBlock)) {
+            const std::string &name = node->is_node_type(AST::NodeType::Block)
+                                          ? AST::cast_to<AST::Block>(node)->get_scope()
+                                          : AST::cast_to<AST::ParallelBlock>(node)->get_scope();
+            if(names && !name.empty() && !names->insert(name).second) {
+                fail(node, std::string() + "block '" + name +
+                               "' is declared twice in one scope of the output");
+            }
+            below = &own;
+        } else if(node->is_node_type(AST::NodeType::Module) ||
+                  node->is_node_type(AST::NodeType::Interface)) {
+            below = &own;
+        } else if(node->is_node_category(AST::NodeType::Always) ||
+                  node->is_node_type(AST::NodeType::Initial)) {
+            below = names;
+        }
+        const AST::Node::ListPtr children = node->get_children();
+        if(children) {
+            for(const AST::Node::Ptr &child : *children) {
+                check_block_names(child, below);
             }
         }
     }
@@ -256,6 +295,11 @@ private:
         }
         bind_items(scope, def->get_items());
         bind_scope_names(scope, node);
+        // A hierarchical name may start at the name of the module that
+        // holds it (IEEE 1800-2017 23.8), unless the module declares that
+        // name itself.
+        scope.emplace(def->get_name(), Kind::scope);
+        m_blocks[def->get_name()].insert(scope.cbegin(), scope.cend());
         walk_in_scope(std::move(scope), node);
     }
 
