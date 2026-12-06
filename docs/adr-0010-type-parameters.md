@@ -146,7 +146,7 @@ no extra machinery, mirroring ADR-0009.
 | Feature | v1 behavior | Future home |
 |---|---|---|
 | `type()` operator as actual or default (`.T(type(x))`, §6.23) | not parsed — unchanged | own ADR (needs expression typing) |
-| `$bits`/type query functions over a type param | whatever `$bits` support exists today; the reduced typedef makes the type concrete first | with `$bits` support |
+| `$bits`/type query functions over a type param | the reduced typedef makes the type concrete first; `$bits` then folds to its width, other type queries are rejected (ADR-0020) | ADR-0020 |
 | `parameter type` in classes / virtual interfaces | out of the synthesizable subset | — |
 | comma-continued `list_of_type_assignments` in a header (`parameter type A = t1, B = t2` — A.2.3) | rejected at parse: an identifier default gets a dedicated diagnostic ("repeat the keywords"), a keyword-headed default a generic syntax error | grammar (needs the continuation to re-enter type context) |
 | header formal default naming a later-*body* typedef | rejected (strict §6.18; only the leading typedef run — package/unit splices — precedes the reduced formals) | — |

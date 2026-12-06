@@ -36,6 +36,30 @@ bool is_aggregate(const AST::DataType::Ptr &type)
 } // namespace
 
 int StructLowering::process(AST::Node::Ptr node, AST::Node::Ptr parent)
+int StructLowering::aggregate_width(const AST::DataType::Ptr &type, const std::string &name,
+                                    std::uint64_t &width)
+{
+    if(!is_aggregate(type)) {
+        LOG_ERROR_N(type) << "'" << name << "' is not a struct or union type";
+        return 1;
+    }
+    // The layout computation reads no pass state: a scratch instance serves.
+    std::map<std::string, MemberInfo> members;
+    if(StructLowering().compute_layout(type, name, width, members)) {
+        return 1;
+    }
+    if(type->get_packed_dims() && !type->get_packed_dims()->empty()) {
+        Analysis::Dimensions::DimList dims;
+        if(!Analysis::Dimensions::extract_arrays(type->get_packed_dims(),
+                                                 Analysis::Dimensions::Packing::packed, dims)) {
+            LOG_ERROR_N(type) << "'" << name << "': the packed array width is not constant";
+            return 1;
+        }
+        width *= dims.packed_width();
+    }
+    return 0;
+}
+
 {
     if(!node) {
         return 0;

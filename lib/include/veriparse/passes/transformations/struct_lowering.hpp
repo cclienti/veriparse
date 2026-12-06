@@ -40,6 +40,16 @@ namespace Transformations
  */
 class StructLowering : public TransformationBase
 {
+public:
+    /**
+     * @brief The packed width of a packed struct/union type, times its own
+     * packed dims (IEEE 1800-2017 §7.2.1, §7.3.1) — the value `$bits` of
+     * the type yields (§20.6.2). Errors are logged against `name`.
+     * @return zero on success
+     */
+    static int aggregate_width(const AST::DataType::Ptr &type, const std::string &name,
+                               std::uint64_t &width);
+
 private:
     /// How a bit/part select into a member maps to the lowered vector:
     /// against a descending or ascending declared range, or not at all (a
