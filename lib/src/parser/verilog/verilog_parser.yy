@@ -738,7 +738,7 @@ AST::Port::ListPtr create_ports_decls(const std::list<port_info_t> &port_list,
 
 %type   <AST::ForStatement::Ptr>             for_statement
 %type   <AST::BlockingSubstitution::Ptr>     forpre forpost
-%type   <AST::Node::Ptr>                     forcond forcontent_statement
+%type   <AST::Node::Ptr>                     forcond forcontent_statement statement_or_null
 
 %type   <AST::RepeatStatement::Ptr>          repeat_statement
 
@@ -4556,6 +4556,12 @@ block_statement:
                     $$->push_back($1);
                 }
 
+        |       TK_SEMICOLON
+                {
+                    // A null statement in a block (A.6.4) holds nothing.
+                    $$ = std::make_shared<AST::Node::List>();
+                }
+
         |       net_decl
                 {
                     $$ = $1;
@@ -4607,7 +4613,7 @@ named_parallelblock:
         ;
 
 repeat_statement:
-                TK_REPEAT TK_LPARENTHESIS expression TK_RPARENTHESIS basic_statement
+                TK_REPEAT TK_LPARENTHESIS expression TK_RPARENTHESIS statement_or_null
                 {
                    $$ = std::make_shared<AST::RepeatStatement>(scanner.get_filename(), @1.begin.line);
                    $$->set_times($3);
@@ -4821,7 +4827,7 @@ forpost:        lvalue TK_EQUALS rvalue
 
 
 forcontent_statement:
-                basic_statement
+                statement_or_null
                 {
                     $$ = $1;
                 }
@@ -4836,7 +4842,7 @@ while_statement:TK_WHILE TK_LPARENTHESIS cond TK_RPARENTHESIS whilecontent_state
 
 
 whilecontent_statement:
-                basic_statement
+                statement_or_null
                 {
                     $$ = $1;
                 }
@@ -4903,17 +4909,33 @@ casecontent_statements:
 
 
 casecontent_statement:
-                casecontent_conditions TK_COLON basic_statement
+                casecontent_conditions TK_COLON statement_or_null
                 {
                     $$ = std::make_shared<AST::Case>(scanner.get_filename(), @1.begin.line);
                     $$->set_cond($1);
                     $$->set_statement($3);
                 }
 
-        |       TK_DEFAULT TK_COLON basic_statement
+        |       TK_DEFAULT TK_COLON statement_or_null
                 {
                     $$ = std::make_shared<AST::Case>(scanner.get_filename(), @1.begin.line);
                     $$->set_statement($3);
+                }
+        ;
+
+
+/* IEEE 1800-2017 A.6.4: statement_or_null. The null statement is held as
+   an empty block, which means the same and keeps a body under every loop
+   and case item. */
+statement_or_null:
+                basic_statement
+                {
+                    $$ = $1;
+                }
+
+        |       TK_SEMICOLON
+                {
+                    $$ = std::make_shared<AST::Block>(scanner.get_filename(), @1.begin.line);
                 }
         ;
 
@@ -5856,6 +5878,12 @@ function_statement:
                 {
                     $$ = $1;
                 }
+
+        |       TK_SEMICOLON
+                {
+                    // A null statement in the body (A.6.4) holds nothing.
+                    $$ = std::make_shared<AST::Node::List>();
+                }
         ;
 
 
@@ -6236,6 +6264,12 @@ task_statement: taskvar_decl
         |       task_calc
                 {
                     $$ = $1;
+                }
+
+        |       TK_SEMICOLON
+                {
+                    // A null statement in the body (A.6.4) holds nothing.
+                    $$ = std::make_shared<AST::Node::List>();
                 }
         ;
 

@@ -195,7 +195,9 @@ bool can_lower_jump_seq(const AST::Node::ListPtr &stmts, AST::NodeType jt)
 AST::Node::ListPtr body_statement_list(const AST::Node::Ptr &body)
 {
     if(body->is_node_type(AST::NodeType::Block)) {
-        return AST::cast_to<AST::Block>(body)->get_statements();
+        // An empty block holds no list: give the callers an empty one.
+        const auto &held = AST::cast_to<AST::Block>(body)->get_statements();
+        return held ? held : std::make_shared<AST::Node::List>();
     }
     const auto &stmts = std::make_shared<AST::Node::List>();
     stmts->push_back(body);
@@ -399,6 +401,14 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
             return 1;
         }
 
+        // A loop whose body was a null statement, or an empty block an
+        // earlier pass dissolved, unrolls like one over an empty block.
+        if(!for_node->get_statement()) {
+            for_node->set_statement(
+                std::make_shared<AST::Block>(std::make_shared<AST::Node::List>(), "",
+                                             for_node->get_filename(), for_node->get_line()));
+        }
+
         // Jump lowering (ADR-0005 §3.2): a break/continue cannot simply be cloned —
         // it would land outside any loop.
         bool lower_break_after = false;
@@ -456,6 +466,14 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
         if(!parent) {
             LOG_ERROR_N(repeat_node) << "could not unroll loop, no parent";
             return 1;
+        }
+
+        // A loop whose body was a null statement, or an empty block an
+        // earlier pass dissolved, unrolls like one over an empty block.
+        if(!repeat_node->get_statement()) {
+            repeat_node->set_statement(
+                std::make_shared<AST::Block>(std::make_shared<AST::Node::List>(), "",
+                                             repeat_node->get_filename(), repeat_node->get_line()));
         }
 
         // Jump lowering, exactly as for the for-loop above (ADR-0005 §3.2).

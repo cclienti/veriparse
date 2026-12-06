@@ -1730,7 +1730,7 @@ std::string VerilogGenerator::render_always(const AST::Always::Ptr node) const
         if(senslist) {
             result += " @(" + render(senslist) + ")";
         }
-        result.append(block_or_single_statement_to_string(statement));
+        result.append(procedure_body_to_string(statement));
     }
     return result;
 }
@@ -1744,7 +1744,7 @@ std::string VerilogGenerator::render_alwaysff(const AST::AlwaysFF::Ptr node) con
         if(senslist) {
             result += " @(" + render(senslist) + ")";
         }
-        result.append(block_or_single_statement_to_string(statement));
+        result.append(procedure_body_to_string(statement));
     }
     return result;
 }
@@ -1754,7 +1754,7 @@ std::string VerilogGenerator::render_alwayscomb(const AST::AlwaysComb::Ptr node)
     std::string result = "\nalways_comb";
     if(node) {
         const AST::Node::Ptr statement = node->get_statement();
-        result.append(block_or_single_statement_to_string(statement));
+        result.append(procedure_body_to_string(statement));
     }
     return result;
 }
@@ -1764,7 +1764,7 @@ std::string VerilogGenerator::render_alwayslatch(const AST::AlwaysLatch::Ptr nod
     std::string result = "\nalways_latch";
     if(node) {
         const AST::Node::Ptr statement = node->get_statement();
-        result.append(block_or_single_statement_to_string(statement));
+        result.append(procedure_body_to_string(statement));
     }
     return result;
 }
@@ -1914,8 +1914,7 @@ std::string VerilogGenerator::render_ifstatement(const AST::IfStatement::Ptr nod
         const AST::Node::Ptr false_stmt = node->get_false_statement();
 
         std::string cond_string = StringUtils::delete_surrounding_brackets(render(cond));
-        std::string true_stmt_string =
-            true_stmt ? block_or_single_statement_to_string(true_stmt) : ";";
+        std::string true_stmt_string = statement_or_null_to_string(true_stmt);
         std::string false_stmt_string = block_or_single_statement_to_string(false_stmt);
 
         result = "if(" + cond_string + ")" + true_stmt_string;
@@ -1936,7 +1935,7 @@ std::string VerilogGenerator::render_repeatstatement(const AST::RepeatStatement:
 
         std::string times_str =
             StringUtils::delete_surrounding_brackets(StringUtils::remove_whitespace(render(times)));
-        std::string stmt_str = block_or_single_statement_to_string(stmt);
+        std::string stmt_str = statement_or_null_to_string(stmt);
 
         result = "repeat(" + times_str + ")" + stmt_str;
     }
@@ -1957,7 +1956,7 @@ std::string VerilogGenerator::render_forstatement(const AST::ForStatement::Ptr n
             StringUtils::delete_surrounding_brackets(StringUtils::remove_whitespace(render(cond)));
         std::string post_str =
             StringUtils::remove_last_semicolon(StringUtils::remove_whitespace(render(post)));
-        std::string stmt_str = block_or_single_statement_to_string(stmt);
+        std::string stmt_str = statement_or_null_to_string(stmt);
 
         result = "for(" + pre_str + " " + cond_str + "; " + post_str + ")" + stmt_str;
     }
@@ -1975,7 +1974,7 @@ std::string VerilogGenerator::render_whilestatement(const AST::WhileStatement::P
             StringUtils::delete_surrounding_brackets(StringUtils::remove_whitespace(render(cond)));
 
         result = "while(" + cond_str + ")";
-        result.append(block_or_single_statement_to_string(stmt));
+        result.append(statement_or_null_to_string(stmt));
     }
     return result;
 }
@@ -2086,7 +2085,8 @@ std::string VerilogGenerator::render_case(const AST::Case::Ptr node) const
             result = "default";
         }
 
-        result += ": " + render(node->get_statement());
+        const AST::Node::Ptr stmt = node->get_statement();
+        result += stmt ? ": " + render(stmt) : ":;";
     }
     return result;
 }
@@ -2119,7 +2119,7 @@ std::string VerilogGenerator::render_initial(const AST::Initial::Ptr node) const
 {
     std::string result;
     if(node) {
-        result = "\ninitial" + block_or_single_statement_to_string(node->get_statement());
+        result = "\ninitial" + procedure_body_to_string(node->get_statement());
     }
     return result;
 }
@@ -2129,16 +2129,9 @@ std::string VerilogGenerator::render_eventstatement(const AST::EventStatement::P
     std::string result;
     if(node) {
         AST::Node::Ptr stmt = node->get_statement();
-        std::string stmt_str = block_or_single_statement_to_string(stmt);
-
         result =
             "@(" + StringUtils::delete_surrounding_brackets(render(node->get_senslist())) + ")";
-
-        if(stmt_str.size() == 0) {
-            result.append(";");
-        } else {
-            result.append(stmt_str);
-        }
+        result.append(statement_or_null_to_string(stmt));
     }
     return result;
 }
@@ -2163,7 +2156,8 @@ std::string VerilogGenerator::render_foreverstatement(const AST::ForeverStatemen
 {
     std::string result;
     if(node) {
-        result = "forever " + render(node->get_statement());
+        const AST::Node::Ptr stmt = node->get_statement();
+        result = stmt ? "forever " + render(stmt) : "forever;";
     }
     return result;
 }
@@ -2580,6 +2574,22 @@ std::string VerilogGenerator::identifier_to_string(const AST::Identifier::Ptr no
     }
     result += StringUtils::escape(node->get_name());
     return result;
+}
+
+std::string VerilogGenerator::procedure_body_to_string(AST::Node::Ptr stmt) const
+{
+    // A procedure takes a statement, never the null statement (IEEE
+    // 1800-2017 A.6.2): an absent body is an empty block.
+    const std::string result = block_or_single_statement_to_string(stmt);
+    return result.empty() ? " begin\nend" : result;
+}
+
+std::string VerilogGenerator::statement_or_null_to_string(AST::Node::Ptr stmt) const
+{
+    // Where the syntax requires a statement, an absent one is the null
+    // statement (IEEE 1800-2017 A.6.4 statement_or_null).
+    const std::string result = block_or_single_statement_to_string(stmt);
+    return result.empty() ? ";" : result;
 }
 
 std::string VerilogGenerator::block_or_single_statement_to_string(AST::Node::Ptr stmt) const

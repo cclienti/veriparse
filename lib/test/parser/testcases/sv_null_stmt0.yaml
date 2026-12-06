@@ -1,0 +1,521 @@
+Source:
+  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+  line: 4
+  description:
+    Description:
+      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+      line: 4
+      definitions:
+      - Module:
+          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+          line: 4
+          name: sv_null_stmt0
+          lifetime: NONE
+          default_nettype: WIRE
+          timescale: ''
+          ports:
+          - Port:
+              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+              line: 4
+              name: clk
+              direction: INPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                  line: 4
+                  is_vectored: false
+                  is_scalared: false
+                  name: clk
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 4
+                      signing: NONE
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+              line: 4
+              name: s
+              direction: INPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                  line: 4
+                  is_vectored: false
+                  is_scalared: false
+                  name: s
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 4
+                      signing: NONE
+                      packed_dims:
+                      - RangeDim:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 4
+                          left:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 4
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 1
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 4
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 0
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+              line: 4
+              name: a
+              direction: INPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                  line: 4
+                  is_vectored: false
+                  is_scalared: false
+                  name: a
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 4
+                      signing: NONE
+              expr: null
+          - Port:
+              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+              line: 4
+              name: y
+              direction: OUTPUT
+              decl:
+                ImplicitNet:
+                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                  line: 4
+                  is_vectored: false
+                  is_scalared: false
+                  name: y
+                  cont_assign:
+                    Rvalue: null
+                  strength:
+                    Strength: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 4
+                      signing: NONE
+              expr: null
+          items:
+          - Function:
+              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+              line: 5
+              name: f
+              lifetime: AUTOMATIC
+              return_type:
+                LogicType:
+                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                  line: 5
+                  signing: NONE
+              args:
+              - Arg:
+                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                  line: 5
+                  is_var: false
+                  direction: INPUT
+                  name: v
+                  default_value: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 5
+                      signing: NONE
+              statements:
+              - BlockingSubstitution:
+                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                  line: 7
+                  left:
+                    Lvalue:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 7
+                      var:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 7
+                          name: f
+                          hier:
+                            HierName: null
+                  right:
+                    Rvalue:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 7
+                      var:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 7
+                          name: v
+                          hier:
+                            HierName: null
+                  ldelay:
+                    DelayStatement: null
+                  rdelay:
+                    DelayStatement: null
+          - Task:
+              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+              line: 9
+              name: t
+              lifetime: AUTOMATIC
+              args:
+              - Arg:
+                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                  line: 9
+                  is_var: false
+                  direction: INPUT
+                  name: v
+                  default_value: null
+                  type:
+                    LogicType:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 9
+                      signing: NONE
+              statements:
+              - Block:
+                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                  line: 11
+                  scope: ''
+                  statements:
+                  - NonblockingSubstitution:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 12
+                      left:
+                        Lvalue:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 12
+                          var:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 12
+                              name: y
+                              hier:
+                                HierName: null
+                      right:
+                        Rvalue:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 12
+                          var:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 12
+                              name: v
+                              hier:
+                                HierName: null
+                      ldelay:
+                        DelayStatement: null
+                      rdelay:
+                        DelayStatement: null
+          - Always:
+              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+              line: 15
+              senslist:
+                Senslist:
+                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                  line: 15
+                  list:
+                  - Sens:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 15
+                      type: POSEDGE
+                      sig:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 15
+                          name: clk
+                          hier:
+                            HierName: null
+                      condition: null
+              statement:
+                Block:
+                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                  line: 15
+                  scope: ''
+                  statements:
+                  - CaseStatement:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 17
+                      comp:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 17
+                          name: s
+                          hier:
+                            HierName: null
+                      caselist:
+                      - Case:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 18
+                          cond:
+                          - IntConstN:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 18
+                              base: 10
+                              size: 2
+                              sign: false
+                              value: 0
+                          statement:
+                            Block:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 18
+                              scope: ''
+                      - Case:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 19
+                          cond:
+                          - IntConstN:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 19
+                              base: 10
+                              size: 2
+                              sign: false
+                              value: 1
+                          statement:
+                            NonblockingSubstitution:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 19
+                              left:
+                                Lvalue:
+                                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                                  line: 19
+                                  var:
+                                    Identifier:
+                                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                                      line: 19
+                                      name: y
+                                      hier:
+                                        HierName: null
+                              right:
+                                Rvalue:
+                                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                                  line: 19
+                                  var:
+                                    FunctionCall:
+                                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                                      line: 19
+                                      name: f
+                                      args:
+                                      - Identifier:
+                                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                                          line: 19
+                                          name: a
+                                          hier:
+                                            HierName: null
+                                      hier:
+                                        HierName: null
+                              ldelay:
+                                DelayStatement: null
+                              rdelay:
+                                DelayStatement: null
+                      - Case:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 20
+                          statement:
+                            Block:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 20
+                              scope: ''
+                  - ForStatement:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 22
+                      pre:
+                        BlockingSubstitution:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 22
+                          left:
+                            Lvalue:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 22
+                              var:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                                  line: 22
+                                  name: i
+                                  hier:
+                                    HierName: null
+                          right:
+                            Rvalue:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 22
+                              var:
+                                IntConstN:
+                                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                                  line: 22
+                                  base: 10
+                                  size: -1
+                                  sign: false
+                                  value: 0
+                          ldelay:
+                            DelayStatement: null
+                          rdelay:
+                            DelayStatement: null
+                      cond:
+                        LessThan:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 22
+                          left:
+                            Identifier:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 22
+                              name: i
+                              hier:
+                                HierName: null
+                          right:
+                            IntConstN:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 22
+                              base: 10
+                              size: -1
+                              sign: false
+                              value: 2
+                      post:
+                        BlockingSubstitution:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 22
+                          left:
+                            Lvalue:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 22
+                              var:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                                  line: 22
+                                  name: i
+                                  hier:
+                                    HierName: null
+                          right:
+                            Rvalue:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 22
+                              var:
+                                Plus:
+                                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                                  line: 22
+                                  left:
+                                    Identifier:
+                                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                                      line: 22
+                                      name: i
+                                      hier:
+                                        HierName: null
+                                  right:
+                                    IntConstN:
+                                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                                      line: 22
+                                      base: 10
+                                      size: -1
+                                      sign: false
+                                      value: 1
+                          ldelay:
+                            DelayStatement: null
+                          rdelay:
+                            DelayStatement: null
+                      statement:
+                        Block:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 22
+                          scope: ''
+                  - WhileStatement:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 23
+                      cond:
+                        IntConstN:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 23
+                          base: 10
+                          size: -1
+                          sign: false
+                          value: 0
+                      statement:
+                        Block:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 23
+                          scope: ''
+                  - RepeatStatement:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 24
+                      times:
+                        IntConstN:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 24
+                          base: 10
+                          size: -1
+                          sign: false
+                          value: 2
+                      statement:
+                        Block:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 24
+                          scope: ''
+                  - IfStatement:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 25
+                      cond:
+                        Identifier:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 25
+                          name: a
+                          hier:
+                            HierName: null
+                      true_statement: null
+                      false_statement: null
+                  - EventStatement:
+                      filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                      line: 26
+                      senslist:
+                        Senslist:
+                          filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                          line: 26
+                          list:
+                          - Sens:
+                              filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                              line: 26
+                              type: POSEDGE
+                              sig:
+                                Identifier:
+                                  filename: ../../test/parser/testcases/sv_null_stmt0.sv
+                                  line: 26
+                                  name: clk
+                                  hier:
+                                    HierName: null
+                              condition: null
+                      statement: null
