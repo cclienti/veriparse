@@ -69,6 +69,16 @@ int ModuleIONormalizer::process(AST::Node::Ptr node, AST::Node::Ptr parent)
             }
             parameter_nodes->push_back(decl);
         }
+        // A localparam of the parameter port list (§6.20.4) is no body
+        // item: it stays in the header, where LocalparamInliner finds it.
+        if(header) {
+            for(const AST::Declaration::Ptr &decl : *header) {
+                if(std::find(parameter_nodes->begin(), parameter_nodes->end(), decl) ==
+                   parameter_nodes->end()) {
+                    parameter_nodes->push_back(decl);
+                }
+            }
+        }
         remove_module_parameters(module);
 
         if(parameter_nodes->empty()) {
