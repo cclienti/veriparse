@@ -66,6 +66,28 @@ Normative references, pinned by parse mode (clause/annex numbers shift between e
 At the slightest doubt about what is legal, defer to the standard (both Annex A BNF and
 the clause prose), never to memory or an existing comment.
 
+## Take altitude before fixing or adding
+
+The code base is large: a local patch at the place a bug shows usually leaves
+its siblings in. Before writing a fix or a feature:
+
+- **Find the root cause and its class.** Ask which pass loses the information,
+  and which other constructs go through the same path. Fix the class, not the
+  one reproduction. Prefer recording a fact where it is known over re-deriving
+  it later from the shape of a name or a tree.
+- **Follow the standard, not the reproduction.** Read the clause and the
+  Annex A rule first; the fix must be right for every form they allow, or
+  refuse the others with a clear error.
+- **Never trade a clear error for a silent wrong output.** When a case cannot
+  be handled, reject it with a message that names the construct, and list it
+  in the ADR's "Not covered" table.
+- **Check the neighbours.** A change in one pass is tested through the whole
+  pipeline (`veriflat` on a real design, `OutputCheck`), not only through the
+  pass's own unit test.
+- **Test with the fix.** Every fix comes with a test that fails without it.
+- Rare corners may stay open: say so, and record them in the ADR rather than
+  growing the design for them.
+
 ## Commits
 
 Commit messages **must follow [Conventional Commits](https://www.conventionalcommits.org/)**:
