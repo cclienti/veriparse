@@ -6,7 +6,8 @@
 - **Date**: 2026-12-06
 - **Scope**: both parse modes; every pass that evaluates a constant
   expression, and every tool that runs `ConstantFolding`.
-- **Normative reference**: IEEE 1800-2017 §6.24.1 (cast operator), §12.5
+- **Normative reference**: IEEE 1800-2017 §6.11 (integer data types),
+  §6.24.1 (cast operator), §12.5
   (case statement), §11.4.3 Table 11-4 (power operator), §11.6 (expression bit lengths,
   Table 11-21), §11.8.1 (expression types), §11.8.2 (steps for evaluating
   an expression), §11.4.10 (shift operators), §5.7.1 (integer literal
@@ -130,11 +131,23 @@ How the passes use them:
 
 ## 4. Decision 3 — an expression with an unsized operand is evaluated as before
 
-An unsized number (`5`, `W - 1`, `'h10`) is at least 32 bits wide (§5.7.1),
-and tools differ beyond that. Its width is not modelled: an expression
-that holds one is evaluated with the former operators, which never lose a
-bit, and gives an unsized constant. This is every parameter computation of
-a usual design (`W * 2 - 1`, `$clog2(DEPTH)`), and none of it changes.
+The standard gives an unsized number (`5`, `'h10`) a width: at least 32
+bits (§5.7.1), and in an expression the width of an `integer` (Table
+11-21), which is 32 bits (§6.11). A plain decimal number is signed, one
+with a base and no `s` is unsigned (§5.7.1).
+
+This width is **not modelled**: an expression that holds an unsized number
+is evaluated with the former operators, on integers without a bound, and
+gives an unsized constant. This departs from the standard, and it is not a
+convention of the tools, which all use 32 bits. It gives the standard's
+value as long as no intermediate value leaves 32 bits and no unsigned
+operand meets a negative one, which holds for the parameter computations
+of a usual design (`W * 2 - 1`, `$clog2(DEPTH)`). The other cases are
+listed in §5, and none of them changes with this ADR.
+
+Modelling it needs the constant to tell `5` (signed) from `'d5`
+(unsigned), which `IntConstN` does not record, and a rule to keep writing
+the results unsized.
 
 A sized operator inside such an expression takes the context's width like
 the rest of it: `(3'd7 + 3'd1) + 1` is 9.
@@ -143,7 +156,7 @@ the rest of it: `(3'd7 + 3'd1) + 1` is 9.
 
 | Case | Behavior | Future home |
 |---|---|---|
-| an expression with an unsized operand that overflows 32 bits (`1 << 40`, `2**32`) | the exact value, where a tool that sizes the number to 32 bits gives 0 | model the unsized width, with the tools' rule |
+| an expression with an unsized operand that overflows 32 bits (`1 << 40`, `2**32`) | the exact value, where the standard wraps at 32 bits (Table 11-21) | treat an unsized number as a 32-bit operand of the sized evaluator |
 | the sign of an expression mixing an unsized and a sized operand (`-1 > 8'd5`) | compared as written, where the standard compares unsigned | same |
 | a sized unsigned operation that goes below zero inside an expression with an unsized operand (`(4'd3 - 4'd5) / 2`) | the negative value is used, where the standard wraps at 32 bits unsigned | same |
 | a `case` mixing signed and unsigned among its expression and items | each is extended with its own sign, where the standard makes them all unsigned | give `evaluate_node_at` the sign of the context |
