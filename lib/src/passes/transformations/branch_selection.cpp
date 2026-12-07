@@ -329,6 +329,10 @@ int BranchSelection::process(AST::Node::Ptr node, AST::Node::Ptr parent)
                 }
             }
 
+            // Each of them is then evaluated at that width.
+            comp_value = ExpressionEvaluation(m_function_map)
+                             .evaluate_node_at(case_stmt_node->get_comp(), width);
+
             AST::Node::Ptr selected_case = nullptr;
             bool unresolved = false;
 
@@ -351,7 +355,8 @@ int BranchSelection::process(AST::Node::Ptr node, AST::Node::Ptr parent)
                         cond_value = UnbasedUnsized::sized(
                             AST::cast_to<AST::UnbasedUnsizedConst>(cond), width, false);
                     } else {
-                        cond_value = ExpressionEvaluation(m_function_map).evaluate_node(cond);
+                        cond_value =
+                            ExpressionEvaluation(m_function_map).evaluate_node_at(cond, width);
                     }
                     // An item with x or z bits never matches a known value.
                     if((cond && cond->is_node_type(AST::NodeType::IntConst)) ||
@@ -359,7 +364,7 @@ int BranchSelection::process(AST::Node::Ptr node, AST::Node::Ptr parent)
                         continue;
                     }
                     AST::Node::Ptr result;
-                    if(cond_value) {
+                    if(comp_value && cond_value) {
                         const auto &equal_node = std::make_shared<AST::Eq>(
                             comp_value, cond_value, cases_node->get_filename(),
                             cases_node->get_line());

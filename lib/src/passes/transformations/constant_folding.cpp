@@ -28,7 +28,7 @@ bool is_self_determined(const AST::Node::Ptr &parent, const AST::Node::Ptr &node
     if(parent->is_node_category(AST::NodeType::Concat) ||
        parent->is_node_type(AST::NodeType::Repeat) ||
        parent->is_node_category(AST::NodeType::Dimension) ||
-       parent->is_node_category(AST::NodeType::Cast) ||
+       parent->is_node_type(AST::NodeType::SigningCast) ||
        parent->is_node_type(AST::NodeType::SystemCall) ||
        parent->is_node_type(AST::NodeType::DelayStatement)) {
         return true;
@@ -38,6 +38,10 @@ bool is_self_determined(const AST::Node::Ptr &parent, const AST::Node::Ptr &node
         return AST::cast_to<AST::Indirect>(parent)->get_var() != node;
     }
     switch(parent->get_node_type()) {
+    // The size of a cast. Its operand is assigned to a vector of that
+    // size (§6.24.1): it may be evaluated wider than it is.
+    case AST::NodeType::SizeCast:
+        return AST::cast_to<AST::SizeCast>(parent)->get_size() == node;
     case AST::NodeType::IfStatement:
         return AST::cast_to<AST::IfStatement>(parent)->get_cond() == node;
     case AST::NodeType::WhileStatement:
@@ -108,6 +112,16 @@ void ConstantFolding::collect_widths(const AST::Node::Ptr &node)
         } else {
             m_ambiguous.insert(name);
         }
+    }
+    // A function names its return variable, of another width.
+    if(node->is_node_type(AST::NodeType::Function)) {
+        const std::string &name = AST::cast_to<AST::Function>(node)->get_name();
+        m_widths.erase(name);
+        m_ambiguous.insert(name);
+    } else if(node->is_node_type(AST::NodeType::Task)) {
+        const std::string &name = AST::cast_to<AST::Task>(node)->get_name();
+        m_widths.erase(name);
+        m_ambiguous.insert(name);
     }
     const AST::Node::ListPtr children = node->get_children();
     for(const AST::Node::Ptr &child : *children) {

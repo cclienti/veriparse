@@ -323,7 +323,22 @@ AST::IntConstN::Ptr power<AST::IntConstN::Ptr>::operator()(const AST::IntConstN:
         bool sign_res = sign_x || sign_y;
         mpz_class res;
 
-        if((val_y < 0) || (val_x == 0)) {
+        // IEEE 1800-2017 Table 11-4.
+        if(val_y == 0) {
+            res = 1;
+        } else if(val_y < 0) {
+            if(val_x == 0) {
+                // x: no constant value.
+                return AST::IntConstN::Ptr();
+            }
+            if(val_x == 1) {
+                res = 1;
+            } else if(val_x == -1) {
+                res = (val_y % 2 != 0) ? -1 : 1;
+            } else {
+                res = 0;
+            }
+        } else if(val_x == 0) {
             res = 0;
         } else {
             res = 1;

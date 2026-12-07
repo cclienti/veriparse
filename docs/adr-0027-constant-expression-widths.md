@@ -6,7 +6,8 @@
 - **Date**: 2026-12-06
 - **Scope**: both parse modes; every pass that evaluates a constant
   expression, and every tool that runs `ConstantFolding`.
-- **Normative reference**: IEEE 1800-2017 §11.6 (expression bit lengths,
+- **Normative reference**: IEEE 1800-2017 §6.24.1 (cast operator), §12.5
+  (case statement), §11.4.3 Table 11-4 (power operator), §11.6 (expression bit lengths,
   Table 11-21), §11.8.1 (expression types), §11.8.2 (steps for evaluating
   an expression), §11.4.10 (shift operators), §5.7.1 (integer literal
   constants), §6.20.2 (value parameters). Checked against
@@ -54,7 +55,9 @@ operands are all sized constants. It follows §11.8.2:
 
    Anything else is an operand with its own width: a number, a select, a
    concatenation, a cast, a function call, a logical operator, a
-   reduction.
+   reduction. A function call has the width and the sign of the return
+   type of the function, whatever constant its body assigned; an unsized
+   value returned as an `integer` or an `int` stays unsized (§4).
 
 2. **Value.** That type is given to the operands: each is extended to the
    width, with its sign only when the expression is signed. Each operator
@@ -71,7 +74,9 @@ expression is left as written.
 
 The former operators crashed on a division by zero and on a negative shift
 amount. They now give no constant for the first, and read a sized amount
-as unsigned (§11.4.10).
+as unsigned (§11.4.10). Their power follows Table 11-4: `0 ** 0` is 1, a
+negative power of 1 or -1 is 1 or ±1, and a negative power of 0 has no
+constant value.
 
 ## 3. Decision 2 — the context decides what a constant may replace
 
@@ -80,8 +85,8 @@ with the context:
 
 | Entry | Context | Result |
 |---|---|---|
-| `evaluate_node` | self-determined: an operand of a concatenation or a replication, an index, a range bound, a cast, an argument of a system function, a condition, a shift amount | the value at the expression's own width |
-| `evaluate_node_at(width)` | the source of an assignment to a destination of that width | the value at the wider of the two widths (§11.6.1), as a constant of that width |
+| `evaluate_node` | self-determined: an operand of a concatenation or a replication, an index, a range bound, the operand of a signing cast, the size of a size cast, an argument of a system function, a condition, a shift amount | the value at the expression's own width |
+| `evaluate_node_at(width)` | the source of an assignment to a destination of that width; the operand of a size cast `W'(e)`, assigned to a `W`-bit vector (§6.24.1); the expression and the items of a `case`, sized to the widest of them (§12.5) | the value at the wider of the two widths (§11.6.1), as a constant of that width |
 | `evaluate_any_context` | not known: beside a signal in an operator, an argument | a constant only when the value is the same in every context; otherwise nothing |
 | `evaluate_assigned` | the source of an assignment whose destination width is not known | the constant of `evaluate_any_context` when there is one; otherwise the value a destination wide enough would receive |
 
@@ -114,6 +119,10 @@ How the passes use them:
   (`localparam P = 3'd7 + 3'd1` is `3'd0`), where the expression was
   inlined and widened by whatever it landed in.
 
+- **`BranchSelection`** finds the widest of a `case` expression and its
+  items, then evaluates each at that width before it compares them:
+  `case (3'd7 + 3'd1) 4'd8:` matches.
+
 - **`VariableFolding`** and the bounds of **`LoopUnrolling`** assign to
   variables whose width they do not record: they use `evaluate_assigned`
   for the value assigned, as do the arguments of a function call, and the
@@ -136,6 +145,9 @@ the rest of it: `(3'd7 + 3'd1) + 1` is 9.
 |---|---|---|
 | an expression with an unsized operand that overflows 32 bits (`1 << 40`, `2**32`) | the exact value, where a tool that sizes the number to 32 bits gives 0 | model the unsized width, with the tools' rule |
 | the sign of an expression mixing an unsized and a sized operand (`-1 > 8'd5`) | compared as written, where the standard compares unsigned | same |
+| a sized unsigned operation that goes below zero inside an expression with an unsized operand (`(4'd3 - 4'd5) / 2`) | the negative value is used, where the standard wraps at 32 bits unsigned | same |
+| a `case` mixing signed and unsigned among its expression and items | each is extended with its own sign, where the standard makes them all unsigned | give `evaluate_node_at` the sign of the context |
+| the operand of a type cast (`int'(4'd15 + 4'd1)`) | folded only when it has one value in every context | evaluate it at the width of the type |
 | an assignment to a part of a variable, to a concatenation, to a name declared in two scopes, or through a hierarchical name | the destination width is not used: only a constant valid in every context is folded | a symbol table in `ConstantFolding` |
 | a variable folded by `VariableFolding` keeps the width of the value assigned, not of the variable | unchanged (`TODO.rst`, 2020-05-01) | record the declared width in the state map |
 | `x` and `z` digits | not evaluated, as before | — |
@@ -144,7 +156,8 @@ the rest of it: `(3'd7 + 3'd1) + 1` is 9.
 ## 6. Tests
 
 - `test_expression_widths`: `self_determined`, `assignment_width`,
-  `any_context`, `sign`, `unsized_operand`, `function_and_no_value`.
+  `any_context`, `sign`, `unsized_operand`, `function_and_no_value`,
+  `size_cast`, `case_width`, `function_return_width`.
 - `test_expression_operators`: `UnaryLogicalNot` (one unsigned bit),
   `NoConstantValue`.
 - Checked once against Icarus Verilog: 2000 random sized expressions, each

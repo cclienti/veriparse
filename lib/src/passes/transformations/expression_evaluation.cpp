@@ -561,6 +561,30 @@ AST::Node::Ptr ExpressionEvaluation::evaluate(const AST::Node::Ptr &node, Contex
     return evaluate_grown(node);
 }
 
+AST::Node::Ptr ExpressionEvaluation::returned(const AST::FunctionCall::Ptr &call,
+                                              const AST::Node::Ptr &value) const
+{
+    if(!value || !value->is_node_type(AST::NodeType::IntConstN)) {
+        return value;
+    }
+    const auto function = m_function_map.find(call->get_name());
+    if(function == m_function_map.end() || !function->second) {
+        return value;
+    }
+    std::uint64_t width = 0;
+    bool is_signed = false;
+    if(!UnbasedUnsized::type_width(function->second->get_return_type(), width, is_signed) ||
+       width == 0 || width > max_width) {
+        return value;
+    }
+    // An unsized value returned as an integer stays the number it is.
+    const auto &number = AST::cast_to<AST::IntConstN>(value);
+    if(number->get_size() < 0 && width == 32 && is_signed) {
+        return value;
+    }
+    return ParamValue::to_width(number->get_value(), width, is_signed, call, number->get_base());
+}
+
 AST::Node::Ptr ExpressionEvaluation::evaluate_operand(const AST::Node::Ptr &node)
 {
     return node && is_context_operator(node) ? evaluate_grown(node) : evaluate_node(node);
@@ -643,10 +667,15 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_grown(const AST::Node::Ptr &node)
             // expression; the cast keeps the sign of its operand (IEEE
             // 1800-2017 §6.24.1).
             const auto &cast = AST::cast_to<AST::SizeCast>(node);
+            // The operand is assigned to that vector: it is evaluated at the
+            // wider of the two widths.
             mpz_class width;
-            const AST::Node::Ptr expr = evaluate_node(cast->get_expr());
-            if(expr && expr->is_node_type(AST::NodeType::IntConstN) &&
-               evaluate_node(cast->get_size(), width) && width > 0 && width <= INT32_MAX) {
+            if(!evaluate_node(cast->get_size(), width) || width <= 0 || width > INT32_MAX) {
+                return nullptr;
+            }
+            const AST::Node::Ptr expr =
+                evaluate_node_at(cast->get_expr(), width.convert_to<std::uint64_t>());
+            if(expr && expr->is_node_type(AST::NodeType::IntConstN)) {
                 const auto &value = AST::cast_to<AST::IntConstN>(expr);
                 // An unsized decimal number is signed (§5.7.1), whatever
                 // the constant records.
@@ -701,9 +730,10 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_grown(const AST::Node::Ptr &node)
                         fargs_resolved->push_back(resolved);
                     }
                     fcall_copy->set_args(fargs_resolved);
-                    return FunctionEvaluation().evaluate(fcall_copy, m_function_map);
+                    return returned(fcall,
+                                    FunctionEvaluation().evaluate(fcall_copy, m_function_map));
                 }
-                return FunctionEvaluation().evaluate(fcall, m_function_map);
+                return returned(fcall, FunctionEvaluation().evaluate(fcall, m_function_map));
             }
             LOG_DEBUG_N(node) << "No function definition given to evaluate expression";
         }
