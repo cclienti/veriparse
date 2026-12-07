@@ -346,3 +346,98 @@ TEST(PassesTransformation_ExpressionWidths, unsized_base)
     EXPECT_NE(r.verilog.find("assign y = a + 32'd5;"), std::string::npos) << r.verilog;
     EXPECT_NE(r.verilog.find("output logic [3:0] p"), std::string::npos) << r.verilog;
 }
+
+// An integer is signed whatever the base of the number it is given.
+TEST(PassesTransformation_ExpressionWidths, integer_holder)
+{
+    const auto r = resolve("module top(output logic c0, c1, c2, c3, c4, f0);\n"
+                           "  localparam int M = 'h10;\n"
+                           "  localparam integer K = 'h10;\n"
+                           "  localparam CL = $clog2('h10);\n"
+                           "  localparam U = 'h10;\n"
+                           "  function automatic int f(input int x);\n"
+                           "    f = 'h10;\n"
+                           "  endfunction\n"
+                           "  assign c0 = (M - 17) > 0;\n"
+                           "  assign c1 = (K - 17) > 0;\n"
+                           "  assign c2 = (CL - 5) < 0;\n"
+                           "  assign c3 = (f(0) - 17) > 0;\n"
+                           "  assign c4 = (U - 17) > 0;\n"
+                           "  integer k;\n"
+                           "  always_comb begin\n"
+                           "    f0 = 0;\n"
+                           "    for (k = 'h0; k < 2; k = k + 1) if ((k - 1) < 0) f0 = 1;\n"
+                           "  end\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign c0 = 1'b0;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign c1 = 1'b0;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign c2 = 1'b1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign c3 = 1'b0;"), std::string::npos) << r.verilog;
+    // No type: the parameter is unsigned as its value is.
+    EXPECT_NE(r.verilog.find("assign c4 = 1'b1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("f0 = 1;"), std::string::npos) << r.verilog;
+}
+
+// The lowest integer is a 32-bit operand too.
+TEST(PassesTransformation_ExpressionWidths, lowest_integer)
+{
+    const auto r = resolve("module top(input logic [63:0] a, output logic [63:0] s);\n"
+                           "  function automatic int g(input int x);\n"
+                           "    g = -2147483648;\n"
+                           "  endfunction\n"
+                           "  assign s = a + g(0);\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign s = a + 32'sd2147483648;"), std::string::npos) << r.verilog;
+}
+
+// A position written with a base is a plain number in the output.
+TEST(PassesTransformation_ExpressionWidths, position_with_base)
+{
+    const auto r = resolve("module top(input logic [7:0] b, output logic ['d7:0] dd,\n"
+                           "           output logic [7:0] m, output logic [15:0] rr);\n"
+                           "  logic [7:0] mem ['d3:0];\n"
+                           "  assign dd = b;\n"
+                           "  assign m = mem['d2];\n"
+                           "  assign rr = {'d2{b}};\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("output logic [7:0] dd"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("logic [7:0] mem [3:0];"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign m = mem[2];"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign rr = { 2{ b } };"), std::string::npos) << r.verilog;
+}
+
+// The name of a declaration in an unrolled loop is made of the value of
+// the loop variable, not of the way the constant is written.
+TEST(PassesTransformation_ExpressionWidths, loop_scope_name)
+{
+    const auto r = resolve("module top(input logic [7:0] b, input logic [63:0] a,\n"
+                           "           output logic [1:0] od, oh, on);\n"
+                           "  genvar i;\n"
+                           "  for (i = 'd0; i < 'd2; i = i + 'd1) begin : gd\n"
+                           "    wire [7:0] td = b + i;\n"
+                           "    assign od[i] = td[0];\n"
+                           "  end\n"
+                           "  for (i = 'h0; i < 'h2; i = i + 'h1) begin : gh\n"
+                           "    wire [7:0] th = b + i;\n"
+                           "    assign oh[i] = th[0];\n"
+                           "  end\n"
+                           "  for (i = -1; i < 1; i = i + 1) begin : gn\n"
+                           "    wire [63:0] tn = a + i;\n"
+                           "    assign on[i + 1] = tn[0];\n"
+                           "  end\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    for(const char *name :
+        {"td_i_0 =", "td_i_1 =", "th_i_0 =", "th_i_1 =", "tn_i_m1 =", "tn_i_0 ="}) {
+        EXPECT_NE(r.verilog.find(name), std::string::npos) << name << "\n" << r.verilog;
+    }
+    EXPECT_EQ(r.verilog.find("_i_32"), std::string::npos) << r.verilog;
+    EXPECT_EQ(r.verilog.find("_i_'"), std::string::npos) << r.verilog;
+}

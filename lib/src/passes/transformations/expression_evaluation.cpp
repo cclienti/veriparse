@@ -621,13 +621,11 @@ private:
         if(!trivial && exponent * type.width > (max_width << 4)) {
             return false;
         }
-        const mpz_class base = trivial ? left.at : left.at;
         if(trivial) {
-            value.at = normalize(
-                base == -1 ? (exponent % 2 != 0 ? mpz_class(-1) : mpz_class(1)) : base, type);
+            value.at = normalize(left.at == -1 && exponent % 2 == 0 ? mpz_class(1) : left.at, type);
         } else {
             value.at =
-                normalize(boost::multiprecision::pow(base, exponent.convert_to<Pow>()), type);
+                normalize(boost::multiprecision::pow(left.at, exponent.convert_to<Pow>()), type);
         }
         if(left.congruent && is_small(left.integer) &&
            exponent * bits_of(left.integer) <= max_integer_bits) {
@@ -662,16 +660,16 @@ AST::Node::Ptr constant(const SizedExpression::Type &type, const mpz_class &valu
     return ParamValue::to_width(value, type.width, type.is_signed, where, base);
 }
 
-// A negative plain number reads as the negation of a number. Once it is the
-// value of a variable it is an operand of its own: a signed integer, which
-// an unsigned context extends with zeros.
+// The value of a variable is an operand of its own, where the number
+// assigned was only written: the variable is taken as an integer, which is
+// signed whatever the base of the number, and which an unsigned context
+// extends with zeros when it is negative.
 AST::Node::Ptr as_operand(const AST::Node::Ptr &value)
 {
     if(value && value->is_node_type(AST::NodeType::IntConstN)) {
         const auto &number = AST::cast_to<AST::IntConstN>(value);
-        if(number->get_size() < 0 && number->get_value() < 0 &&
-           SizedExpression::bits_of(number->get_value()) < 32) {
-            return ParamValue::to_width(number->get_value(), 32, true, value, 16);
+        if(number->get_size() < 0) {
+            return ParamValue::as_integer(number, value);
         }
     }
     return value;
@@ -793,7 +791,10 @@ AST::Node::Ptr ExpressionEvaluation::returned(const AST::FunctionCall::Ptr &call
     // An unsized value returned as an integer stays the number it is.
     const auto &number = AST::cast_to<AST::IntConstN>(value);
     if(number->get_size() < 0 && width == 32 && is_signed) {
-        return as_operand(value);
+        const auto integer = ParamValue::as_integer(number, call);
+        if(integer != number) {
+            return integer;
+        }
     }
     return ParamValue::to_width(number->get_value(), width, is_signed, call, number->get_base());
 }

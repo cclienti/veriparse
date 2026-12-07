@@ -8,6 +8,7 @@
 #include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/logger/logger.hpp>
 
+#include <cctype>
 #include <iterator>
 #include <set>
 
@@ -21,6 +22,32 @@ namespace Transformations
 namespace
 {
 using Range = std::pair<std::string, std::vector<AST::Node::Ptr>>;
+
+// The value of the loop variable in an iteration, as an index: `g[3]`,
+// whatever the size and the base of the constant that holds it.
+std::string loop_value_text(const AST::Node::Ptr &value)
+{
+    if(value->is_node_type(AST::NodeType::IntConstN)) {
+        return AST::cast_to<AST::IntConstN>(value)->get_value().str();
+    }
+    return Generators::VerilogGenerator().render(value);
+}
+
+// The same value as a part of an identifier: `m3` for -3, and any character
+// an identifier cannot hold replaced.
+std::string loop_value_name(const AST::Node::Ptr &value)
+{
+    std::string name = loop_value_text(value);
+    if(!name.empty() && name[0] == '-') {
+        name[0] = 'm';
+    }
+    for(char &c : name) {
+        if(!std::isalnum(static_cast<unsigned char>(c)) && c != '_') {
+            c = '_';
+        }
+    }
+    return name;
+}
 
 std::string print_for_range(const Range &for_range)
 {
@@ -440,9 +467,9 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
 
                 ASTReplace::replace_identifier(stmts_copy, for_range->first, p);
 
-                const std::string loop_value = Generators::VerilogGenerator().render(p);
+                const std::string loop_value = loop_value_text(p);
                 const std::string src_scope = scope + "[" + loop_value + "]";
-                const std::string dest_scope = for_range->first + "_" + loop_value;
+                const std::string dest_scope = for_range->first + "_" + loop_value_name(p);
 
                 // We put the stmts vector in a AST::Block in order to
                 // annotate all stmts at a time.

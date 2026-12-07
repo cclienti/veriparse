@@ -235,6 +235,11 @@ int ConstantFolding::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         if(expr) {
             parent->replace(node, is_position(parent, node) ? as_position(expr) : expr);
         }
+    } else if(is_position(parent, node)) {
+        const auto &plain = as_position(node);
+        if(plain != node) {
+            parent->replace(node, plain);
+        }
     }
 
     return recurse_in_childs(node);
