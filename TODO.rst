@@ -64,12 +64,9 @@ Functional
    If obfuscation or systematic renaming of type names is ever required, a dedicated typedef-name rename path
    must be added to both passes.
 
-#. 2026-12-06: [passes] The width of an unsized number is not modelled (ADR-0027 §5): an expression
-   with an unsized operand is evaluated on unbounded integers, where the standard gives the number
-   the 32 bits of an ``integer`` (IEEE 1800-2017 Table 11-21) and wraps (``1 << 40``, ``2**32``,
-   ``(4'd3 - 4'd5) / 2``), and a comparison mixing an unsized and a sized operand is not made
-   unsigned (``-1 > 8'd5``). The fix needs ``IntConstN`` to tell ``5`` from ``'d5``. ``ConstantFolding`` uses the width of an assignment's
-   destination only for a whole variable declared once.
+#. 2026-12-06: [passes] ``ConstantFolding`` uses the width of an assignment's destination only for
+   a whole variable declared once, and ``VariableFolding`` does not record the declared width of a
+   variable (ADR-0027 §5).
 
 #. 2026-12-06: [passes] Names in unrolled loops (ADR-0025 §6). Three cases are refused today with a
    clear error: a named block inside an unrolled loop (``for … begin : gl always_comb begin : pb``,

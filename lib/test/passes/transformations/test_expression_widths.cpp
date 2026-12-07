@@ -170,7 +170,8 @@ TEST(PassesTransformation_ExpressionWidths, unsized_operand)
                            "top");
     ASSERT_EQ(r.rc, 0) << r.log;
     EXPECT_NE(r.verilog.find("output logic [7:0] y"), std::string::npos) << r.verilog;
-    EXPECT_NE(r.verilog.find("assign z = 9;"), std::string::npos) << r.verilog;
+    // One sized unsigned operand makes the expression unsigned, 32 bits.
+    EXPECT_NE(r.verilog.find("assign z = 32'd9;"), std::string::npos) << r.verilog;
     EXPECT_NE(r.verilog.find("assign k = 15;"), std::string::npos) << r.verilog;
 }
 
@@ -261,4 +262,87 @@ TEST(PassesTransformation_ExpressionWidths, function_return_width)
     ASSERT_EQ(r.rc, 0) << r.log;
     EXPECT_NE(r.verilog.find("assign c = 1'b1;"), std::string::npos) << r.verilog;
     EXPECT_EQ(r.verilog.find("f1 = 8'd8"), std::string::npos) << r.verilog;
+}
+
+// An unsized number is an operand of 32 bits (§5.7.1, Table 11-21), signed
+// when it is a plain decimal number: one unsigned operand makes the
+// expression unsigned, and a value wraps at 32 bits.
+TEST(PassesTransformation_ExpressionWidths, unsized_width)
+{
+    const auto r = resolve("module top(input logic [7:0] a, output logic c0, c1, c2,\n"
+                           "           output logic [7:0] y, output logic [63:0] z, w, v);\n"
+                           "  localparam P = 1 << 40;\n"
+                           "  assign c0 = -1 > 8'd5;\n"
+                           "  assign c1 = ('d3 - 'd5) > 0;\n"
+                           "  assign c2 = (3 - 5) > 0;\n"
+                           "  assign y = (4'd3 - 4'd5) / 2;\n"
+                           "  assign z = 1 << 40;\n"
+                           "  assign w = P;\n"
+                           "  assign v = a + (4 - (1'b1 != 1'b0));\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign c0 = 1'b1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign c1 = 1'b1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign c2 = 1'b0;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign y = 32'd2147483647;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign z = 64'sd1099511627776;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign w = 0;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign v = a + 32'd3;"), std::string::npos) << r.verilog;
+}
+
+// An expression of plain numbers folds to the plain number that computes
+// the same integer in every context, negative or not; an operator that is
+// not of a ring (a division) is left for the context to compute.
+TEST(PassesTransformation_ExpressionWidths, unsized_any_context)
+{
+    const auto r = resolve("module top #(parameter W = 0)\n"
+                           "           (input logic [63:0] a, output logic [63:0] x, y, z);\n"
+                           "  assign x = a + (W - 1);\n"
+                           "  assign y = a + (W - 1) * 3;\n"
+                           "  assign z = a + (W - 1) / 2;\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign x = a + -1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign y = a + -3;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign z = a + -1 / 2;"), std::string::npos) << r.verilog;
+}
+
+// A negative integer parameter is an operand of 32 bits, which an unsigned
+// expression extends with zeros (§11.8.2): it is written with its bits,
+// where `-1` would be negated at the width of the expression.
+TEST(PassesTransformation_ExpressionWidths, negative_parameter)
+{
+    const auto r = resolve("module top(input logic [63:0] a, output logic [63:0] x, y,\n"
+                           "           output logic signed [63:0] s);\n"
+                           "  localparam N = -1;\n"
+                           "  localparam int M = -2;\n"
+                           "  assign x = a + N;\n"
+                           "  assign y = a + M;\n"
+                           "  assign s = N;\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign x = a + 32'shffffffff;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign y = a + 32'shfffffffe;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign s = 32'shffffffff;"), std::string::npos) << r.verilog;
+}
+
+// An unsized number with a base is unsigned: it keeps its base when it is
+// written, and `'d5` is the 32-bit `32'd5`. A bound of a range is written
+// as a plain number.
+TEST(PassesTransformation_ExpressionWidths, unsized_base)
+{
+    const auto r = resolve("module top(input logic [7:0] a, output logic [7:0] x, y,\n"
+                           "           output logic [4 - (1'b1 != 1'b0):0] p);\n"
+                           "  assign x = a + 'h10;\n"
+                           "  assign y = a + 'd5;\n"
+                           "  assign p = '0;\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign x = a + 'h10;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign y = a + 32'd5;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("output logic [3:0] p"), std::string::npos) << r.verilog;
 }

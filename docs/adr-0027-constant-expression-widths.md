@@ -91,11 +91,13 @@ with the context:
 | `evaluate_any_context` | not known: beside a signal in an operator, an argument | a constant only when the value is the same in every context; otherwise nothing |
 | `evaluate_assigned` | the source of an assignment whose destination width is not known | the constant of `evaluate_any_context` when there is one; otherwise the value a destination wide enough would receive |
 
-**The same in every context** means: no operator loses a bit at the
-expression's own width, and no operand or result is negative. Then a wider
-context, signed or not, computes the same number. `3'd2 + 3'd3` qualifies;
+**The same in every context** means: the expression computes one integer,
+non-negative and within its own width, whatever the context. `+`, `-`,
+`*`, `<<` and `**` carry the integer along; the other operators need
+operands that are already such integers. `3'd2 + 3'd3` qualifies;
 `3'd7 + 3'd1` (a carry), `~4'h3` (the bits a wider context adds are
 inverted too) and `4'sd3 - 4'sd5` (extended with the sign, or not) do not.
+An expression of plain numbers has one more form to fold to (§4).
 
 How the passes use them:
 
@@ -129,38 +131,56 @@ How the passes use them:
   for the value assigned, as do the arguments of a function call, and the
   self-determined entry for conditions and counts.
 
-## 4. Decision 3 — an expression with an unsized operand is evaluated as before
+## 4. Decision 3 — an unsized number is a 32-bit operand
 
 The standard gives an unsized number (`5`, `'h10`) a width: at least 32
 bits (§5.7.1), and in an expression the width of an `integer` (Table
 11-21), which is 32 bits (§6.11). A plain decimal number is signed, one
-with a base and no `s` is unsigned (§5.7.1).
+with a base and no `s` is unsigned (§5.7.1). The evaluator follows it: an
+unsized number is an operand of type (32, signed) or (32, unsigned), and
+the rules of §2 apply. A number too large for 32 bits is as wide as it
+needs.
 
-This width is **not modelled**: an expression that holds an unsized number
-is evaluated with the former operators, on integers without a bound, and
-gives an unsized constant. This departs from the standard, and it is not a
-convention of the tools, which all use 32 bits. It gives the standard's
-value as long as no intermediate value leaves 32 bits and no unsigned
-operand meets a negative one, which holds for the parameter computations
-of a usual design (`W * 2 - 1`, `$clog2(DEPTH)`). The other cases are
-listed in §5, and none of them changes with this ADR.
+So `-1 > 8'd5` is true (unsigned), `(4'd3 - 4'd5) / 2` is `32'h7fffffff`,
+and an untyped `localparam P = 1 << 40` is 0.
 
-Modelling it needs the constant to tell `5` (signed) from `'d5`
-(unsigned), which `IntConstN` does not record, and a rule to keep writing
-the results unsized.
+What keeps the output readable:
 
-A sized operator inside such an expression takes the context's width like
-the rest of it: `(3'd7 + 3'd1) + 1` is 9.
+- **An expression of plain numbers is written as a plain number.** A
+  result of type (32, signed) that comes from an unsized operand is
+  written `15`, which has that type.
+- **Rings.** `+`, `-`, `*`, `<<` and `**` compute the same integer modulo
+  the width in every context, whatever the sign of the intermediate
+  values. An expression of plain numbers built from them folds anywhere to
+  the plain number of that integer, negative included: `a + (W - 1)` with
+  `W = 0` is `a + -1`, which every tool reads as the negation of 1 at the
+  width of the context, as it read `0 - 1`. Any other operator (`/`, `%`,
+  `>>`, `&`...) needs operands that are non-negative in every context; if
+  not, it folds only where its context is known.
+- **A negative constant written `-1` is a negation, not an operand.** A
+  parameter, a variable or a function result that holds -1 is an operand
+  of 32 bits, which an unsigned 64-bit expression extends with zeros where
+  `-1` would be negated at 64 bits. Such a value is written with its bits:
+  `localparam N = -1` is inlined as `32'shffffffff`.
+- **A position is a plain number.** A bound of a range, an index, a count
+  of replications and the size of a cast are read for their value alone:
+  `ConstantFolding` writes `[32'd3:0]` as `[3:0]`.
+
+Two changes make the type of an unsized number survive a round trip: the
+parser reads `'d5`, unsigned, as `32'd5`, since a constant without a size
+cannot tell it from the signed `5`; and the generator writes `'h10` with
+its base, where it wrote the signed `16`.
+
+An expression with a real operand is evaluated with the former operators.
 
 ## 5. Not covered
 
 | Case | Behavior | Future home |
 |---|---|---|
-| an expression with an unsized operand that overflows 32 bits (`1 << 40`, `2**32`) | the exact value, where the standard wraps at 32 bits (Table 11-21) | treat an unsized number as a 32-bit operand of the sized evaluator |
-| the sign of an expression mixing an unsized and a sized operand (`-1 > 8'd5`) | compared as written, where the standard compares unsigned | same |
-| a sized unsigned operation that goes below zero inside an expression with an unsized operand (`(4'd3 - 4'd5) / 2`) | the negative value is used, where the standard wraps at 32 bits unsigned | same |
 | a `case` mixing signed and unsigned among its expression and items | each is extended with its own sign, where the standard makes them all unsigned | give `evaluate_node_at` the sign of the context |
 | the operand of a type cast (`int'(4'd15 + 4'd1)`) | folded only when it has one value in every context | evaluate it at the width of the type |
+| an unsized number wider than 32 bits (`'h1_0000_0000`, `4294967296`) | as wide as it needs, as Icarus and Verilator do; the standard only says "at least 32" | — |
+| a negative value given to a variable of more than 32 bits by `VariableFolding` or a loop | kept as a 32-bit signed operand | record the declared width in the state map |
 | an assignment to a part of a variable, to a concatenation, to a name declared in two scopes, or through a hierarchical name | the destination width is not used: only a constant valid in every context is folded | a symbol table in `ConstantFolding` |
 | a variable folded by `VariableFolding` keeps the width of the value assigned, not of the variable | unchanged (`TODO.rst`, 2020-05-01) | record the declared width in the state map |
 | `x` and `z` digits | not evaluated, as before | — |
@@ -170,11 +190,16 @@ the rest of it: `(3'd7 + 3'd1) + 1` is 9.
 
 - `test_expression_widths`: `self_determined`, `assignment_width`,
   `any_context`, `sign`, `unsized_operand`, `function_and_no_value`,
-  `size_cast`, `case_width`, `function_return_width`.
+  `size_cast`, `case_width`, `function_return_width`, `unsized_width`,
+  `unsized_any_context`, `negative_parameter`, `unsized_base`.
 - `test_expression_operators`: `UnaryLogicalNot` (one unsigned bit),
   `NoConstantValue`.
 - Checked once against Icarus Verilog: 2000 random sized expressions, each
   in four contexts, simulate alike before and after folding.
+- Checked once with unsized operands against Icarus Verilog and Verilator,
+  12800 values: the two disagree on about 250 of the sources (`**`,
+  `$bits` of an expression), and the folded output agrees with one of
+  them on every value.
 - `test_expression_evaluation`: `~32'h0` is `32'hffffffff`, unsigned.
 - Updated references: `constant_folding1` (the constant is all ones, not
   -1), `struct_signed0`, `struct_signed_idx0` (a signed constant holds its

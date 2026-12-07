@@ -5,6 +5,7 @@
 #include <veriparse/passes/transformations/ast_replace.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
 #include <veriparse/logger/logger.hpp>
+#include <cstdint>
 
 namespace Veriparse
 {
@@ -72,6 +73,41 @@ bool is_self_determined(const AST::Node::Ptr &parent, const AST::Node::Ptr &node
     default:
         return false;
     }
+}
+
+// True when @p node names a position or a count: a bound of a range, an
+// index, a number of replications, the size of a cast. Its value alone is
+// read, neither its width nor its sign.
+bool is_position(const AST::Node::Ptr &parent, const AST::Node::Ptr &node)
+{
+    if(parent->is_node_category(AST::NodeType::Dimension)) {
+        return true;
+    }
+    if(parent->is_node_category(AST::NodeType::Indirect)) {
+        return AST::cast_to<AST::Indirect>(parent)->get_var() != node;
+    }
+    if(parent->is_node_type(AST::NodeType::Repeat)) {
+        return AST::cast_to<AST::Repeat>(parent)->get_times() == node;
+    }
+    if(parent->is_node_type(AST::NodeType::SizeCast)) {
+        return AST::cast_to<AST::SizeCast>(parent)->get_size() == node;
+    }
+    return false;
+}
+
+// A position is written as a plain number: `[32'd3:0]` is `[3:0]`.
+AST::Node::Ptr as_position(const AST::Node::Ptr &value)
+{
+    if(value && value->is_node_type(AST::NodeType::IntConstN)) {
+        const auto &number = AST::cast_to<AST::IntConstN>(value);
+        const bool negative = number->get_sign() && number->get_value() < 0;
+        if(number->get_size() > 0 && !negative && number->get_value() >= 0 &&
+           number->get_value() <= INT32_MAX) {
+            return std::make_shared<AST::IntConstN>(10, -1, false, number->get_value(),
+                                                    value->get_filename(), value->get_line());
+        }
+    }
+    return value;
 }
 
 } // namespace
@@ -197,7 +233,7 @@ int ConstantFolding::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         const auto &expr = is_self_determined(parent, node) ? evaluation.evaluate_node(node)
                                                             : evaluation.evaluate_any_context(node);
         if(expr) {
-            parent->replace(node, expr);
+            parent->replace(node, is_position(parent, node) ? as_position(expr) : expr);
         }
     }
 

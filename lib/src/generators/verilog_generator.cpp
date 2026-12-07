@@ -436,8 +436,17 @@ std::string VerilogGenerator::render_intconstn(const AST::IntConstN::Ptr node) c
                       << "integer size if null";
         }
 
-        if(size < 0) {
+        if(size < 0 && (base == 10 || value < 0)) {
             ss << value.str();
+        } else if(size < 0) {
+            // An unsized number with a base is unsigned without the `s`
+            // designator (IEEE 1800-2017 §5.7.1): the base is kept.
+            const char base_str = (base == 16) ? 'h' : (base == 8) ? 'o' : 'b';
+            ss << "'";
+            if(sign) {
+                ss << 's';
+            }
+            ss << base_str << Veriparse::Misc::bignum_to_str(value, base);
         } else {
             char base_str = (base == 10) ? 'd' : (base == 16) ? 'h' : (base == 8) ? 'o' : 'b';
 
