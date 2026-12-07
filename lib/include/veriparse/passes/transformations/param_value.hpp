@@ -38,6 +38,19 @@ AST::IntConstN::Ptr to_width(const mpz_class &value, std::uint64_t width, bool i
                              const AST::Node::Ptr &where, int base = 10);
 
 /**
+ * The constant that stands for an integer holding the unsized @p number,
+ * where the integer is read. A plain number does, unless it is negative:
+ * written `-1` it reads as the negation of 1, which a wider unsigned
+ * expression computes at its own width, where the integer is a 32-bit
+ * operand extended with zeros (IEEE 1800-2017 §11.8.2). A negative value is
+ * written with its 32 bits. A number written with a base (`'h10`) is
+ * unsigned, the integer holding it is not: it becomes the plain number.
+ *
+ * @return @p number itself when its value does not fit an integer
+ */
+AST::IntConstN::Ptr as_integer(const AST::IntConstN::Ptr &number, const AST::Node::Ptr &where);
+
+/**
  * Give the value of @p param the type of the parameter, so that it keeps
  * that width and sign wherever the parameter is inlined:
  *  - a value that folds becomes the sized constant;

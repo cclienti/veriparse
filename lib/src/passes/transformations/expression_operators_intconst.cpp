@@ -75,17 +75,9 @@ AST::IntConstN::Ptr signed_fct<AST::IntConstN::Ptr>::operator()(const AST::IntCo
 AST::IntConstN::Ptr clog2<AST::IntConstN::Ptr>::operator()(const AST::IntConstN::Ptr x) const
 {
     if(x) {
-        int base_x = x->get_base();
-        int size_x = x->get_size();
-        // bool sign_x = x->get_sign();
-        mpz_class val_x = x->get_value();
-
-        int base_res = base_x;
-        int size_res = size_x;
-        bool sign_res = false;
-        mpz_class res = clog2<mpz_class>()(val_x);
-
-        return std::make_shared<AST::IntConstN>(base_res, size_res, sign_res, res);
+        // $clog2 returns an integer (IEEE 1800-2017 §20.8.1), whatever the
+        // size and the base its argument is written with.
+        return std::make_shared<AST::IntConstN>(10, -1, false, clog2<mpz_class>()(x->get_value()));
     } else {
         return AST::IntConstN::Ptr();
     }

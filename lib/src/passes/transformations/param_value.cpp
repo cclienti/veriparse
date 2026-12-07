@@ -158,23 +158,17 @@ AST::IntConstN::Ptr to_width(const mpz_class &value, std::uint64_t width, bool i
                                             where->get_filename(), where->get_line());
 }
 
-namespace
-{
-
-// The constant that stands for an integer parameter where it is used. A
-// plain number does, unless it is negative: written `-1` it reads as the
-// negation of 1, which a wider unsigned expression computes at its own
-// width, where the parameter is a 32-bit operand extended with zeros
-// (§11.8.2). A negative value is written with its 32 bits.
 AST::IntConstN::Ptr as_integer(const AST::IntConstN::Ptr &number, const AST::Node::Ptr &where)
 {
-    if(number->get_value() < 0 && fits_int(number->get_value())) {
+    if(!fits_int(number->get_value())) {
+        return number;
+    }
+    if(number->get_value() < 0) {
         return to_width(number->get_value(), 32, true, where, 16);
     }
-    return number;
+    return std::make_shared<AST::IntConstN>(10, -1, false, number->get_value(),
+                                            where->get_filename(), where->get_line());
 }
-
-} // namespace
 
 bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept)
 {
@@ -205,8 +199,12 @@ bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept)
                 to_width(value->get_value(), value->get_size(), is_signed, var, value->get_base()));
         } else if(value && value->get_size() < 0 &&
                   type->get_signing() != AST::DataType::SigningEnum::UNSIGNED) {
-            // An unsized value: the parameter is an integer that holds it.
-            rvalue->set_var(as_integer(value, var));
+            // An unsized value: the parameter has its type, an integer
+            // unless the number is written with a base and no `s`
+            // (§5.7.1), which makes it unsigned.
+            if(value->get_sign() || value->get_base() == 10) {
+                rvalue->set_var(as_integer(value, var));
+            }
         }
         return false;
     }

@@ -164,7 +164,17 @@ What keeps the output readable:
   `localparam N = -1` is inlined as `32'shffffffff`.
 - **A position is a plain number.** A bound of a range, an index, a count
   of replications and the size of a cast are read for their value alone:
-  `ConstantFolding` writes `[32'd3:0]` as `[3:0]`.
+  `ConstantFolding` writes `[32'd3:0]` as `[3:0]`, whether it folded the
+  constant or found it written (`['d3:0]`).
+- **An integer is signed whatever the number it is given.** `'h10` is
+  unsigned; an `int` or `integer` parameter, a function returning one and
+  a variable hold the signed 16, and are replaced by the plain number.
+  A parameter without a type has the type of its value, and stays
+  unsigned. `$clog2` returns an integer (§20.8.1) whatever the size and
+  the base of its argument.
+- **A name made of a loop value is made of the value.** A declaration in
+  an unrolled loop is named `t_i_3`, and `t_i_m1` for -1, whatever the
+  constant that holds the loop variable (`32'd3`, `'h3`).
 
 Two changes make the type of an unsized number survive a round trip: the
 parser reads `'d5`, unsigned, as `32'd5`, since a constant without a size
@@ -181,6 +191,8 @@ An expression with a real operand is evaluated with the former operators.
 | the operand of a type cast (`int'(4'd15 + 4'd1)`) | folded only when it has one value in every context | evaluate it at the width of the type |
 | an unsized number wider than 32 bits (`'h1_0000_0000`, `4294967296`) | as wide as it needs, as Icarus and Verilator do; the standard only says "at least 32" | — |
 | a negative value given to a variable of more than 32 bits by `VariableFolding` or a loop | kept as a 32-bit signed operand | record the declared width in the state map |
+| an unsized number given to a variable that is not an integer (`reg [63:0] v; v = 'h10;`) | the variable is read as the signed integer 16; a number that does not fit an integer (`'hffffffff`) is kept unsigned, also in an integer | record the declared type in the state map |
+| a loop variable given a sized value (`i = 'd0`, `i + 32'd1`) | keeps the type of that value, unsigned, where a genvar is a signed integer | record the declared type in the state map |
 | an assignment to a part of a variable, to a concatenation, to a name declared in two scopes, or through a hierarchical name | the destination width is not used: only a constant valid in every context is folded | a symbol table in `ConstantFolding` |
 | a variable folded by `VariableFolding` keeps the width of the value assigned, not of the variable | unchanged (`TODO.rst`, 2020-05-01) | record the declared width in the state map |
 | `x` and `z` digits | not evaluated, as before | — |
@@ -191,7 +203,9 @@ An expression with a real operand is evaluated with the former operators.
 - `test_expression_widths`: `self_determined`, `assignment_width`,
   `any_context`, `sign`, `unsized_operand`, `function_and_no_value`,
   `size_cast`, `case_width`, `function_return_width`, `unsized_width`,
-  `unsized_any_context`, `negative_parameter`, `unsized_base`.
+  `unsized_any_context`, `negative_parameter`, `unsized_base`,
+  `integer_holder`, `lowest_integer`, `position_with_base`,
+  `loop_scope_name`.
 - `test_expression_operators`: `UnaryLogicalNot` (one unsigned bit),
   `NoConstantValue`.
 - Checked once against Icarus Verilog: 2000 random sized expressions, each
@@ -201,6 +215,8 @@ An expression with a real operand is evaluated with the former operators.
   `$bits` of an expression), and the folded output agrees with one of
   them on every value.
 - `test_expression_evaluation`: `~32'h0` is `32'hffffffff`, unsigned.
+- Updated reference `variable_folding_gray2bin`: an index is a plain
+  number (`lut_array[0]`, formerly `lut_array[4'd0]`).
 - Updated references: `constant_folding1` (the constant is all ones, not
   -1), `struct_signed0`, `struct_signed_idx0` (a signed constant holds its
   two's complement value: `-8'sd1`, formerly written `8'sd255`).
