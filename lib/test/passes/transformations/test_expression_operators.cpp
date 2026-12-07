@@ -166,6 +166,17 @@ TEST(PassesTransformation_ExpressionOperators, NoConstantValue)
     EXPECT_EQ(nullptr, Passes::Transformations::srl<AST::IntConstN::Ptr>()(x, negative));
     EXPECT_EQ(nullptr, Passes::Transformations::sra<AST::IntConstN::Ptr>()(x, negative));
 
+    // A power of zero is one; a negative power of zero is x (Table 11-4).
+    const auto none = std::make_shared<AST::IntConstN>(10, -1, true, 0);
+    const auto one = std::make_shared<AST::IntConstN>(10, -1, true, 1);
+    const auto minus = std::make_shared<AST::IntConstN>(10, -1, true, -1);
+    Passes::Transformations::power<AST::IntConstN::Ptr> power;
+    EXPECT_EQ(mpz_class(1), power(none, none)->get_value());
+    EXPECT_EQ(mpz_class(1), power(one, minus)->get_value());
+    EXPECT_EQ(mpz_class(-1), power(minus, minus)->get_value());
+    EXPECT_EQ(mpz_class(0), power(x, minus)->get_value());
+    EXPECT_EQ(nullptr, power(none, minus));
+
     // 4'sd12 holds -4, and shifts by 12.
     const auto twelve = std::make_shared<AST::IntConstN>(10, 4, true, -4);
     const auto shifted = Passes::Transformations::sll<AST::IntConstN::Ptr>()(x, twelve);

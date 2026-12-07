@@ -138,6 +138,12 @@ private:
     AST::Node::Ptr evaluate_operand(const AST::Node::Ptr &node);
 
     /**
+     * The value a call returns: @p value, the one its body assigned,
+     * converted to the return type of the function.
+     */
+    AST::Node::Ptr returned(const AST::FunctionCall::Ptr &call, const AST::Node::Ptr &value) const;
+
+    /**
      * Evaluate both operands of a comparison, an unbased unsized literal
      * operand taking the width of the other one.
      *

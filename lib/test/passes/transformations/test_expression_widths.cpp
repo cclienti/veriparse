@@ -191,3 +191,74 @@ TEST(PassesTransformation_ExpressionWidths, function_and_no_value)
     EXPECT_NE(r.verilog.find("assign y = { 9'd300, a };"), std::string::npos) << r.verilog;
     EXPECT_NE(r.verilog.find("assign q = { (3'd4 / 3'd0), a };"), std::string::npos) << r.verilog;
 }
+
+// A size cast evaluates its operand at the wider of the two widths: the
+// operand is assigned to a vector of that size (§6.24.1).
+TEST(PassesTransformation_ExpressionWidths, size_cast)
+{
+    const auto r =
+        resolve("module top(input logic a, output logic [8:0] y, output logic [16:0] z,\n"
+                "           output logic [2:0] n, output int i);\n"
+                "  assign y = {8'(4'd15 + 4'd1), a};\n"
+                "  assign z = {16'(8'sd127 + 8'sd1), a};\n"
+                "  assign n = {2'(4'd15 + 4'd1), a};\n"
+                "  assign i = int'(4'd15 + 4'd1);\n"
+                "endmodule\n",
+                "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign y = { 8'd16, a };"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign z = { 16'sd128, a };"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign n = { 2'd0, a };"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("int'(4'd15 + 4'd1)"), std::string::npos) << r.verilog;
+}
+
+// The case expression and the items are sized to the widest of them before
+// they are compared (§12.5).
+TEST(PassesTransformation_ExpressionWidths, case_width)
+{
+    const auto r = resolve("module top(output logic [7:0] c, d);\n"
+                           "  localparam [1:0] S = 2'd3;\n"
+                           "  always_comb begin\n"
+                           "    case (3'd7 + 3'd1)\n"
+                           "      4'd8: c = 1;\n"
+                           "      default: c = 2;\n"
+                           "    endcase\n"
+                           "    case (S + 2'd1)\n"
+                           "      2'd0: d = 3;\n"
+                           "      default: d = 4;\n"
+                           "    endcase\n"
+                           "  end\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("c = 1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("d = 3;"), std::string::npos) << r.verilog;
+}
+
+// A call has the width of the function's return type, whatever the body
+// assigned; and an assignment to a function's return variable does not
+// take the width of a variable of the same name.
+TEST(PassesTransformation_ExpressionWidths, function_return_width)
+{
+    const auto r =
+        resolve("module top(output logic c, output logic [3:0] y, output logic [7:0] z);\n"
+                "  function automatic logic [7:0] f(input logic [7:0] x);\n"
+                "    f = 4'd3;\n"
+                "  endfunction\n"
+                "  function automatic logic [3:0] f1(input logic x);\n"
+                "    f1 = (4'd15 + 4'd1) >> 1;\n"
+                "  endfunction\n"
+                "  function automatic logic [7:0] g(input logic x);\n"
+                "    logic [7:0] f1;\n"
+                "    f1 = {8{x}};\n"
+                "    g = f1;\n"
+                "  endfunction\n"
+                "  assign c = (f(8'd1) + 4'd15) > 4'd3;\n"
+                "  assign y = f1(c);\n"
+                "  assign z = g(c);\n"
+                "endmodule\n",
+                "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign c = 1'b1;"), std::string::npos) << r.verilog;
+    EXPECT_EQ(r.verilog.find("f1 = 8'd8"), std::string::npos) << r.verilog;
+}
