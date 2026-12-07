@@ -3980,6 +3980,18 @@ intnumber:      TK_INTNUMBER
                        error(@1, "malformed integer constant");
                     }
 
+                    // 'd5 is unsigned where 5 is signed (IEEE 1800-2017
+                    // §5.7.1), and a constant without a size cannot tell
+                    // them apart: it is given the size of an integer,
+                    // which is the one it has (Table 11-21).
+                    if (rc == 0 && size < 0 && base == 10 && !is_signed &&
+                        $1.find('\'') != std::string::npos && mpz >= 0) {
+                        size = 32;
+                        while ((mpz >> size) != 0) {
+                            ++size;
+                        }
+                    }
+
                     if (rc == 0) {
                         $$ = std::make_shared<AST::IntConstN>(base, size, is_signed, mpz,
                                                               scanner.get_filename(), @1.begin.line);

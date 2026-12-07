@@ -149,10 +149,13 @@ constexpr std::uint64_t max_width = 1U << 20;
 } // namespace
 
 /**
- * A constant expression whose operands are all sized, evaluated as IEEE
- * 1800-2017 §11.6 and §11.8 define it: the width and the sign of the
- * expression are found from its operands, then given to them, and each
- * operator works at that width.
+ * A constant integer expression, evaluated as IEEE 1800-2017 §11.6 and
+ * §11.8 define it: the width and the sign of the expression are found from
+ * its operands, then given to them, and each operator works at that width.
+ *
+ * An unsized number is an operand of the width of an integer, 32 bits
+ * (§5.7.1, Table 11-21): signed when it is a plain decimal number or
+ * carries the `s` designator, unsigned otherwise.
  */
 class SizedExpression
 {
@@ -163,13 +166,29 @@ public:
         bool is_signed = false;
     };
 
+    struct Value
+    {
+        /// The value at the type asked, as the integer a vector of that
+        /// type holds.
+        mpz_class at;
+        /// When @ref congruent: the integer the expression computes.
+        mpz_class integer;
+        /// True when, in every context at least as wide as the
+        /// expression, signed or not, the value is @ref integer modulo
+        /// two to the power of the width. A constant that holds that
+        /// integer then stands for the expression.
+        bool congruent = false;
+    };
+
     explicit SizedExpression(ExpressionEvaluation &evaluator) : m_evaluator(evaluator) {}
+
+    /// True when an operand of the expression typed last is unsized.
+    bool has_unsized() const { return m_unsized; }
 
     /**
      * The self-determined type of @p node (§11.6.1, §11.8.1).
      *
-     * @return false when an operand is unsized, not an integer or not a
-     * constant
+     * @return false when an operand is not an integer or not a constant
      */
     bool type_of(const AST::Node::Ptr &node, Type &type)
     {
@@ -206,82 +225,27 @@ public:
             return true;
         }
         const AST::IntConstN::Ptr leaf = operand(node);
-        if(!leaf || leaf->get_size() <= 0 ||
-           static_cast<std::uint64_t>(leaf->get_size()) > max_width) {
+        if(!leaf || !type_of_number(leaf, type)) {
             return false;
         }
-        type.width = static_cast<std::uint64_t>(leaf->get_size());
-        type.is_signed = leaf->get_sign();
+        if(leaf->get_size() < 0) {
+            m_unsized = true;
+        }
         return true;
     }
 
     /**
-     * The value of @p node at @p type, as the integer a vector of that type
-     * holds.
+     * The value of @p node at @p type.
      *
-     * @param exact cleared when the value depends on @p type: a wider or
-     * an unsigned context would give another one.
+     * @param own the self-determined type of the whole expression: the
+     * narrowest context it is evaluated in
      * @return false when the expression has no constant value (a division
-     * by zero, a negative exponent)
+     * by zero, a negative power of zero)
      */
-    bool value_of(const AST::Node::Ptr &node, const Type &type, mpz_class &value, bool &exact)
+    bool value_of(const AST::Node::Ptr &node, const Type &type, const Type &own, Value &value)
     {
-        const AST::NodeType kind = node->get_node_type();
-        if(is_arithmetic(kind)) {
-            const auto &op = AST::cast_to<AST::Operator>(node);
-            mpz_class left, right;
-            if(!value_of(op->get_left(), type, left, exact) ||
-               !value_of(op->get_right(), type, right, exact)) {
-                return false;
-            }
-            return arithmetic(kind, type, left, right, value, exact);
-        }
-        if(is_shift_or_power(kind)) {
-            const auto &op = AST::cast_to<AST::Operator>(node);
-            mpz_class left;
-            if(!value_of(op->get_left(), type, left, exact)) {
-                return false;
-            }
-            return shift_or_power(kind, type, left, operand(op->get_right()), value, exact);
-        }
-        if(is_context_unary(kind)) {
-            mpz_class right;
-            if(!value_of(AST::cast_to<AST::UnaryOperator>(node)->get_right(), type, right, exact)) {
-                return false;
-            }
-            switch(kind) {
-            case AST::NodeType::Uminus:
-                return fit(-right, type, value, exact);
-            case AST::NodeType::Unot:
-                // Every bit of the context is inverted.
-                exact = false;
-                value = normalize(pow2(type.width) - 1 - pattern(right, type.width), type);
-                return true;
-            default:
-                value = right;
-                return true;
-            }
-        }
-        if(kind == AST::NodeType::Cond) {
-            const auto &cond = AST::cast_to<AST::Cond>(node);
-            const AST::IntConstN::Ptr selector = operand(cond->get_cond());
-            return value_of(selector->get_value() != 0 ? cond->get_left() : cond->get_right(), type,
-                            value, exact);
-        }
-
-        // A simple operand is extended to the width of the expression, with
-        // its sign only when the expression is signed (§11.8.2).
-        const AST::IntConstN::Ptr leaf = operand(node);
-        const std::uint64_t width = static_cast<std::uint64_t>(leaf->get_size());
-        const mpz_class bits = pattern(leaf->get_value(), width);
-        const bool negative = leaf->get_sign() && bits >= pow2(width - 1);
-        if(negative) {
-            // Sign-extended in a signed context, zero-extended in an
-            // unsigned one.
-            exact = false;
-        }
-        value = (type.is_signed && negative) ? bits - pow2(width) : bits;
-        return true;
+        m_own = own;
+        return value_of(node, type, value);
     }
 
     /**
@@ -297,36 +261,43 @@ public:
         Type type;
         type.width = std::max(left_type.width, right_type.width);
         type.is_signed = left_type.is_signed && right_type.is_signed;
-        mpz_class left, right;
-        bool exact = true;
-        if(!value_of(node->get_left(), type, left, exact) ||
-           !value_of(node->get_right(), type, right, exact)) {
+        Value left, right;
+        if(!value_of(node->get_left(), type, type, left) ||
+           !value_of(node->get_right(), type, type, right)) {
             return false;
         }
         switch(node->get_node_type()) {
         case AST::NodeType::LessThan:
-            result = left < right;
+            result = left.at < right.at;
             return true;
         case AST::NodeType::GreaterThan:
-            result = left > right;
+            result = left.at > right.at;
             return true;
         case AST::NodeType::LessEq:
-            result = left <= right;
+            result = left.at <= right.at;
             return true;
         case AST::NodeType::GreaterEq:
-            result = left >= right;
+            result = left.at >= right.at;
             return true;
         case AST::NodeType::Eq:
         case AST::NodeType::Eql:
-            result = left == right;
+            result = left.at == right.at;
             return true;
         case AST::NodeType::NotEq:
         case AST::NodeType::NotEql:
-            result = left != right;
+            result = left.at != right.at;
             return true;
         default:
             return false;
         }
+    }
+
+    /// True when @p value is one non-negative integer in every context the
+    /// expression may be given.
+    bool is_exact(const Value &value) const
+    {
+        return value.congruent && value.integer >= 0 &&
+               value.integer < pow2(m_own.is_signed ? m_own.width - 1 : m_own.width);
     }
 
     /// The base of the first operand, for the constant the expression
@@ -347,7 +318,114 @@ public:
         return leaf ? leaf->get_base() : 10;
     }
 
+    /// True for an unsized number that is signed: a plain decimal one, or
+    /// one with the `s` designator (§5.7.1).
+    static bool is_signed_unsized(const AST::IntConstN::Ptr &number)
+    {
+        return number->get_sign() || number->get_base() == 10;
+    }
+
+    /// The number of bits of @p value, without a sign.
+    static std::uint64_t bits_of(const mpz_class &value)
+    {
+        const mpz_class magnitude = value < 0 ? mpz_class(-value) : value;
+        return magnitude == 0
+                   ? 1
+                   : static_cast<std::uint64_t>(boost::multiprecision::msb(magnitude)) + 1;
+    }
+
 private:
+    // The type of a number: its size, or the width of an integer when it
+    // has none. A number too large for an integer is as wide as it needs.
+    static bool type_of_number(const AST::IntConstN::Ptr &number, Type &type)
+    {
+        if(number->get_size() == 0) {
+            return false;
+        }
+        if(number->get_size() > 0) {
+            type.width = static_cast<std::uint64_t>(number->get_size());
+            type.is_signed = number->get_sign();
+        } else {
+            type.is_signed = is_signed_unsized(number);
+            type.width = std::max<std::uint64_t>(32, bits_of(number->get_value()) +
+                                                         (type.is_signed ? 1 : 0));
+        }
+        return type.width <= max_width;
+    }
+
+    bool value_of(const AST::Node::Ptr &node, const Type &type, Value &value)
+    {
+        const AST::NodeType kind = node->get_node_type();
+        if(is_arithmetic(kind)) {
+            const auto &op = AST::cast_to<AST::Operator>(node);
+            Value left, right;
+            if(!value_of(op->get_left(), type, left) || !value_of(op->get_right(), type, right)) {
+                return false;
+            }
+            return arithmetic(kind, type, left, right, value);
+        }
+        if(is_shift_or_power(kind)) {
+            const auto &op = AST::cast_to<AST::Operator>(node);
+            Value left;
+            if(!value_of(op->get_left(), type, left)) {
+                return false;
+            }
+            return kind == AST::NodeType::Power
+                       ? power(type, left, operand(op->get_right()), value)
+                       : shift(kind, type, left, operand(op->get_right()), value);
+        }
+        if(is_context_unary(kind)) {
+            Value right;
+            if(!value_of(AST::cast_to<AST::UnaryOperator>(node)->get_right(), type, right)) {
+                return false;
+            }
+            switch(kind) {
+            case AST::NodeType::Uminus:
+                value.at = normalize(-right.at, type);
+                value.congruent = right.congruent;
+                value.integer = -right.integer;
+                return true;
+            case AST::NodeType::Unot:
+                // Every bit of the context is inverted.
+                value.at = normalize(pow2(type.width) - 1 - pattern(right.at, type.width), type);
+                value.congruent = false;
+                return true;
+            default:
+                value = right;
+                return true;
+            }
+        }
+        if(kind == AST::NodeType::Cond) {
+            const auto &cond = AST::cast_to<AST::Cond>(node);
+            const AST::IntConstN::Ptr selector = operand(cond->get_cond());
+            return value_of(selector->get_value() != 0 ? cond->get_left() : cond->get_right(), type,
+                            value);
+        }
+
+        const AST::IntConstN::Ptr leaf = operand(node);
+        if(leaf->get_size() < 0 && leaf->get_value() < 0) {
+            // A negative unsized number is the negation of a number, as it
+            // is written: every context negates at its own width.
+            value.at = normalize(leaf->get_value(), type);
+            value.integer = leaf->get_value();
+            value.congruent = true;
+            return true;
+        }
+
+        // A simple operand is extended to the width of the expression, with
+        // its sign only when the expression is signed (§11.8.2).
+        Type own;
+        type_of_number(leaf, own);
+        const mpz_class bits = pattern(leaf->get_value(), own.width);
+        const bool negative = own.is_signed && bits >= pow2(own.width - 1);
+        value.at = (type.is_signed && negative) ? bits - pow2(own.width) : bits;
+        // Sign-extended in a signed context, zero-extended in an unsigned
+        // one: a negative operand has no single value.
+        value.congruent = !negative;
+        value.integer = bits;
+        return true;
+    }
+
     // The constant an operand that keeps its own width evaluates to. It is
     // evaluated once: an operand may be a function call.
     AST::IntConstN::Ptr operand(const AST::Node::Ptr &node)
@@ -384,106 +462,222 @@ private:
         return (type.is_signed && bits >= pow2(type.width - 1)) ? bits - pow2(type.width) : bits;
     }
 
-    // Store the mathematical result @p result into @p type. It is exact
-    // when no bit is lost and the sign bit stays clear: every wider type,
-    // signed or not, then holds the same number.
-    static bool fit(const mpz_class &result, const Type &type, mpz_class &value, bool &exact)
+    // An integer too large to carry along is given up: the value is then
+    // known at the type asked only.
+    static bool is_small(const mpz_class &integer) { return bits_of(integer) <= max_integer_bits; }
+
+    // An operator of a ring (+, -, *): the integers follow, whatever the
+    // operands are.
+    void ring(const Value &left, const Value &right, const mpz_class &integer, Value &value) const
     {
-        if(result < 0 || result >= pow2(type.is_signed ? type.width - 1 : type.width)) {
-            exact = false;
-        }
-        value = normalize(result, type);
-        return true;
+        value.congruent = left.congruent && right.congruent && is_small(integer);
+        value.integer = integer;
     }
 
-    static bool arithmetic(AST::NodeType kind, const Type &type, const mpz_class &left,
-                           const mpz_class &right, mpz_class &value, bool &exact)
+    // Any other operator: its result is the same in every context only
+    // when its operands are.
+    void pointwise(const Value &left, const Value &right, Value &value) const
     {
+        value.congruent = is_exact(left) && is_exact(right);
+        value.integer = value.at;
+    }
+
+    bool arithmetic(AST::NodeType kind, const Type &type, const Value &left, const Value &right,
+                    Value &value) const
+    {
+        const std::uint64_t width = type.width;
         switch(kind) {
         case AST::NodeType::Plus:
-            return fit(left + right, type, value, exact);
+            value.at = normalize(left.at + right.at, type);
+            ring(left, right, left.integer + right.integer, value);
+            return true;
         case AST::NodeType::Minus:
-            return fit(left - right, type, value, exact);
+            value.at = normalize(left.at - right.at, type);
+            ring(left, right, left.integer - right.integer, value);
+            return true;
         case AST::NodeType::Times:
-            return fit(left * right, type, value, exact);
+            value.at = normalize(left.at * right.at, type);
+            if(left.congruent && right.congruent && is_small(left.integer) &&
+               is_small(right.integer)) {
+                ring(left, right, left.integer * right.integer, value);
+            }
+            return true;
         case AST::NodeType::Divide:
             // A division by zero is x.
-            return right != 0 && fit(left / right, type, value, exact);
+            if(right.at == 0) {
+                return false;
+            }
+            value.at = normalize(left.at / right.at, type);
+            pointwise(left, right, value);
+            return true;
         case AST::NodeType::Mod:
-            return right != 0 && fit(left % right, type, value, exact);
+            if(right.at == 0) {
+                return false;
+            }
+            value.at = normalize(left.at % right.at, type);
+            pointwise(left, right, value);
+            return true;
         case AST::NodeType::And:
-            value = normalize(pattern(left, type.width) & pattern(right, type.width), type);
+            value.at = normalize(pattern(left.at, width) & pattern(right.at, width), type);
+            pointwise(left, right, value);
             return true;
         case AST::NodeType::Or:
-            value = normalize(pattern(left, type.width) | pattern(right, type.width), type);
+            value.at = normalize(pattern(left.at, width) | pattern(right.at, width), type);
+            pointwise(left, right, value);
             return true;
         case AST::NodeType::Xor:
-            value = normalize(pattern(left, type.width) ^ pattern(right, type.width), type);
+            value.at = normalize(pattern(left.at, width) ^ pattern(right.at, width), type);
+            pointwise(left, right, value);
             return true;
         case AST::NodeType::Xnor:
-            exact = false;
-            value = normalize(pow2(type.width) - 1 -
-                                  (pattern(left, type.width) ^ pattern(right, type.width)),
-                              type);
+            value.at = normalize(
+                pow2(width) - 1 - (pattern(left.at, width) ^ pattern(right.at, width)), type);
+            value.congruent = false;
             return true;
         default:
             return false;
         }
     }
 
-    static bool shift_or_power(AST::NodeType kind, const Type &type, const mpz_class &left,
-                               const AST::IntConstN::Ptr &right, mpz_class &value, bool &exact)
+    // The value of a self-determined operand, with its own sign.
+    static mpz_class signed_value(const AST::IntConstN::Ptr &number)
     {
-        if(kind == AST::NodeType::Power) {
-            // An unsized decimal number is signed, whatever the constant
-            // records (§5.7.1).
-            const bool is_signed = right->get_sign() || right->get_size() < 0;
-            const mpz_class exponent =
-                (is_signed || right->get_size() <= 0)
-                    ? right->get_value()
-                    : pattern(right->get_value(), static_cast<std::uint64_t>(right->get_size()));
-            // A negative exponent has its own rules (Table 11-4), and a
-            // huge power is not worth its bits: both are left as written.
-            const bool trivial = left >= -1 && left <= 1;
-            if(exponent < 0 || exponent > max_width ||
-               (!trivial && exponent * type.width > (max_width << 4))) {
-                return false;
-            }
-            return fit(boost::multiprecision::pow(left, exponent.convert_to<Pow>()), type, value,
-                       exact);
+        if(number->get_size() < 0) {
+            return number->get_value();
         }
+        const std::uint64_t width = static_cast<std::uint64_t>(number->get_size());
+        const mpz_class bits = pattern(number->get_value(), width);
+        return (number->get_sign() && bits >= pow2(width - 1)) ? bits - pow2(width) : bits;
+    }
 
-        // The amount is always unsigned (§11.4.10).
-        const mpz_class amount =
-            right->get_size() > 0
-                ? pattern(right->get_value(), static_cast<std::uint64_t>(right->get_size()))
-                : right->get_value();
-        if(amount < 0) {
+    bool shift(AST::NodeType kind, const Type &type, const Value &left,
+               const AST::IntConstN::Ptr &right, Value &value) const
+    {
+        // The amount is unsigned, whatever its operand (§11.4.10).
+        Type amount_type;
+        if(!type_of_number(right, amount_type)) {
             return false;
         }
+        const mpz_class amount = pattern(right->get_value(), amount_type.width);
         const bool all = amount >= type.width;
         const Pow count = all ? Pow(type.width) : amount.convert_to<Pow>();
         switch(kind) {
         case AST::NodeType::Sll:
-            return fit(left * pow2(count), type, value, exact);
-        case AST::NodeType::Srl:
-            value = normalize(pattern(left, type.width) / pow2(count), type);
-            return true;
-        case AST::NodeType::Sra:
-            if(type.is_signed && left < 0) {
-                value = -((-left + pow2(count) - 1) / pow2(count));
-            } else {
-                value = normalize(pattern(left, type.width) / pow2(count), type);
+            value.at = all ? mpz_class(0) : normalize(left.at * pow2(count), type);
+            value.congruent =
+                left.congruent && amount <= max_integer_bits && is_small(left.integer);
+            if(value.congruent) {
+                value.integer = left.integer * pow2(amount.convert_to<Pow>());
+                value.congruent = is_small(value.integer);
             }
             return true;
+        case AST::NodeType::Srl:
+            value.at = normalize(pattern(left.at, type.width) / pow2(count), type);
+            break;
+        case AST::NodeType::Sra:
+            if(type.is_signed && left.at < 0) {
+                // Filled with the sign: the division rounds down.
+                value.at = -((-left.at + pow2(count) - 1) / pow2(count));
+            } else {
+                value.at = normalize(pattern(left.at, type.width) / pow2(count), type);
+            }
+            break;
         default:
             return false;
         }
+        value.congruent = is_exact(left);
+        value.integer = value.at;
+        return true;
     }
+
+    // IEEE 1800-2017 Table 11-4.
+    bool power(const Type &type, const Value &left, const AST::IntConstN::Ptr &right,
+               Value &value) const
+    {
+        const mpz_class exponent = signed_value(right);
+        value.congruent = false;
+        if(exponent == 0) {
+            value.at = normalize(1, type);
+            value.congruent = true;
+            value.integer = 1;
+            return true;
+        }
+        if(exponent < 0) {
+            if(left.at == 0) {
+                // x: no constant value.
+                return false;
+            }
+            if(left.at == 1) {
+                value.at = normalize(1, type);
+            } else if(left.at == -1) {
+                value.at = normalize(exponent % 2 != 0 ? -1 : 1, type);
+            } else {
+                value.at = 0;
+            }
+            return true;
+        }
+        // A huge power is not worth its bits: it is left as written.
+        const bool trivial = left.at >= -1 && left.at <= 1;
+        if(!trivial && exponent * type.width > (max_width << 4)) {
+            return false;
+        }
+        const mpz_class base = trivial ? left.at : left.at;
+        if(trivial) {
+            value.at = normalize(
+                base == -1 ? (exponent % 2 != 0 ? mpz_class(-1) : mpz_class(1)) : base, type);
+        } else {
+            value.at =
+                normalize(boost::multiprecision::pow(base, exponent.convert_to<Pow>()), type);
+        }
+        if(left.congruent && is_small(left.integer) &&
+           exponent * bits_of(left.integer) <= max_integer_bits) {
+            value.integer = boost::multiprecision::pow(left.integer, exponent.convert_to<Pow>());
+            value.congruent = true;
+        }
+        return true;
+    }
+
+    // The widest integer carried along an expression.
+    static constexpr std::uint64_t max_integer_bits = 1U << 16;
 
     ExpressionEvaluation &m_evaluator;
     std::map<const AST::Node *, AST::IntConstN::Ptr> m_operands;
+    Type m_own;
+    bool m_unsized = false;
 };
+
+namespace
+{
+
+// The constant an expression of @p type becomes. An expression of the type
+// of an integer that holds an unsized number is written as a plain number,
+// which has that type.
+AST::Node::Ptr constant(const SizedExpression::Type &type, const mpz_class &value, bool unsized,
+                        const AST::Node::Ptr &where, int base)
+{
+    if(unsized && type.width == 32 && type.is_signed) {
+        return std::make_shared<AST::IntConstN>(10, -1, false, value, where->get_filename(),
+                                                where->get_line());
+    }
+    return ParamValue::to_width(value, type.width, type.is_signed, where, base);
+}
+
+// A negative plain number reads as the negation of a number. Once it is the
+// value of a variable it is an operand of its own: a signed integer, which
+// an unsigned context extends with zeros.
+AST::Node::Ptr as_operand(const AST::Node::Ptr &value)
+{
+    if(value && value->is_node_type(AST::NodeType::IntConstN)) {
+        const auto &number = AST::cast_to<AST::IntConstN>(value);
+        if(number->get_size() < 0 && number->get_value() < 0 &&
+           SizedExpression::bits_of(number->get_value()) < 32) {
+            return ParamValue::to_width(number->get_value(), 32, true, value, 16);
+        }
+    }
+    return value;
+}
+
+} // namespace
 
 AST::Node::Ptr ExpressionEvaluation::evaluate_node(const AST::Node::Ptr node)
 {
@@ -492,7 +686,7 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_node(const AST::Node::Ptr node)
 
 AST::Node::Ptr ExpressionEvaluation::evaluate_assigned(const AST::Node::Ptr &node)
 {
-    return evaluate(node, Context::assigned);
+    return as_operand(evaluate(node, Context::assigned));
 }
 
 AST::Node::Ptr ExpressionEvaluation::evaluate_any_context(const AST::Node::Ptr &node)
@@ -505,16 +699,15 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_node_at(const AST::Node::Ptr &node
 {
     if(node && is_context_operator(node) && width <= max_width) {
         SizedExpression sized(*this);
-        SizedExpression::Type type;
-        if(sized.type_of(node, type)) {
+        SizedExpression::Type own;
+        if(sized.type_of(node, own)) {
+            SizedExpression::Type type = own;
             type.width = std::max(type.width, width);
-            mpz_class value;
-            bool exact = true;
-            if(!sized.value_of(node, type, value, exact)) {
+            SizedExpression::Value value;
+            if(!sized.value_of(node, type, own, value)) {
                 return nullptr;
             }
-            return ParamValue::to_width(value, type.width, type.is_signed, node,
-                                        sized.base_of(node));
+            return constant(type, value.at, sized.has_unsized(), node, sized.base_of(node));
         }
     }
     return evaluate(node, Context::assigned);
@@ -544,18 +737,38 @@ AST::Node::Ptr ExpressionEvaluation::evaluate(const AST::Node::Ptr &node, Contex
         SizedExpression sized(*this);
         SizedExpression::Type type;
         if(sized.type_of(node, type)) {
-            mpz_class value;
-            bool exact = true;
-            if(!sized.value_of(node, type, value, exact)) {
+            SizedExpression::Value value;
+            if(!sized.value_of(node, type, type, value)) {
                 return nullptr;
             }
-            if(exact || context == Context::self) {
-                return ParamValue::to_width(value, type.width, type.is_signed, node,
-                                            sized.base_of(node));
+            const int base = sized.base_of(node);
+            const bool unsized = sized.has_unsized();
+            if(context == Context::self) {
+                return constant(type, value.at, unsized, node, base);
+            }
+            // An expression of the type of an integer becomes the plain
+            // number that computes the same integer in every context.
+            if(unsized && type.width == 32 && type.is_signed && value.congruent &&
+               SizedExpression::bits_of(value.integer) < 32) {
+                return std::make_shared<AST::IntConstN>(10, -1, false, value.integer,
+                                                        node->get_filename(), node->get_line());
+            }
+            if(sized.is_exact(value)) {
+                return constant(type, value.at, unsized, node, base);
             }
             if(context == Context::any) {
                 return nullptr;
             }
+            // Assigned to a destination of an unknown width: the integer
+            // computed, in a constant wide enough to hold it.
+            if(value.congruent) {
+                SizedExpression::Type wide = type;
+                wide.is_signed = type.is_signed || value.integer < 0;
+                wide.width = std::max(type.width, SizedExpression::bits_of(value.integer) +
+                                                      (wide.is_signed ? 1 : 0));
+                return constant(wide, value.integer, false, node, base);
+            }
+            return constant(type, value.at, unsized, node, base);
         }
     }
     return evaluate_grown(node);
@@ -580,7 +793,7 @@ AST::Node::Ptr ExpressionEvaluation::returned(const AST::FunctionCall::Ptr &call
     // An unsized value returned as an integer stays the number it is.
     const auto &number = AST::cast_to<AST::IntConstN>(value);
     if(number->get_size() < 0 && width == 32 && is_signed) {
-        return value;
+        return as_operand(value);
     }
     return ParamValue::to_width(number->get_value(), width, is_signed, call, number->get_base());
 }

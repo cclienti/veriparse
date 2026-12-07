@@ -341,7 +341,7 @@ Core expression evaluator (not a pass — used by other passes).
 
 - Evaluates an expression tree to a constant (`IntConstN` or `FloatConst`) recursively.
 - An expression whose operands are all sized is evaluated at its width and sign (IEEE 1800-2017 §11.6, §11.8; ADR-0027). The entry names the context: `evaluate_node` (self-determined), `evaluate_node_at(width)` (assigned to a destination of that width), `evaluate_any_context` (a constant only when its value is the same in every context), `evaluate_assigned` (assigned to a destination of unknown width).
-- An expression with an unsized operand keeps the exact value: the width of an unsized number is not modelled.
+- An unsized number is a 32-bit operand, signed when it is a plain decimal number (§5.7.1, Table 11-21). An expression of plain numbers is written back as a plain number.
 - Supports a `ReplaceMap` to substitute identifiers with constants.
 - Supports a `FunctionMap` to evaluate function calls.
 - Handles system calls (`$clog2`, `$unsigned`, `$signed`).
