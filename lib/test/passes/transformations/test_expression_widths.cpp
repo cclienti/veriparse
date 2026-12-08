@@ -501,25 +501,74 @@ TEST(PassesTransformation_ExpressionWidths, genvar_type)
     EXPECT_NE(r.verilog.find("assign od[1] = 1'b0;"), std::string::npos) << r.verilog;
 }
 
-// One name declared with two types has no type: it is read as before.
+// One name declared with two types has no type: the integer among them is
+// not held at the width of the other.
 TEST(PassesTransformation_ExpressionWidths, variable_two_types)
 {
     const auto r = resolve("module top(output logic [7:0] n, m);\n"
-                           "  function automatic logic [7:0] f(input int x);\n"
+                           "  initial begin : b0\n"
                            "    logic [3:0] q;\n"
                            "    q = 5;\n"
-                           "    f = q + 8'd1;\n"
-                           "  endfunction\n"
-                           "  function automatic logic [7:0] g(input int x);\n"
-                           "    logic [5:0] q;\n"
-                           "    q = 7;\n"
-                           "    g = q + 8'd1;\n"
-                           "  endfunction\n"
-                           "  assign n = f(0);\n"
-                           "  assign m = g(0);\n"
+                           "    m = q + 8'd1;\n"
+                           "  end\n"
+                           "  initial begin : b1\n"
+                           "    integer q;\n"
+                           "    q = 100;\n"
+                           "    n = q + 8'd1;\n"
+                           "  end\n"
                            "endmodule\n",
                            "top");
     ASSERT_EQ(r.rc, 0) << r.log;
-    EXPECT_NE(r.verilog.find("assign n = 8'd6;"), std::string::npos) << r.verilog;
-    EXPECT_NE(r.verilog.find("assign m = 8'd8;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("m = 32'd6;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("n = 32'd101;"), std::string::npos) << r.verilog;
+}
+
+// A loop variable declared in the header is an integer, whatever else
+// has its name.
+TEST(PassesTransformation_ExpressionWidths, loop_header_variable)
+{
+    const auto r = resolve("module top(input logic [19:0] a, output logic [19:0] y,\n"
+                           "           output logic [3:0] o);\n"
+                           "  logic [3:0] i;\n"
+                           "  assign i = a[3:0];\n"
+                           "  assign o = i;\n"
+                           "  always_comb for (int i = 0; i < 20; i++) y[i] = a[i];\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("y[19] = a[19];"), std::string::npos) << r.verilog;
+}
+
+// A variable too narrow for its bound never leaves the loop: the loop is
+// reported and left as written.
+TEST(PassesTransformation_ExpressionWidths, loop_without_end)
+{
+    const auto r = resolve("module top(input logic [15:0] a, output logic [15:0] y);\n"
+                           "  logic [3:0] k;\n"
+                           "  always_comb for (k = 0; k < 16; k = k + 1) y[k] = a[k];\n"
+                           "endmodule\n",
+                           "top");
+    EXPECT_NE(r.log.find("the loop does not end"), std::string::npos) << r.log;
+    EXPECT_EQ(r.verilog.find("y[0] = a[0];"), std::string::npos) << r.verilog;
+}
+
+// A call in a value assigned is evaluated once: a recursive function
+// stays linear.
+TEST(PassesTransformation_ExpressionWidths, recursive_function_once)
+{
+    const auto r = resolve("module top(output logic [7:0] n);\n"
+                           "  function automatic int f(input int x);\n"
+                           "    int t;\n"
+                           "    if (x == 0) f = 0;\n"
+                           "    else begin\n"
+                           "      t = f(x - 1);\n"
+                           "      f = t + 1;\n"
+                           "    end\n"
+                           "  endfunction\n"
+                           "  localparam P = f(40);\n"
+                           "  assign n = P;\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign n = 40;"), std::string::npos) << r.verilog;
 }

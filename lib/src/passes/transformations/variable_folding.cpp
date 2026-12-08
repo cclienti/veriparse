@@ -84,6 +84,28 @@ std::string lvalue_base_name(AST::Node::Ptr var)
 /// replaced whenever an executed statement folds (Block::replace and
 /// pickup_statements allocate fresh lists), so the list must be re-fetched from
 /// the block, never cached across an execute call.
+// Replace each function call under @p node by its value, when it has one.
+// A call is an operand of its own: its value does not depend on the
+// expression around it.
+void fold_calls(const AST::Node::Ptr &node, const AST::Node::Ptr &parent,
+                ExpressionEvaluation &evaluation)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::FunctionCall)) {
+        const AST::Node::Ptr value = evaluation.evaluate_node(node);
+        if(value && value->is_node_category(AST::NodeType::Constant)) {
+            parent->replace(node, value);
+        }
+        return;
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        fold_calls(child, node, evaluation);
+    }
+}
+
 AST::Block::Ptr make_unroll_block()
 {
     return std::make_shared<AST::Block>(std::make_shared<AST::Node::List>(), "");
@@ -99,6 +121,8 @@ void VariableFolding::set_max_unroll_iterations(unsigned long max_iterations)
 {
     s_max_unroll_iterations = max_iterations;
 }
+
+unsigned long VariableFolding::max_unroll_iterations() { return s_max_unroll_iterations; }
 
 AST::Node::Ptr VariableFolding::get_state(const std::string &var_name, bool &matched)
 {
@@ -642,6 +666,8 @@ AST::Node::Ptr VariableFolding::analyze_rvalue(AST::Rvalue::Ptr rvalue,
     ASTReplace::replace_identifier(AST::to_node(rvalue), m_state_map);
     ExpressionEvaluation evaluation(m_function_map);
     if(type) {
+        // The expression is evaluated twice below: its calls only once.
+        fold_calls(rvalue->get_var(), rvalue, evaluation);
         // The variable holds the value at its own width and sign (IEEE
         // 1800-2017 §10.7, §11.8.1). The statement keeps the constant that
         // reads the same in every context, when there is one.
