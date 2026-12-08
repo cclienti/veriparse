@@ -286,6 +286,13 @@ LoopUnrolling::LoopUnrolling(Analysis::UniqueDeclaration::IdentifierSet pre_decl
     m_scope_declared = std::move(pre_declared);
 }
 
+int LoopUnrolling::run(AST::Node::Ptr node)
+{
+    m_types.clear();
+    m_types.collect(node);
+    return process(node, nullptr);
+}
+
 int LoopUnrolling::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 {
     int ret;
@@ -742,16 +749,31 @@ LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Pt
         return nullptr;
     }
 
+    // The loop variable holds each value at its declared width and sign.
+    // When its type is not known it is taken as an integer.
+    const DeclaredTypes::Type *type = m_types.find(loop_pre_lvalue);
+    const auto assigned = [this, type](const ExpressionEvaluation::ReplaceMap &replace_map,
+                                       const AST::Node::Ptr &rvalue) {
+        ExpressionEvaluation evaluation(replace_map, m_function_map);
+        return type ? DeclaredTypes::held(evaluation.evaluate_node_at(rvalue, type->width), *type)
+                    : evaluation.evaluate_assigned(rvalue);
+    };
+
     // `i = '0` starts at zero whatever the width of i (IEEE 1800-2017
     // §5.7.1); '1, 'x and 'z depend on that width, unknown here.
     const auto pre_rvalue = LoopUnrolling::get_cond_rvalue(pre_subst);
-    AST::Node::Ptr loop_pre_rvalue =
-        (pre_rvalue && pre_rvalue->is_node_type(AST::NodeType::UnbasedUnsizedConst) &&
-         AST::cast_to<AST::UnbasedUnsizedConst>(pre_rvalue)->get_value() ==
-             AST::UnbasedUnsizedConst::ValueEnum::ZERO)
-            ? std::make_shared<AST::IntConstN>(10, -1, false, mpz_class(0),
-                                               pre_rvalue->get_filename(), pre_rvalue->get_line())
-            : ExpressionEvaluation(m_function_map).evaluate_assigned(pre_rvalue);
+    AST::Node::Ptr loop_pre_rvalue;
+    if(pre_rvalue && pre_rvalue->is_node_type(AST::NodeType::UnbasedUnsizedConst) &&
+       AST::cast_to<AST::UnbasedUnsizedConst>(pre_rvalue)->get_value() ==
+           AST::UnbasedUnsizedConst::ValueEnum::ZERO) {
+        loop_pre_rvalue = std::make_shared<AST::IntConstN>(
+            10, -1, false, mpz_class(0), pre_rvalue->get_filename(), pre_rvalue->get_line());
+        if(type) {
+            loop_pre_rvalue = DeclaredTypes::held(loop_pre_rvalue, *type);
+        }
+    } else {
+        loop_pre_rvalue = assigned(ExpressionEvaluation::ReplaceMap(), pre_rvalue);
+    }
     if(!loop_pre_rvalue) {
         LOG_WARNING_N(for_node) << "pre-condition rvalue is not constant, could not unroll loop";
         return nullptr;
@@ -792,8 +814,7 @@ LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Pt
 
         if(cond) {
             range->second.push_back(replace_map[loop_pre_lvalue]);
-            AST::Node::Ptr eval = ExpressionEvaluation(replace_map, m_function_map)
-                                      .evaluate_assigned(loop_post_rvalue);
+            AST::Node::Ptr eval = assigned(replace_map, loop_post_rvalue);
             if(!eval) {
                 LOG_WARNING_N(for_node) << "could not evaluate post-condition, loop not unrolled";
                 return nullptr;

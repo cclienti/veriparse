@@ -3,6 +3,7 @@
 #ifndef VERIPARSE_PASSES_TRANSFORMATIONS_LOOP_UNROLLING
 #define VERIPARSE_PASSES_TRANSFORMATIONS_LOOP_UNROLLING
 
+#include <veriparse/passes/transformations/declared_types.hpp>
 #include <veriparse/passes/transformations/transformation_base.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
 #include <veriparse/passes/analysis/unique_declaration.hpp>
@@ -48,6 +49,11 @@ public:
     /// a re-run scoped to one process must still avoid the module's
     /// declarations (ADR-0014 §7.4).
     explicit LoopUnrolling(Analysis::UniqueDeclaration::IdentifierSet pre_declared);
+
+    /**
+     * @return zero on success
+     */
+    virtual int run(AST::Node::Ptr node) override;
 
 private:
     /**
@@ -169,6 +175,7 @@ private:
 
 private:
     Analysis::UniqueDeclaration::IdentifierSet m_scope_declared;
+    DeclaredTypes m_types;
     ScopeMap m_scope_map;
 
     /// Scope paths of blocks that stand outside every unrolled loop: they

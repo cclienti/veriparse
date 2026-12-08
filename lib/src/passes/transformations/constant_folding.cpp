@@ -116,53 +116,9 @@ ConstantFolding::ConstantFolding(const FunctionMap &function_map) : m_function_m
 
 int ConstantFolding::run(AST::Node::Ptr node)
 {
-    m_widths.clear();
-    m_ambiguous.clear();
-    collect_widths(node);
+    m_types.clear();
+    m_types.collect(node);
     return process(node, nullptr);
-}
-
-void ConstantFolding::collect_widths(const AST::Node::Ptr &node)
-{
-    if(!node) {
-        return;
-    }
-    if(node->is_node_category(AST::NodeType::Declaration)) {
-        const auto &decl = AST::cast_to<AST::Declaration>(node);
-        const std::string &name = decl->get_name();
-        // Two declarations of one name are in two scopes: which one a
-        // reference binds to is not known here.
-        if(m_ambiguous.count(name) != 0 || m_widths.erase(name) != 0) {
-            m_ambiguous.insert(name);
-        } else if(node->is_node_category(AST::NodeType::Var) ||
-                  node->is_node_category(AST::NodeType::Net)) {
-            std::uint64_t width = 0;
-            bool is_signed = false;
-            const bool unpacked = decl->get_unpacked_dims() && !decl->get_unpacked_dims()->empty();
-            if(!unpacked && decl->get_type() &&
-               UnbasedUnsized::type_width(decl->get_type(), width, is_signed) && width != 0) {
-                m_widths.emplace(name, width);
-            } else {
-                m_ambiguous.insert(name);
-            }
-        } else {
-            m_ambiguous.insert(name);
-        }
-    }
-    // A function names its return variable, of another width.
-    if(node->is_node_type(AST::NodeType::Function)) {
-        const std::string &name = AST::cast_to<AST::Function>(node)->get_name();
-        m_widths.erase(name);
-        m_ambiguous.insert(name);
-    } else if(node->is_node_type(AST::NodeType::Task)) {
-        const std::string &name = AST::cast_to<AST::Task>(node)->get_name();
-        m_widths.erase(name);
-        m_ambiguous.insert(name);
-    }
-    const AST::Node::ListPtr children = node->get_children();
-    for(const AST::Node::Ptr &child : *children) {
-        collect_widths(child);
-    }
 }
 
 bool ConstantFolding::destination_width(const AST::Lvalue::Ptr &lvalue, std::uint64_t &width) const
@@ -175,11 +131,11 @@ bool ConstantFolding::destination_width(const AST::Lvalue::Ptr &lvalue, std::uin
     if(identifier->get_hier() || identifier->get_scope()) {
         return false;
     }
-    const auto known = m_widths.find(identifier->get_name());
-    if(known == m_widths.end()) {
+    const DeclaredTypes::Type *known = m_types.find(identifier->get_name());
+    if(!known) {
         return false;
     }
-    width = known->second;
+    width = known->width;
     return true;
 }
 
@@ -217,12 +173,13 @@ int ConstantFolding::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         }
     } else if(node->is_node_category(AST::NodeType::Var) ||
               node->is_node_category(AST::NodeType::Net)) {
-        const auto known = m_widths.find(AST::cast_to<AST::Declaration>(node)->get_name());
-        if(known != m_widths.end()) {
+        const DeclaredTypes::Type *known =
+            m_types.find(AST::cast_to<AST::Declaration>(node)->get_name());
+        if(known) {
             fold_assigned(node->is_node_category(AST::NodeType::Var)
                               ? AST::cast_to<AST::Var>(node)->get_init()
                               : AST::cast_to<AST::Net>(node)->get_cont_assign(),
-                          known->second);
+                          known->width);
         }
     }
 

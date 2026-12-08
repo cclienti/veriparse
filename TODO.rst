@@ -30,9 +30,6 @@ Functional
    parameters/types/sibling subroutines (closure), and modport
    ``import``/``export`` prototypes.
 
-#. 2020-05-01: In variable folding, the state map should store not only the node value but also the
-   dimension of the variable to properly slice results.
-
 #. 2019-02-19: Obfucate module instance name
 
 #. 2019-02-05: Improved rendering of unnamed ports/parameter instance in verilog generator (put everything on a line).
@@ -65,8 +62,9 @@ Functional
    must be added to both passes.
 
 #. 2026-12-06: [passes] ``ConstantFolding`` uses the width of an assignment's destination only for
-   a whole variable declared once, and ``VariableFolding`` does not record the declared width of a
-   variable (ADR-0027 §5).
+   a whole variable, and ``VariableFolding`` and ``LoopUnrolling`` know the type of a variable only
+   when every declaration of its name gives the same one: there is no symbol table with scopes
+   (ADR-0027 §5).
 
 #. 2026-12-06: [passes] Names in unrolled loops (ADR-0025 §6). Three cases are refused today with a
    clear error: a named block inside an unrolled loop (``for … begin : gl always_comb begin : pb``,

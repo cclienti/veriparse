@@ -441,3 +441,85 @@ TEST(PassesTransformation_ExpressionWidths, loop_scope_name)
     EXPECT_EQ(r.verilog.find("_i_32"), std::string::npos) << r.verilog;
     EXPECT_EQ(r.verilog.find("_i_'"), std::string::npos) << r.verilog;
 }
+
+// A variable holds a value at its declared width and sign, not at the
+// width of the number assigned.
+TEST(PassesTransformation_ExpressionWidths, variable_declared_type)
+{
+    const auto r = resolve("module top(output logic c0, output logic [63:0] s,\n"
+                           "           output logic [7:0] n, output logic [3:0] w);\n"
+                           "  function automatic logic f0(input int x);\n"
+                           "    logic [63:0] v;\n"
+                           "    v = 'h10;\n"
+                           "    f0 = (v - 17) > 0;\n"
+                           "  endfunction\n"
+                           "  function automatic logic [63:0] f1(input int x);\n"
+                           "    logic signed [63:0] m;\n"
+                           "    m = -1;\n"
+                           "    f1 = 64'd0 + m;\n"
+                           "  endfunction\n"
+                           "  function automatic logic [7:0] f2(input int x);\n"
+                           "    logic [3:0] q;\n"
+                           "    q = 300;\n"
+                           "    f2 = q + 8'd0;\n"
+                           "  endfunction\n"
+                           "  function automatic logic [3:0] f3(input int x);\n"
+                           "    logic [3:0] k;\n"
+                           "    f3 = 0;\n"
+                           "    for (k = 4'd14; k != 4'd2; k = k + 1) f3 = f3 + 1;\n"
+                           "  endfunction\n"
+                           "  assign c0 = f0(0);\n"
+                           "  assign s = f1(0);\n"
+                           "  assign n = f2(0);\n"
+                           "  assign w = f3(0);\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    // An unsigned 64-bit variable: 16 - 17 does not go below zero.
+    EXPECT_NE(r.verilog.find("assign c0 = 1'b1;"), std::string::npos) << r.verilog;
+    // -1 in 64 signed bits is all ones.
+    EXPECT_NE(r.verilog.find("assign s = 64'd18446744073709551615;"), std::string::npos)
+        << r.verilog;
+    // 300 in four bits is 12.
+    EXPECT_NE(r.verilog.find("assign n = 8'd12;"), std::string::npos) << r.verilog;
+    // A 4-bit loop variable wraps: 14, 15, 0, 1.
+    EXPECT_NE(r.verilog.find("assign w = 4'd4;"), std::string::npos) << r.verilog;
+}
+
+// A genvar is a signed integer whatever the number it starts from.
+TEST(PassesTransformation_ExpressionWidths, genvar_type)
+{
+    const auto r = resolve("module top(output logic [1:0] od);\n"
+                           "  genvar i;\n"
+                           "  for (i = 'd0; i < 'd2; i = i + 'd1) begin : g\n"
+                           "    assign od[i] = (i - 1) < 0;\n"
+                           "  end\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign od[0] = 1'b1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign od[1] = 1'b0;"), std::string::npos) << r.verilog;
+}
+
+// One name declared with two types has no type: it is read as before.
+TEST(PassesTransformation_ExpressionWidths, variable_two_types)
+{
+    const auto r = resolve("module top(output logic [7:0] n, m);\n"
+                           "  function automatic logic [7:0] f(input int x);\n"
+                           "    logic [3:0] q;\n"
+                           "    q = 5;\n"
+                           "    f = q + 8'd1;\n"
+                           "  endfunction\n"
+                           "  function automatic logic [7:0] g(input int x);\n"
+                           "    logic [5:0] q;\n"
+                           "    q = 7;\n"
+                           "    g = q + 8'd1;\n"
+                           "  endfunction\n"
+                           "  assign n = f(0);\n"
+                           "  assign m = g(0);\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign n = 8'd6;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign m = 8'd8;"), std::string::npos) << r.verilog;
+}

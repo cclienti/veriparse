@@ -112,6 +112,26 @@ AST::Node::Ptr VariableFolding::get_state(const std::string &var_name, bool &mat
     return nullptr;
 }
 
+int VariableFolding::run(AST::Node::Ptr node)
+{
+    m_types.clear();
+    m_types.collect(node);
+    return process(node, nullptr);
+}
+
+const DeclaredTypes::Type *VariableFolding::written_type(const AST::Lvalue::Ptr &lvalue) const
+{
+    const AST::Node::Ptr var = lvalue ? lvalue->get_var() : nullptr;
+    if(!var || !var->is_node_type(AST::NodeType::Identifier)) {
+        return nullptr;
+    }
+    const auto &identifier = AST::cast_to<AST::Identifier>(var);
+    if(identifier->get_hier() || identifier->get_scope()) {
+        return nullptr;
+    }
+    return m_types.find(identifier->get_name());
+}
+
 int VariableFolding::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 {
     if(node && node->is_node_type(AST::NodeType::Initial)) {
@@ -254,12 +274,14 @@ int VariableFolding::execute_blocking_substitution(AST::BlockingSubstitution::Pt
                        << " = " << Generators::VerilogGenerator().render(subst->get_right()) << "]";
 
     const std::string lvalue_str = fold_lvalue_indices(subst->get_left());
-    const AST::Node::Ptr const_node = analyze_rvalue(subst->get_right());
+    AST::Node::Ptr written;
+    const AST::Node::Ptr const_node =
+        analyze_rvalue(subst->get_right(), written_type(subst->get_left()), &written);
 
     if(const_node) {
         LOG_DEBUG_N(subst) << "evaluated to [" << lvalue_str << " = "
                            << Generators::VerilogGenerator().render(const_node) << "]";
-        subst->get_right()->set_var(const_node);
+        subst->get_right()->set_var(written);
     }
 
     // A hierarchical lvalue (u1.sig, p.field, p.field[3]) writes a signal in
@@ -613,11 +635,30 @@ int VariableFolding::execute_call(AST::Node::Ptr node)
     return 0;
 }
 
-AST::Node::Ptr VariableFolding::analyze_rvalue(AST::Rvalue::Ptr rvalue)
+AST::Node::Ptr VariableFolding::analyze_rvalue(AST::Rvalue::Ptr rvalue,
+                                               const DeclaredTypes::Type *type,
+                                               AST::Node::Ptr *written)
 {
-    // The value is assigned to a variable whose width is not known here.
     ASTReplace::replace_identifier(AST::to_node(rvalue), m_state_map);
-    return ExpressionEvaluation(m_function_map).evaluate_assigned(rvalue->get_var());
+    ExpressionEvaluation evaluation(m_function_map);
+    if(type) {
+        // The variable holds the value at its own width and sign (IEEE
+        // 1800-2017 §10.7, §11.8.1). The statement keeps the constant that
+        // reads the same in every context, when there is one.
+        const AST::Node::Ptr held =
+            DeclaredTypes::held(evaluation.evaluate_node_at(rvalue->get_var(), type->width), *type);
+        if(written && held) {
+            const AST::Node::Ptr plain = evaluation.evaluate_any_context(rvalue->get_var());
+            *written = plain ? plain : held;
+        }
+        return held;
+    }
+    // The type of the variable is not known: it is taken as an integer.
+    const AST::Node::Ptr value = evaluation.evaluate_assigned(rvalue->get_var());
+    if(written) {
+        *written = value;
+    }
+    return value;
 }
 
 std::string VariableFolding::fold_lvalue_indices(AST::Lvalue::Ptr lvalue)
