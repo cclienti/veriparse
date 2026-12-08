@@ -59,6 +59,16 @@ void DeclaredTypes::collect(const AST::Node::Ptr &node)
     } else if(node->is_node_type(AST::NodeType::Genvar)) {
         // A genvar is an integer (IEEE 1800-2017 §27.4).
         record(AST::cast_to<AST::Genvar>(node)->get_name(), Type{32, true});
+    } else if(node->is_node_type(AST::NodeType::ForStatement)) {
+        // A loop variable declared in the header (`for (int i = 0; ...)`)
+        // has no declaration node: it is an integer, as a genvar is.
+        const auto &loop = AST::cast_to<AST::ForStatement>(node);
+        const AST::BlockingSubstitution::Ptr pre = loop->get_pre();
+        const AST::Node::Ptr var = pre && pre->get_left() ? pre->get_left()->get_var() : nullptr;
+        if(loop->get_var_decl() != AST::ForStatement::Var_declEnum::NONE && var &&
+           var->is_node_type(AST::NodeType::Identifier)) {
+            record(AST::cast_to<AST::Identifier>(var)->get_name(), Type{32, true});
+        }
     } else if(node->is_node_type(AST::NodeType::Function)) {
         // A function names its return variable, of another type.
         exclude(AST::cast_to<AST::Function>(node)->get_name());

@@ -5,6 +5,7 @@
 #include <veriparse/passes/transformations/jump_helpers.hpp>
 #include <veriparse/passes/transformations/annotate_declaration.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
+#include <veriparse/passes/transformations/variable_folding.hpp>
 #include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/logger/logger.hpp>
 
@@ -751,7 +752,11 @@ LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Pt
 
     // The loop variable holds each value at its declared width and sign.
     // When its type is not known it is taken as an integer.
-    const DeclaredTypes::Type *type = m_types.find(loop_pre_lvalue);
+    // A hierarchical name designates a variable of another scope.
+    const auto &loop_identifier = AST::cast_to<AST::Identifier>(pre_subst->get_left()->get_var());
+    const DeclaredTypes::Type *type = (loop_identifier->get_hier() || loop_identifier->get_scope())
+                                          ? nullptr
+                                          : m_types.find(loop_pre_lvalue);
     const auto assigned = [this, type](const ExpressionEvaluation::ReplaceMap &replace_map,
                                        const AST::Node::Ptr &rvalue) {
         ExpressionEvaluation evaluation(replace_map, m_function_map);
@@ -791,7 +796,29 @@ LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Pt
     RangePtr range = std::make_shared<Range>();
     range->first = loop_pre_lvalue;
 
+    // The values the loop variable took. The condition and the step read
+    // nothing else that changes: a value seen twice is a loop without end,
+    // as a variable too narrow for its bound makes one (`reg [3:0] k`
+    // with `k < 16`).
+    std::set<mpz_class> seen;
+
     while(true) {
+        const AST::Constant::Ptr &current = replace_map[loop_pre_lvalue];
+        if(current->is_node_type(AST::NodeType::IntConstN)) {
+            const mpz_class &value = AST::cast_to<AST::IntConstN>(current)->get_value();
+            if(!seen.insert(value).second) {
+                LOG_WARNING_N(for_node)
+                    << "the loop variable '" << loop_pre_lvalue << "' takes the value "
+                    << value.str() << " twice: the loop does not end, it is left intact";
+                return nullptr;
+            }
+        }
+        if(range->second.size() >= VariableFolding::max_unroll_iterations()) {
+            LOG_WARNING_N(for_node)
+                << "loop exceeded the unroll limit (non-terminating?); leaving it intact";
+            return nullptr;
+        }
+
         AST::Node::Ptr cond_eval =
             ExpressionEvaluation(replace_map, m_function_map).evaluate_node(loop_cond);
         if(!cond_eval) {

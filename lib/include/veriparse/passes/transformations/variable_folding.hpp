@@ -58,6 +58,9 @@ public:
      */
     static void set_max_unroll_iterations(unsigned long max_iterations);
 
+    /// The cap on unrolled loop iterations.
+    static unsigned long max_unroll_iterations();
+
 private:
     /**
      * @brief Non-local control-flow state produced by a jump statement (§12.8),
