@@ -7,6 +7,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <veriparse/passes/transformations/declared_types.hpp>
 #include <veriparse/passes/transformations/transformation_base.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/AST/nodes.hpp>
@@ -39,12 +40,6 @@ private:
     virtual int process(AST::Node::Ptr node, AST::Node::Ptr parent) override;
 
     /**
-     * Record the width of the variables and nets declared under @p node
-     * with a constant width, each under its name.
-     */
-    void collect_widths(const AST::Node::Ptr &node);
-
-    /**
      * Fold the source of an assignment to a destination whose width is
      * known: it is evaluated at the wider of the two widths.
      */
@@ -58,9 +53,7 @@ private:
 
 private:
     FunctionMap m_function_map;
-    /// Name → width. A name declared more than once has no entry.
-    std::map<std::string, std::uint64_t> m_widths;
-    std::set<std::string> m_ambiguous;
+    DeclaredTypes m_types;
 };
 
 } // namespace Transformations

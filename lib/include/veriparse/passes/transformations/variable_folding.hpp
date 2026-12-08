@@ -4,6 +4,7 @@
 #define VERIPARSE_PASSES_TRANSFORMATIONS_VARIABLE_FOLDING
 
 #include <veriparse/passes/analysis/module.hpp>
+#include <veriparse/passes/transformations/declared_types.hpp>
 #include <veriparse/passes/transformations/transformation_base.hpp>
 #include <veriparse/AST/nodes.hpp>
 #include <string>
@@ -25,6 +26,11 @@ public:
     VariableFolding() = default;
 
     VariableFolding(const FunctionMap &function_map);
+
+    /**
+     * @return zero on success
+     */
+    virtual int run(AST::Node::Ptr node) override;
 
     AST::Node::Ptr get_state(const std::string &var_name, bool &matched);
 
@@ -211,9 +217,20 @@ private:
      * state. Return the constant value. The given rvalue is
      * updated with the node created using the rvalue result.
      *
+     * @param type the declared type of the variable assigned, when the
+     * variable is written whole and its type is known
+     * @param written receives the constant to write in the statement
      * @return constant value on success, else nullptr
      */
-    virtual AST::Node::Ptr analyze_rvalue(AST::Rvalue::Ptr rvalue);
+    virtual AST::Node::Ptr analyze_rvalue(AST::Rvalue::Ptr rvalue,
+                                          const DeclaredTypes::Type *type = nullptr,
+                                          AST::Node::Ptr *written = nullptr);
+
+    /**
+     * @return the declared type of the variable @p lvalue writes whole, or
+     * nullptr when it writes a part of it or the type is not known
+     */
+    const DeclaredTypes::Type *written_type(const AST::Lvalue::Ptr &lvalue) const;
 
     /**
      * @brief Resolve in place the indices of a pointer/part-select lvalue using
@@ -233,6 +250,7 @@ private:
 
 private:
     StateMap m_state_map;
+    DeclaredTypes m_types;
     FunctionMap m_function_map;
     Flow m_flow = Flow::Normal;
     std::string m_return_target;

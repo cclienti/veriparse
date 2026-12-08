@@ -265,6 +265,7 @@ parent, but only once nothing inside it still needs elaborating.
 Statically unrolls `for` loops whose bounds and step are constant, and
 `repeat (N)` loops whose count folds to a constant.
 
+- The loop variable holds each value at its declared width and sign (`DeclaredTypes`, ADR-0027 §3): a genvar is a signed integer, a 4-bit variable wraps.
 - Evaluates loop bounds and `repeat` counts via `ExpressionEvaluation`; a
   loop whose bounds, condition or count does not fold is warned about and
   left intact rather than partially unrolled.
@@ -327,6 +328,7 @@ Declares a `localparam` for the constant a select is left applied to (ADR-0026 �
 Propagates constant values of local variables through a procedural block.
 
 - Maintains a `StateMap` (variable name → current constant value).
+- A variable holds a value at its declared width and sign (`DeclaredTypes`, ADR-0027 §3); a variable whose type is not known is taken as an integer.
 - Replaces rvalues with their folded constant when the state is known.
 - Handles `if`, `for`, `while`, `repeat` statements. No `case` form is folded.
 - Jump-aware (ADR-0005): `break`, `continue` and `return` set an interpreter

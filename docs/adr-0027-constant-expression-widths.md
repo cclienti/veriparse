@@ -104,7 +104,7 @@ How the passes use them:
 - **`ConstantFolding`** looks at where the expression stands. In a
   self-determined position it folds. As the source of an assignment, or
   the initial value of a declaration, whose destination is a whole
-  variable or net of constant width declared once under the node folded,
+  variable or net of constant width declared under the node folded with one type (`DeclaredTypes`),
   it folds at the wider width. Anywhere else it folds only a constant
   valid in every context, and leaves the rest as written:
 
@@ -127,9 +127,22 @@ How the passes use them:
   `case (3'd7 + 3'd1) 4'd8:` matches.
 
 - **`VariableFolding`** and the bounds of **`LoopUnrolling`** assign to
-  variables whose width they do not record: they use `evaluate_assigned`
-  for the value assigned, as do the arguments of a function call, and the
-  self-determined entry for conditions and counts.
+  variables. `DeclaredTypes` gives them the width and the sign each
+  variable, net and genvar is declared with, as it gives `ConstantFolding`
+  the width of a destination: the value assigned is evaluated at the wider
+  of its width and the variable's, then held at the variable's width and
+  sign (§10.7). `logic [3:0] q; q = 300;` holds 12; a 64-bit signed
+  variable given -1 holds 64 ones; a genvar is a signed integer whatever
+  the number it starts from (§27.4). The statement itself keeps the
+  constant that reads the same in every context when there is one
+  (`q = 300`).
+
+  `DeclaredTypes` has no scope. A name has a type when every declaration
+  of that name gives the same one, so the type holds whichever declaration
+  a reference binds to. Without a type (two declarations that differ, an
+  array, a name that is also a function), the variable is taken as an
+  integer: `evaluate_assigned`, as the arguments of a function call.
+  Conditions and counts use the self-determined entry.
 
 ## 4. Decision 3 — an unsized number is a 32-bit operand
 
@@ -190,11 +203,8 @@ An expression with a real operand is evaluated with the former operators.
 | a `case` mixing signed and unsigned among its expression and items | each is extended with its own sign, where the standard makes them all unsigned | give `evaluate_node_at` the sign of the context |
 | the operand of a type cast (`int'(4'd15 + 4'd1)`) | folded only when it has one value in every context | evaluate it at the width of the type |
 | an unsized number wider than 32 bits (`'h1_0000_0000`, `4294967296`) | as wide as it needs, as Icarus and Verilator do; the standard only says "at least 32" | — |
-| a negative value given to a variable of more than 32 bits by `VariableFolding` or a loop | kept as a 32-bit signed operand | record the declared width in the state map |
-| an unsized number given to a variable that is not an integer (`reg [63:0] v; v = 'h10;`) | the variable is read as the signed integer 16; a number that does not fit an integer (`'hffffffff`) is kept unsigned, also in an integer | record the declared type in the state map |
-| a loop variable given a sized value (`i = 'd0`, `i + 32'd1`) | keeps the type of that value, unsigned, where a genvar is a signed integer | record the declared type in the state map |
+| a variable whose type is not known to `VariableFolding` or a loop: declared with two different types under the node the pass runs on, an array, the return variable of a function | taken as an integer: a negative value is a 32-bit signed operand, a number written with a base is read signed | a symbol table with scopes |
 | an assignment to a part of a variable, to a concatenation, to a name declared in two scopes, or through a hierarchical name | the destination width is not used: only a constant valid in every context is folded | a symbol table in `ConstantFolding` |
-| a variable folded by `VariableFolding` keeps the width of the value assigned, not of the variable | unchanged (`TODO.rst`, 2020-05-01) | record the declared width in the state map |
 | `x` and `z` digits | not evaluated, as before | — |
 | a real operand | evaluated as before | — |
 
@@ -205,7 +215,8 @@ An expression with a real operand is evaluated with the former operators.
   `size_cast`, `case_width`, `function_return_width`, `unsized_width`,
   `unsized_any_context`, `negative_parameter`, `unsized_base`,
   `integer_holder`, `lowest_integer`, `position_with_base`,
-  `loop_scope_name`.
+  `loop_scope_name`, `variable_declared_type`, `genvar_type`,
+  `variable_two_types`.
 - `test_expression_operators`: `UnaryLogicalNot` (one unsigned bit),
   `NoConstantValue`.
 - Checked once against Icarus Verilog: 2000 random sized expressions, each
