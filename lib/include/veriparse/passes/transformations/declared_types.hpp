@@ -53,8 +53,10 @@ public:
     /**
      * The constant a variable of @p type holds once assigned @p value: a
      * plain number for an integer that is not negative, the sized constant
-     * otherwise. A value that is not an integer constant is returned as it
-     * is.
+     * otherwise. A real value is rounded to an integer first.
+     *
+     * @return @p value itself when it is no number, nullptr when it has
+     * no integer value (infinite, not a number)
      */
     static AST::Node::Ptr held(const AST::Node::Ptr &value, const Type &type);
 

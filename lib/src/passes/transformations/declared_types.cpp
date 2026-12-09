@@ -3,6 +3,7 @@
 #include <veriparse/passes/transformations/declared_types.hpp>
 #include <veriparse/passes/transformations/param_value.hpp>
 #include <veriparse/passes/transformations/unbased_unsized.hpp>
+#include <cmath>
 
 namespace Veriparse
 {
@@ -89,12 +90,28 @@ const DeclaredTypes::Type *DeclaredTypes::find(const std::string &name) const
 
 AST::Node::Ptr DeclaredTypes::held(const AST::Node::Ptr &value, const Type &type)
 {
-    if(!value || !value->is_node_type(AST::NodeType::IntConstN)) {
+    if(!value) {
         return value;
     }
-    const auto &number = AST::cast_to<AST::IntConstN>(value);
-    const AST::IntConstN::Ptr sized = ParamValue::to_width(
-        number->get_value(), type.width, type.is_signed, value, number->get_base());
+    mpz_class integer;
+    int base = 10;
+    if(value->is_node_type(AST::NodeType::IntConstN)) {
+        const auto &number = AST::cast_to<AST::IntConstN>(value);
+        integer = number->get_value();
+        base = number->get_base();
+    } else if(value->is_node_type(AST::NodeType::FloatConst)) {
+        // A real assigned to an integral variable is rounded to the nearest
+        // integer, away from zero on a tie (IEEE 1800-2017 §6.12.1).
+        const double real = AST::cast_to<AST::FloatConst>(value)->get_value();
+        if(!std::isfinite(real)) {
+            return nullptr;
+        }
+        integer = mpz_class(std::round(real));
+    } else {
+        return value;
+    }
+    const AST::IntConstN::Ptr sized =
+        ParamValue::to_width(integer, type.width, type.is_signed, value, base);
     if(!sized) {
         return value;
     }
