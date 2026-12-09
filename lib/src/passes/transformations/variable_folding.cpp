@@ -80,10 +80,6 @@ std::string lvalue_base_name(AST::Node::Ptr var)
     return std::string();
 }
 
-/// Temporary block accumulating the unrolled statements. Its inner list is
-/// replaced whenever an executed statement folds (Block::replace and
-/// pickup_statements allocate fresh lists), so the list must be re-fetched from
-/// the block, never cached across an execute call.
 // Replace each function call under @p node by its value, when it has one.
 // A call is an operand of its own: its value does not depend on the
 // expression around it.
@@ -106,6 +102,10 @@ void fold_calls(const AST::Node::Ptr &node, const AST::Node::Ptr &parent,
     }
 }
 
+/// Temporary block accumulating the unrolled statements. Its inner list is
+/// replaced whenever an executed statement folds (Block::replace and
+/// pickup_statements allocate fresh lists), so the list must be re-fetched from
+/// the block, never cached across an execute call.
 AST::Block::Ptr make_unroll_block()
 {
     return std::make_shared<AST::Block>(std::make_shared<AST::Node::List>(), "");
@@ -121,8 +121,6 @@ void VariableFolding::set_max_unroll_iterations(unsigned long max_iterations)
 {
     s_max_unroll_iterations = max_iterations;
 }
-
-unsigned long VariableFolding::max_unroll_iterations() { return s_max_unroll_iterations; }
 
 AST::Node::Ptr VariableFolding::get_state(const std::string &var_name, bool &matched)
 {
@@ -665,16 +663,18 @@ AST::Node::Ptr VariableFolding::analyze_rvalue(AST::Rvalue::Ptr rvalue,
 {
     ASTReplace::replace_identifier(AST::to_node(rvalue), m_state_map);
     ExpressionEvaluation evaluation(m_function_map);
-    if(type) {
-        // The expression is evaluated twice below: its calls only once.
-        fold_calls(rvalue->get_var(), rvalue, evaluation);
+    if(type && rvalue->get_var()) {
+        // The expression is evaluated twice below: its calls only once, in
+        // a copy, so that a statement that does not fold stays as written.
+        const AST::Rvalue::Ptr copy = AST::cast_to<AST::Rvalue>(rvalue->clone());
+        fold_calls(copy->get_var(), copy, evaluation);
         // The variable holds the value at its own width and sign (IEEE
         // 1800-2017 §10.7, §11.8.1). The statement keeps the constant that
         // reads the same in every context, when there is one.
         const AST::Node::Ptr held =
-            DeclaredTypes::held(evaluation.evaluate_node_at(rvalue->get_var(), type->width), *type);
+            DeclaredTypes::held(evaluation.evaluate_node_at(copy->get_var(), type->width), *type);
         if(written && held) {
-            const AST::Node::Ptr plain = evaluation.evaluate_any_context(rvalue->get_var());
+            const AST::Node::Ptr plain = evaluation.evaluate_any_context(copy->get_var());
             *written = plain ? plain : held;
         }
         return held;

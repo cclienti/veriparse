@@ -5,7 +5,6 @@
 #include <veriparse/passes/transformations/jump_helpers.hpp>
 #include <veriparse/passes/transformations/annotate_declaration.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
-#include <veriparse/passes/transformations/variable_folding.hpp>
 #include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/logger/logger.hpp>
 
@@ -23,6 +22,10 @@ namespace Transformations
 namespace
 {
 using Range = std::pair<std::string, std::vector<AST::Node::Ptr>>;
+
+// More iterations than a loop that ends is unrolled to: past them the loop
+// is taken as one without end.
+constexpr std::size_t max_iterations = std::size_t(1) << 22;
 
 // The value of the loop variable in an iteration, as an index: `g[3]`,
 // whatever the size and the base of the constant that holds it.
@@ -485,6 +488,9 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
                 annotate.set_search_replace("^.*$", replace);
                 AST::Block::Ptr block = std::make_shared<AST::Block>(stmts_copy, "");
                 annotate.run(block);
+                // The declarations of the body have a name of their own in
+                // each iteration: a loop nested in it finds their type.
+                m_types.collect(block);
 
                 if(unroll_iteration(node, stmts_copy, src_scope, scope_state, dest_scope,
                                     unrolled_stmts, arm)) {
@@ -813,12 +819,6 @@ LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Pt
                 return nullptr;
             }
         }
-        if(range->second.size() >= VariableFolding::max_unroll_iterations()) {
-            LOG_WARNING_N(for_node)
-                << "loop exceeded the unroll limit (non-terminating?); leaving it intact";
-            return nullptr;
-        }
-
         AST::Node::Ptr cond_eval =
             ExpressionEvaluation(replace_map, m_function_map).evaluate_node(loop_cond);
         if(!cond_eval) {
@@ -840,6 +840,11 @@ LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Pt
         }
 
         if(cond) {
+            if(range->second.size() >= max_iterations) {
+                LOG_WARNING_N(for_node)
+                    << "loop exceeded the unroll limit (non-terminating?); leaving it intact";
+                return nullptr;
+            }
             range->second.push_back(replace_map[loop_pre_lvalue]);
             AST::Node::Ptr eval = assigned(replace_map, loop_post_rvalue);
             if(!eval) {

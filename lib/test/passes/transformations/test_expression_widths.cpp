@@ -572,3 +572,46 @@ TEST(PassesTransformation_ExpressionWidths, recursive_function_once)
     ASSERT_EQ(r.rc, 0) << r.log;
     EXPECT_NE(r.verilog.find("assign n = 40;"), std::string::npos) << r.verilog;
 }
+
+// A declaration in an unrolled body has a name of its own in each
+// iteration: a loop nested there still finds its type.
+TEST(PassesTransformation_ExpressionWidths, nested_loop_variable_type)
+{
+    const auto r = resolve("module top(input logic [15:0] a, output logic [15:0] y);\n"
+                           "  for (genvar i = 0; i < 1; i++) begin : g\n"
+                           "    logic [3:0] j;\n"
+                           "    always_comb begin\n"
+                           "      y = '0;\n"
+                           "      for (j = 4'd14; j != 4'd2; j = j + 1) y[j] = a[j + 4'd8];\n"
+                           "    end\n"
+                           "  end\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    // Four bits: 14 + 8 is 6, and 15 is followed by 0.
+    EXPECT_NE(r.verilog.find("y[14] = a[6];"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("y[1] = a[9];"), std::string::npos) << r.verilog;
+}
+
+// A real assigned to an integral variable is rounded.
+TEST(PassesTransformation_ExpressionWidths, real_to_integral)
+{
+    const auto r = resolve("module top(output logic [7:0] o2, o3);\n"
+                           "  function automatic logic [7:0] f2(input int x);\n"
+                           "    integer n;\n"
+                           "    n = 2.7;\n"
+                           "    f2 = n;\n"
+                           "  endfunction\n"
+                           "  function automatic logic [7:0] f3(input int x);\n"
+                           "    logic signed [7:0] n;\n"
+                           "    n = -2.5;\n"
+                           "    f3 = n;\n"
+                           "  endfunction\n"
+                           "  assign o2 = f2(0);\n"
+                           "  assign o3 = f3(0);\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign o2 = 8'd3;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign o3 = 8'd253;"), std::string::npos) << r.verilog;
+}

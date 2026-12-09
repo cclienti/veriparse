@@ -147,8 +147,13 @@ How the passes use them:
 
   A variable held at its width can wrap: `reg [3:0] k` never fails
   `k < 16`. `LoopUnrolling` stops when the loop variable takes a value a
-  second time, or past the cap `VariableFolding` already has: it warns
-  and leaves the loop as written.
+  second time, or past 2^22 iterations: it warns and leaves the loop as
+  written.
+
+  A declaration in an unrolled body is renamed in each iteration
+  (`j_i_0`): its type is recorded again under that name, for a loop
+  nested in the body. A real value assigned to an integral variable is
+  rounded to the nearest integer, away from zero on a tie (§6.12.1).
 
 ## 4. Decision 3 — an unsized number is a 32-bit operand
 
@@ -224,7 +229,8 @@ An expression with a real operand is evaluated with the former operators.
   `integer_holder`, `lowest_integer`, `position_with_base`,
   `loop_scope_name`, `variable_declared_type`, `genvar_type`,
   `variable_two_types`, `loop_header_variable`, `loop_without_end`,
-  `recursive_function_once`.
+  `recursive_function_once`, `nested_loop_variable_type`,
+  `real_to_integral`.
 - `test_expression_operators`: `UnaryLogicalNot` (one unsigned bit),
   `NoConstantValue`.
 - Checked once against Icarus Verilog: 2000 random sized expressions, each
