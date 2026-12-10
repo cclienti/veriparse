@@ -58,6 +58,15 @@ public:
      */
     static void set_max_unroll_iterations(unsigned long max_iterations);
 
+    /**
+     * @brief The cap on unrolled loop iterations. LoopUnrolling applies the
+     * same one to the loops it unrolls.
+     */
+    static unsigned long max_unroll_iterations();
+
+    /// The cap when none is set.
+    static constexpr unsigned long default_max_unroll_iterations = 100000ul;
+
 private:
     /**
      * @brief Non-local control-flow state produced by a jump statement (§12.8),
@@ -256,7 +265,7 @@ private:
     std::string m_return_target;
     bool m_fully_interpreted = true;
 
-    static inline unsigned long s_max_unroll_iterations = 100000ul;
+    static inline unsigned long s_max_unroll_iterations = default_max_unroll_iterations;
 };
 
 } // namespace Transformations

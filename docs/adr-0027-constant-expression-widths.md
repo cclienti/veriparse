@@ -147,8 +147,9 @@ How the passes use them:
 
   A variable held at its width can wrap: `reg [3:0] k` never fails
   `k < 16`. `LoopUnrolling` stops when the loop variable takes a value a
-  second time, or past 2^22 iterations: it warns and leaves the loop as
-  written.
+  second time, or past the cap on unrolled iterations it shares with
+  `VariableFolding` (100000, `veriflat --max-unroll-iterations`): it
+  warns and leaves the loop as written.
 
   A declaration in an unrolled body is renamed in each iteration
   (`j_i_0`): its type is recorded again under that name, for a loop
@@ -230,7 +231,7 @@ An expression with a real operand is evaluated with the former operators.
   `loop_scope_name`, `variable_declared_type`, `genvar_type`,
   `variable_two_types`, `loop_header_variable`, `loop_without_end`,
   `recursive_function_once`, `nested_loop_variable_type`,
-  `real_to_integral`.
+  `real_to_integral`, `loop_unroll_cap`; `test_cli_max_unroll_iterations`.
 - `test_expression_operators`: `UnaryLogicalNot` (one unsigned bit),
   `NoConstantValue`.
 - Checked once against Icarus Verilog: 2000 random sized expressions, each

@@ -39,6 +39,9 @@ options:
   -D [ --define ] arg        Predefine a macro as NAME or NAME=BODY (repeatable)
   -U [ --undef ] arg         Cancel a predefine NAME (repeatable)
   -s [ --seed ] arg (=0)     Seed value
+  --max-unroll-iterations arg (=100000)
+                             Leave a loop of more iterations as written, with
+                             a warning
   --log arg                  Log to FILE instead of stderr
 ```
 
@@ -47,6 +50,13 @@ files and any `-I`/`-D` flags directly. `--sv` switches the parser to
 SystemVerilog (IEEE 1800-2017 keywords and constructs); without it the input
 is parsed as Verilog (IEEE 1364-2005). The `--seed` value makes the generated
 unique names reproducible from run to run.
+
+`--max-unroll-iterations` bounds the loops the flattener unrolls: a `for`,
+`while` or `repeat` loop that takes more iterations is left as written and a
+warning names it. The bound keeps a loop that never ends from running the
+tool out of memory; raise it for a design that really unrolls a longer loop
+(a 131072-entry memory, say). A loop whose variable takes a value a second
+time never ends and is left as written whatever the bound.
 
 ## Exit status
 

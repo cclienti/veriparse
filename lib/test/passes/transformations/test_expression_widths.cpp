@@ -8,6 +8,7 @@
 #include <veriparse/parser/verilog.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/passes/transformations/resolve_module.hpp>
+#include <veriparse/passes/transformations/variable_folding.hpp>
 
 #include <gtest/gtest.h>
 
@@ -614,4 +615,23 @@ TEST(PassesTransformation_ExpressionWidths, real_to_integral)
     ASSERT_EQ(r.rc, 0) << r.log;
     EXPECT_NE(r.verilog.find("assign o2 = 8'd3;"), std::string::npos) << r.verilog;
     EXPECT_NE(r.verilog.find("assign o3 = 8'd253;"), std::string::npos) << r.verilog;
+}
+
+// The cap on unrolled iterations applies to the loops LoopUnrolling
+// unrolls: a loop of exactly the cap is unrolled, a longer one is left.
+TEST(PassesTransformation_ExpressionWidths, loop_unroll_cap)
+{
+    const char *text = "module top(input logic [7:0] a, output logic [7:0] y);\n"
+                       "  always_comb for (int i = 0; i < 8; i++) y[i] = a[7 - i];\n"
+                       "endmodule\n";
+    using Passes::Transformations::VariableFolding;
+    VariableFolding::set_max_unroll_iterations(8);
+    const auto exact = resolve(text, "top");
+    VariableFolding::set_max_unroll_iterations(7);
+    const auto capped = resolve(text, "top");
+    VariableFolding::set_max_unroll_iterations(VariableFolding::default_max_unroll_iterations);
+
+    EXPECT_NE(exact.verilog.find("y[7] = a[0];"), std::string::npos) << exact.verilog;
+    EXPECT_NE(capped.log.find("unroll limit of 7 iterations"), std::string::npos) << capped.log;
+    EXPECT_EQ(capped.verilog.find("y[7] = a[0];"), std::string::npos) << capped.verilog;
 }
