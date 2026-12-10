@@ -651,6 +651,22 @@ if(NOT WIN32)
                    && test ! -e ${_cli_nodir}")
   set_tests_properties(test_cli_unwritable_output PROPERTIES LABELS unittest)
 
+  # --max-unroll-iterations caps the iterations of an unrolled loop: a loop
+  # of eight is unrolled by default, left as written under a cap of four
+  # with a warning that gives the cap, and unrolled again at a cap of eight.
+  # A value that is no number is a command line error.
+  set(_cli_unroll ${CMAKE_CURRENT_SOURCE_DIR}/test/cli/unroll_limit.sv)
+  set(_cli_unroll_dir ${CMAKE_CURRENT_BINARY_DIR}/cli_unroll)
+  add_test(NAME test_cli_max_unroll_iterations
+           COMMAND sh -c "rm -rf ${_cli_unroll_dir} && mkdir ${_cli_unroll_dir} && cd ${_cli_unroll_dir} \
+                   && flat() { out=$1; shift; $<TARGET_FILE:veriflat> --sv -t unroll_limit --log $out.log -o $out \"$@\" ${_cli_unroll}; } \
+                   && flat default.sv && grep -q 'y\\[7\\] = a\\[0\\]' default.sv && ! grep -q 'for' default.sv \
+                   && flat capped.sv --max-unroll-iterations 4 && grep -q 'for' capped.sv \
+                   && grep -q 'unroll limit of 4 iterations' capped.sv.log \
+                   && flat exact.sv --max-unroll-iterations 8 && ! grep -q 'for' exact.sv \
+                   && ! flat bad.sv --max-unroll-iterations many 2> /dev/null")
+  set_tests_properties(test_cli_max_unroll_iterations PROPERTIES LABELS unittest)
+
   # Outputs are written in place: an existing file keeps its permissions and
   # its hard links, a read-only one is refused and kept, a symbolic link is
   # followed even when dangling. A stream is opened once and appended to: a

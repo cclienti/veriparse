@@ -137,7 +137,8 @@ TEST(PassesTransformation_VariableFolding, unroll_cap0)
 
     Passes::Transformations::VariableFolding::set_max_unroll_iterations(2);
     Passes::Transformations::VariableFolding().run(source);
-    Passes::Transformations::VariableFolding::set_max_unroll_iterations(100000);
+    Passes::Transformations::VariableFolding::set_max_unroll_iterations(
+        Passes::Transformations::VariableFolding::default_max_unroll_iterations);
 
     ASSERT_AST_IS_TREE(source);
     ASSERT_TRUE(contains_node_type(source, AST::NodeType::WhileStatement));

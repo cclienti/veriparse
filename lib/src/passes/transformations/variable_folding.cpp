@@ -122,6 +122,8 @@ void VariableFolding::set_max_unroll_iterations(unsigned long max_iterations)
     s_max_unroll_iterations = max_iterations;
 }
 
+unsigned long VariableFolding::max_unroll_iterations() { return s_max_unroll_iterations; }
+
 AST::Node::Ptr VariableFolding::get_state(const std::string &var_name, bool &matched)
 {
     const auto &it = m_state_map.find(var_name);

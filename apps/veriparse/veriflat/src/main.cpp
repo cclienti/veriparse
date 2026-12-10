@@ -18,6 +18,7 @@
 #include <veriparse/passes/transformations/name_resolution.hpp>
 #include <veriparse/passes/transformations/default_resolution.hpp>
 #include <veriparse/passes/transformations/wire_split.hpp>
+#include <veriparse/passes/transformations/variable_folding.hpp>
 #include <veriparse/version.hpp>
 
 #include <boost/program_options.hpp>
@@ -81,8 +82,14 @@ static int veriflat(int argc, char *argv[])
         "undef,U", boost::program_options::value<std::vector<std::string>>(&config.undefs),
         "Cancel a predefine NAME (repeatable)")(
         "seed,s", boost::program_options::value<std::uint64_t>(&config.seed)->default_value(0),
-        "Seed value")("log", boost::program_options::value<std::string>(&config.log_file),
-                      "Log to FILE instead of stderr");
+        "Seed value")(
+        "max-unroll-iterations",
+        boost::program_options::value<unsigned long>(&config.max_unroll_iterations)
+            ->default_value(
+                Veriparse::Passes::Transformations::VariableFolding::default_max_unroll_iterations),
+        "Leave a loop of more iterations as written, with a warning")(
+        "log", boost::program_options::value<std::string>(&config.log_file),
+        "Log to FILE instead of stderr");
 
     boost::program_options::options_description hidden("positional");
     hidden.add_options()("verilog-file",
@@ -159,6 +166,9 @@ static int veriflat(int argc, char *argv[])
              << Veriparse::Version::get_sha1();
 
     LOG_INFO << "Command line: " << config;
+
+    Veriparse::Passes::Transformations::VariableFolding::set_max_unroll_iterations(
+        config.max_unroll_iterations);
 
     //---------------------------------------------------------
     // Per-file compilation units: preprocess + parse each input file on its own

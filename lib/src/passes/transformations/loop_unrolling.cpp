@@ -5,6 +5,7 @@
 #include <veriparse/passes/transformations/jump_helpers.hpp>
 #include <veriparse/passes/transformations/annotate_declaration.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
+#include <veriparse/passes/transformations/variable_folding.hpp>
 #include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/logger/logger.hpp>
 
@@ -22,10 +23,6 @@ namespace Transformations
 namespace
 {
 using Range = std::pair<std::string, std::vector<AST::Node::Ptr>>;
-
-// More iterations than a loop that ends is unrolled to: past them the loop
-// is taken as one without end.
-constexpr std::size_t max_iterations = std::size_t(1) << 22;
 
 // The value of the loop variable in an iteration, as an index: `g[3]`,
 // whatever the size and the base of the constant that holds it.
@@ -840,9 +837,11 @@ LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Pt
         }
 
         if(cond) {
-            if(range->second.size() >= max_iterations) {
-                LOG_WARNING_N(for_node)
-                    << "loop exceeded the unroll limit (non-terminating?); leaving it intact";
+            // The cap VariableFolding has, for the loops it interprets.
+            const unsigned long cap = VariableFolding::max_unroll_iterations();
+            if(range->second.size() >= cap) {
+                LOG_WARNING_N(for_node) << "loop exceeded the unroll limit of " << cap
+                                        << " iterations (non-terminating?); leaving it intact";
                 return nullptr;
             }
             range->second.push_back(replace_map[loop_pre_lvalue]);
