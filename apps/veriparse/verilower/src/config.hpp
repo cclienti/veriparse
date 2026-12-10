@@ -25,7 +25,7 @@ struct Config
     bool fsm_dot_values{false}; ///< label dot edges with the register updates too
     bool sv_mode{false};
     std::uint64_t seed;
-    unsigned long max_unroll_iterations; ///< cap on the iterations of an unrolled loop
+    std::int64_t max_unroll_iterations; ///< cap on the iterations of an unrolled loop
 };
 
 static inline std::ostream &operator<<(std::ostream &os, const Config &config)

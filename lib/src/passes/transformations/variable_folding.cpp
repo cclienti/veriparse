@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/variable_folding.hpp>
+#include <functional>
 #include <veriparse/passes/transformations/ast_replace.hpp>
 #include <veriparse/passes/transformations/jump_helpers.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
@@ -80,26 +81,53 @@ std::string lvalue_base_name(AST::Node::Ptr var)
     return std::string();
 }
 
-// Replace each function call under @p node by its value, when it has one.
-// A call is an operand of its own: its value does not depend on the
-// expression around it.
-void fold_calls(const AST::Node::Ptr &node, const AST::Node::Ptr &parent,
+// Replace each function call under @p node by its value. A call is an
+// operand of its own: its value does not depend on the expression around
+// it.
+//
+// @return false when a call has no constant value: the expression has
+// none either, and is not to be evaluated again.
+bool fold_calls(const AST::Node::Ptr &node, const AST::Node::Ptr &parent,
                 ExpressionEvaluation &evaluation)
 {
     if(!node) {
-        return;
+        return true;
     }
     if(node->is_node_type(AST::NodeType::FunctionCall)) {
         const AST::Node::Ptr value = evaluation.evaluate_node(node);
-        if(value && value->is_node_category(AST::NodeType::Constant)) {
-            parent->replace(node, value);
+        if(!value || !value->is_node_category(AST::NodeType::Constant)) {
+            return false;
         }
-        return;
+        parent->replace(node, value);
+        return true;
     }
     const AST::Node::ListPtr children = node->get_children();
     for(const AST::Node::Ptr &child : *children) {
-        fold_calls(child, node, evaluation);
+        if(!fold_calls(child, node, evaluation)) {
+            return false;
+        }
     }
+    return true;
+}
+
+// What tells one state of the interpreter from another, in a few bytes.
+std::size_t state_digest(const VariableFolding::StateMap &state)
+{
+    std::string text;
+    for(const auto &entry : state) {
+        text += entry.first;
+        text += '=';
+        if(entry.second && entry.second->is_node_type(AST::NodeType::IntConstN)) {
+            const auto &number = AST::cast_to<AST::IntConstN>(entry.second);
+            text += std::to_string(number->get_size());
+            text += number->get_sign() ? 's' : 'u';
+            text += number->get_value().str();
+        } else if(entry.second) {
+            text += Generators::VerilogGenerator().render(entry.second);
+        }
+        text += ';';
+    }
+    return std::hash<std::string>()(text);
 }
 
 /// Temporary block accumulating the unrolled statements. Its inner list is
@@ -116,6 +144,8 @@ AST::Block::Ptr make_unroll_block()
 VariableFolding::VariableFolding(const FunctionMap &function_map) : m_function_map(function_map) {}
 
 void VariableFolding::set_return_target(const std::string &name) { m_return_target = name; }
+
+void VariableFolding::set_return_type(const DeclaredTypes::Type &type) { m_return_type = type; }
 
 void VariableFolding::set_max_unroll_iterations(unsigned long max_iterations)
 {
@@ -140,6 +170,9 @@ int VariableFolding::run(AST::Node::Ptr node)
 {
     m_types.clear();
     m_types.collect(node);
+    if(!m_return_target.empty() && m_return_type.width != 0) {
+        m_types.set(m_return_target, m_return_type);
+    }
     return process(node, nullptr);
 }
 
@@ -491,7 +524,22 @@ bool VariableFolding::loop_cap_reached(unsigned long iteration, const AST::Node:
     if(iteration < s_max_unroll_iterations) {
         return false;
     }
-    LOG_WARNING_N(node) << "loop exceeded the unroll limit (non-terminating?); leaving it intact";
+    LOG_WARNING_N(node) << "loop exceeded the unroll limit of " << s_max_unroll_iterations
+                        << " iterations (non-terminating?); leaving it intact";
+    give_up();
+    return true;
+}
+
+bool VariableFolding::loop_state_repeats(std::set<std::size_t> &seen, const AST::Node::Ptr &node)
+{
+    // The interpreter is deterministic: entering an iteration in a state it
+    // was in before, it comes back to it for ever. A variable too narrow for
+    // its bound makes such a loop (`reg [3:0] k` with `k < 16`).
+    if(seen.insert(state_digest(m_state_map)).second) {
+        return false;
+    }
+    LOG_WARNING_N(node) << "the loop comes back to a state it was in: it does not end, "
+                        << "it is left intact";
     give_up();
     return true;
 }
@@ -523,11 +571,9 @@ int VariableFolding::execute_for(AST::ForStatement::Ptr node, AST::Node::Ptr par
         ret += execute(node->get_pre(), node);
     }
 
-    for(unsigned long iteration = 0;; ++iteration) {
-        if(loop_cap_reached(iteration, node)) {
-            return ret;
-        }
+    std::set<std::size_t> seen;
 
+    for(unsigned long iteration = 0;; ++iteration) {
         // The condition is tested before every iteration, including the first: a
         // zero-trip loop executes nothing.
         const auto &cond = analyze_loop_constant(
@@ -537,6 +583,9 @@ int VariableFolding::execute_for(AST::ForStatement::Ptr node, AST::Node::Ptr par
         }
         if(cond->get_value() == 0) {
             break;
+        }
+        if(loop_state_repeats(seen, node) || loop_cap_reached(iteration, node)) {
+            return ret;
         }
 
         ret += execute_loop_body(node->get_statement()->clone(), block);
@@ -566,11 +615,9 @@ int VariableFolding::execute_while(AST::WhileStatement::Ptr node, AST::Node::Ptr
 
     const auto &block = make_unroll_block();
 
-    for(unsigned long iteration = 0;; ++iteration) {
-        if(loop_cap_reached(iteration, node)) {
-            return ret;
-        }
+    std::set<std::size_t> seen;
 
+    for(unsigned long iteration = 0;; ++iteration) {
         // The condition is tested before every iteration, including the first.
         const auto &cond = analyze_loop_constant(
             node->get_cond() ? node->get_cond()->clone() : nullptr, node, "while loop condition");
@@ -579,6 +626,9 @@ int VariableFolding::execute_while(AST::WhileStatement::Ptr node, AST::Node::Ptr
         }
         if(cond->get_value() == 0) {
             break;
+        }
+        if(loop_state_repeats(seen, node) || loop_cap_reached(iteration, node)) {
+            return ret;
         }
 
         ret += execute_loop_body(node->get_statement()->clone(), block);
@@ -605,6 +655,11 @@ int VariableFolding::execute_repeat(AST::RepeatStatement::Ptr node, AST::Node::P
     // expression.
     const auto &times = analyze_loop_constant(node->get_times(), node, "repeat count");
     if(!times) {
+        return ret;
+    }
+
+    if(times->get_value() > mpz_class(s_max_unroll_iterations)) {
+        loop_cap_reached(s_max_unroll_iterations, node);
         return ret;
     }
 
@@ -669,7 +724,9 @@ AST::Node::Ptr VariableFolding::analyze_rvalue(AST::Rvalue::Ptr rvalue,
         // The expression is evaluated twice below: its calls only once, in
         // a copy, so that a statement that does not fold stays as written.
         const AST::Rvalue::Ptr copy = AST::cast_to<AST::Rvalue>(rvalue->clone());
-        fold_calls(copy->get_var(), copy, evaluation);
+        if(!fold_calls(copy->get_var(), copy, evaluation)) {
+            return nullptr;
+        }
         // The variable holds the value at its own width and sign (IEEE
         // 1800-2017 §10.7, §11.8.1). The statement keeps the constant that
         // reads the same in every context, when there is one.

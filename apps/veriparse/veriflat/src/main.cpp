@@ -84,7 +84,7 @@ static int veriflat(int argc, char *argv[])
         "seed,s", boost::program_options::value<std::uint64_t>(&config.seed)->default_value(0),
         "Seed value")(
         "max-unroll-iterations",
-        boost::program_options::value<unsigned long>(&config.max_unroll_iterations)
+        boost::program_options::value<std::int64_t>(&config.max_unroll_iterations)
             ->default_value(
                 Veriparse::Passes::Transformations::VariableFolding::default_max_unroll_iterations),
         "Leave a loop of more iterations as written, with a warning")(
@@ -167,8 +167,12 @@ static int veriflat(int argc, char *argv[])
 
     LOG_INFO << "Command line: " << config;
 
+    if(config.max_unroll_iterations < 1) {
+        LOG_ERROR << "--max-unroll-iterations must be at least 1";
+        return 1;
+    }
     Veriparse::Passes::Transformations::VariableFolding::set_max_unroll_iterations(
-        config.max_unroll_iterations);
+        static_cast<unsigned long>(config.max_unroll_iterations));
 
     //---------------------------------------------------------
     // Per-file compilation units: preprocess + parse each input file on its own

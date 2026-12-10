@@ -392,7 +392,7 @@ TEST(PassesTransformation_ExpressionWidths, lowest_integer)
                            "endmodule\n",
                            "top");
     ASSERT_EQ(r.rc, 0) << r.log;
-    EXPECT_NE(r.verilog.find("assign s = a + 32'sd2147483648;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign s = a + 32'sh80000000;"), std::string::npos) << r.verilog;
 }
 
 // A position written with a base is a plain number in the output.
@@ -634,4 +634,70 @@ TEST(PassesTransformation_ExpressionWidths, loop_unroll_cap)
     EXPECT_NE(exact.verilog.find("y[7] = a[0];"), std::string::npos) << exact.verilog;
     EXPECT_NE(capped.log.find("unroll limit of 7 iterations"), std::string::npos) << capped.log;
     EXPECT_EQ(capped.verilog.find("y[7] = a[0];"), std::string::npos) << capped.verilog;
+}
+
+// A loop of exactly the cap is interpreted in a function too, and a
+// repeat loop over the cap is left as written.
+TEST(PassesTransformation_ExpressionWidths, loop_cap_in_function_and_repeat)
+{
+    const char *text = "module top(input logic [7:0] a, output logic [7:0] n, y);\n"
+                       "  function automatic int f(input int x);\n"
+                       "    f = 0;\n"
+                       "    for (int i = 0; i < 8; i++) f = f + 1;\n"
+                       "  endfunction\n"
+                       "  localparam P = f(0);\n"
+                       "  assign n = P;\n"
+                       "  always_comb begin\n"
+                       "    y = a;\n"
+                       "    repeat (9) y = y + 8'd1;\n"
+                       "  end\n"
+                       "endmodule\n";
+    using Passes::Transformations::VariableFolding;
+    VariableFolding::set_max_unroll_iterations(8);
+    const auto r = resolve(text, "top");
+    VariableFolding::set_max_unroll_iterations(VariableFolding::default_max_unroll_iterations);
+
+    EXPECT_NE(r.verilog.find("assign n = 8;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("repeat"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.log.find("unroll limit of 8 iterations"), std::string::npos) << r.log;
+}
+
+// A function whose narrow loop variable never fails the condition is given
+// up at once, not interpreted up to the cap.
+TEST(PassesTransformation_ExpressionWidths, function_loop_without_end)
+{
+    const auto r = resolve("module top(output logic [7:0] n);\n"
+                           "  function automatic logic [7:0] f(input logic [7:0] a);\n"
+                           "    logic [3:0] k;\n"
+                           "    f = 0;\n"
+                           "    for (k = 0; k < 16; k = k + 1) f = f + 1;\n"
+                           "  endfunction\n"
+                           "  assign n = f(8'd0);\n"
+                           "endmodule\n",
+                           "top");
+    EXPECT_EQ(r.log.find("unroll limit"), std::string::npos) << r.log;
+    EXPECT_NE(r.log.find("it does not end"), std::string::npos) << r.log;
+    EXPECT_NE(r.verilog.find("f(8'd0)"), std::string::npos) << r.verilog;
+}
+
+// A recursive function that does not fold fails once per level.
+TEST(PassesTransformation_ExpressionWidths, recursive_function_fails_once)
+{
+    const auto r = resolve("module top(output logic [7:0] n);\n"
+                           "  function automatic int f(input int x);\n"
+                           "    int t;\n"
+                           "    if (x == 0) begin\n"
+                           "      case (x)\n"
+                           "        0: f = 0;\n"
+                           "      endcase\n"
+                           "    end else begin\n"
+                           "      t = f(x - 1);\n"
+                           "      f = t + 1;\n"
+                           "    end\n"
+                           "  endfunction\n"
+                           "  localparam P = f(40);\n"
+                           "  assign n = P;\n"
+                           "endmodule\n",
+                           "top");
+    EXPECT_NE(r.verilog.find("f(40)"), std::string::npos) << r.verilog;
 }

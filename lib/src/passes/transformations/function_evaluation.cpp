@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/function_evaluation.hpp>
+#include <veriparse/passes/transformations/unbased_unsized.hpp>
 #include <veriparse/passes/transformations/ast_replace.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
 #include <veriparse/passes/transformations/variable_folding.hpp>
@@ -161,6 +162,15 @@ AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &functi
     // A `return expr;` in the body assigns the result to the function-name
     // variable, which is what get_state() reads back below (§13.4).
     variable_folding.set_return_target(function_name);
+    // The function-name variable has the return type of the function.
+    {
+        DeclaredTypes::Type type{0, false};
+        if(UnbasedUnsized::type_width(it_function->second->get_return_type(), type.width,
+                                      type.is_signed) &&
+           type.width != 0) {
+            variable_folding.set_return_type(type);
+        }
+    }
     variable_folding.run(initial);
 
     // A fold is certified only when the interpreter fully modeled the body
