@@ -7,6 +7,7 @@
 #include <veriparse/passes/transformations/declared_types.hpp>
 #include <veriparse/passes/transformations/transformation_base.hpp>
 #include <veriparse/AST/nodes.hpp>
+#include <set>
 #include <string>
 #include <map>
 
@@ -40,6 +41,12 @@ public:
      * (a task / void function) — it only signals the early exit.
      */
     void set_return_target(const std::string &name);
+
+    /**
+     * @brief The type of the return target: the return type of the function
+     * whose body is interpreted.
+     */
+    void set_return_type(const DeclaredTypes::Type &type);
 
     /**
      * @brief True if every statement the interpreter walked was completely
@@ -181,6 +188,14 @@ private:
     bool loop_cap_reached(unsigned long iteration, const AST::Node::Ptr &node);
 
     /**
+     * @brief Record the state an iteration is entered in; a state seen before
+     * is a loop without end, and the interpreter gives up (§3.1.1).
+     *
+     * @return true if the state was seen and the loop must be abandoned
+     */
+    bool loop_state_repeats(std::set<std::size_t> &seen, const AST::Node::Ptr &node);
+
+    /**
      * @brief Fold a loop-control expression (condition or repeat count) to a
      * constant. When it does not fold, the interpreter gives up (§3.1.1) — @p what
      * names the expression in the diagnostic.
@@ -260,6 +275,7 @@ private:
 private:
     StateMap m_state_map;
     DeclaredTypes m_types;
+    DeclaredTypes::Type m_return_type{0, false};
     FunctionMap m_function_map;
     Flow m_flow = Flow::Normal;
     std::string m_return_target;

@@ -654,7 +654,7 @@ if(NOT WIN32)
   # --max-unroll-iterations caps the iterations of an unrolled loop: a loop
   # of eight is unrolled by default, left as written under a cap of four
   # with a warning that gives the cap, and unrolled again at a cap of eight.
-  # A value that is no number is a command line error. verilower has the
+  # A value that is no number, or below one, is a command line error. verilower has the
   # same option.
   set(_cli_unroll ${CMAKE_CURRENT_SOURCE_DIR}/test/cli/unroll_limit.sv)
   set(_cli_unroll_dir ${CMAKE_CURRENT_BINARY_DIR}/cli_unroll)
@@ -666,6 +666,8 @@ if(NOT WIN32)
                    && grep -q 'unroll limit of 4 iterations' capped.sv.log \
                    && flat exact.sv --max-unroll-iterations 8 && ! grep -q 'for' exact.sv \
                    && ! flat bad.sv --max-unroll-iterations many 2> /dev/null \
+                   && ! flat zero.sv --max-unroll-iterations 0 && ! test -e zero.sv \
+                   && ! flat negative.sv --max-unroll-iterations -1 2> /dev/null && ! test -e negative.sv \
                    && lower() { out=$1; shift; $<TARGET_FILE:verilower> --sv -t unroll_limit --log $out.log -o $out \"$@\" ${_cli_unroll}; } \
                    && lower lower_default.sv && ! grep -q 'for' lower_default.sv \
                    && lower lower_capped.sv --max-unroll-iterations 4 && grep -q 'for' lower_capped.sv \

@@ -151,6 +151,18 @@ How the passes use them:
   `VariableFolding` (100000, `veriflat --max-unroll-iterations`): it
   warns and leaves the loop as written.
 
+  `VariableFolding` does the same for the loops it interprets: entering
+  an iteration in a state it was in before, it gives up. Both passes
+  apply the cap to `for`, `while` and `repeat` loops alike, and unroll a
+  loop of exactly the cap.
+
+  Run on a part of a module (`FsmTaskInliner` unrolls one `initial`,
+  `FunctionEvaluation` folds one function), a pass does not see every
+  declaration a name can bind to. Only the declarations of the outermost
+  block of that part are recorded, which every reference under it binds
+  to; a name declared deeper has no type. The return variable of a
+  function has the return type, given by `FunctionEvaluation`.
+
   A declaration in an unrolled body is renamed in each iteration
   (`j_i_0`): its type is recorded again under that name, for a loop
   nested in the body. A real value assigned to an integral variable is
@@ -215,8 +227,7 @@ An expression with a real operand is evaluated with the former operators.
 | a `case` mixing signed and unsigned among its expression and items | each is extended with its own sign, where the standard makes them all unsigned | give `evaluate_node_at` the sign of the context |
 | the operand of a type cast (`int'(4'd15 + 4'd1)`) | folded only when it has one value in every context | evaluate it at the width of the type |
 | an unsized number wider than 32 bits (`'h1_0000_0000`, `4294967296`) | as wide as it needs, as Icarus and Verilator do; the standard only says "at least 32" | — |
-| a variable whose type is not known to `VariableFolding` or a loop: declared with two different types under the node the pass runs on, declared outside that node (`FsmTaskInliner` unrolls one `initial`, `FunctionEvaluation` folds one function), written through a hierarchical name, an array, the return variable of a function | taken as an integer: a negative value is a 32-bit signed operand, a number written with a base is read signed | a symbol table with scopes |
-| a name declared in the node the pass runs on, read where it binds to a declaration outside that node | given the type of the declaration inside | a symbol table with scopes |
+| a variable whose type is not known to `VariableFolding` or a loop: declared with two different types under the node the pass runs on, declared outside that node (`FsmTaskInliner` unrolls one `initial`, `FunctionEvaluation` folds one function), declared in an inner block of such a part, written through a hierarchical name, an array | taken as an integer: a negative value is a 32-bit signed operand, a number written with a base is read signed | a symbol table with scopes |
 | an assignment to a part of a variable, to a concatenation, to a name declared in two scopes, or through a hierarchical name | the destination width is not used: only a constant valid in every context is folded | a symbol table in `ConstantFolding` |
 | `x` and `z` digits | not evaluated, as before | — |
 | a real operand | evaluated as before | — |
@@ -231,7 +242,9 @@ An expression with a real operand is evaluated with the former operators.
   `loop_scope_name`, `variable_declared_type`, `genvar_type`,
   `variable_two_types`, `loop_header_variable`, `loop_without_end`,
   `recursive_function_once`, `nested_loop_variable_type`,
-  `real_to_integral`, `loop_unroll_cap`; `test_cli_max_unroll_iterations`.
+  `real_to_integral`, `loop_unroll_cap`,
+  `loop_cap_in_function_and_repeat`, `function_loop_without_end`,
+  `recursive_function_fails_once`; `test_cli_max_unroll_iterations`.
 - `test_expression_operators`: `UnaryLogicalNot` (one unsigned bit),
   `NoConstantValue`.
 - Checked once against Icarus Verilog: 2000 random sized expressions, each

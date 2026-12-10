@@ -25,7 +25,7 @@ struct Config
     bool fsm_elaboration{false}; ///< compile (* veriparse_fsm *) processes (ADR-0014)
     bool sv_mode{false};
     std::uint64_t seed;
-    unsigned long max_unroll_iterations; ///< cap on the iterations of an unrolled loop
+    std::int64_t max_unroll_iterations; ///< cap on the iterations of an unrolled loop
 };
 
 static inline std::ostream &operator<<(std::ostream &os, const Config &config)

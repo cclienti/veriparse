@@ -55,8 +55,9 @@ unique names reproducible from run to run.
 `while` or `repeat` loop that takes more iterations is left as written and a
 warning names it. The bound keeps a loop that never ends from running the
 tool out of memory; raise it for a design that really unrolls a longer loop
-(a 131072-entry memory, say). A loop whose variable takes a value a second
-time never ends and is left as written whatever the bound.
+(a 131072-entry memory, say). A loop that comes back to a state it was in
+never ends and is left as written whatever the bound. The value is at least
+1.
 
 ## Exit status
 

@@ -487,7 +487,7 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
                 annotate.run(block);
                 // The declarations of the body have a name of their own in
                 // each iteration: a loop nested in it finds their type.
-                m_types.collect(block);
+                m_types.collect_renamed(block);
 
                 if(unroll_iteration(node, stmts_copy, src_scope, scope_state, dest_scope,
                                     unrolled_stmts, arm)) {
@@ -530,13 +530,22 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
 
         AST::Node::Ptr times_node =
             ExpressionEvaluation(m_function_map).evaluate_node(repeat_node->get_times());
-        if(times_node && times_node->is_node_type(AST::NodeType::IntConstN)) {
+        const unsigned long cap = VariableFolding::max_unroll_iterations();
+        if(times_node && times_node->is_node_type(AST::NodeType::IntConstN) &&
+           AST::cast_to<AST::IntConstN>(times_node)->get_value() > mpz_class(cap)) {
+            LOG_WARNING_N(node) << "loop exceeded the unroll limit of " << cap
+                                << " iterations; leaving it intact";
+        } else if(times_node && times_node->is_node_type(AST::NodeType::IntConstN)) {
             AST::IntConstN::Ptr times = AST::cast_to<AST::IntConstN>(times_node);
+            // A count that is not positive runs the body no time (IEEE
+            // 1800-2017 §12.7.2).
+            const unsigned long count =
+                times->get_value() > 0 ? times->get_value().convert_to<unsigned long>() : 0;
 
             const AST::Node::ListPtr stmts = body_statement_list(repeat_node->get_statement());
 
             AST::Node::ListPtr unrolled_stmts = std::make_shared<AST::Node::List>();
-            for(uint64_t x = 0; x < times->get_value().convert_to<unsigned long>(); x++) {
+            for(unsigned long x = 0; x < count; x++) {
                 AST::Node::ListPtr stmts_copy = AST::Node::clone_list(stmts);
 
                 const std::string loop_value = std::to_string(x);
