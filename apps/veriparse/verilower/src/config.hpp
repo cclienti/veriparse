@@ -25,6 +25,7 @@ struct Config
     bool fsm_dot_values{false}; ///< label dot edges with the register updates too
     bool sv_mode{false};
     std::uint64_t seed;
+    unsigned long max_unroll_iterations; ///< cap on the iterations of an unrolled loop
 };
 
 static inline std::ostream &operator<<(std::ostream &os, const Config &config)
@@ -43,7 +44,8 @@ static inline std::ostream &operator<<(std::ostream &os, const Config &config)
        << "top_module: '" << config.top_module << "', "
        << "param_map: '" << config.param_map << "', "
        << "log_file: '" << config.log_file << "', "
-       << "seed: " << config.seed << "}";
+       << "seed: " << config.seed << ", "
+       << "max_unroll_iterations: " << config.max_unroll_iterations << "}";
 
     return os;
 }

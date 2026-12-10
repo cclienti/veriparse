@@ -133,6 +133,9 @@ options:
   -D [ --define ] arg       Predefine a macro as NAME or NAME=BODY (repeatable)
   -U [ --undef ] arg        Cancel a predefine NAME (repeatable)
   -s [ --seed ] arg (=0)    Seed value
+  --max-unroll-iterations arg (=100000)
+                            Leave a loop of more iterations as written, with
+                            a warning
   --log arg                 Log to FILE instead of stderr
   --state-map arg           Write the ADR-0014 state map (JSON) to FILE;
                             default <output>.fsm.json
