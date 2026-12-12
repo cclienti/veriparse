@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/fsm_task_inliner.hpp>
+#include <veriparse/passes/transformations/subroutine_port_normalizer.hpp>
 #include <veriparse/passes/transformations/unbased_unsized.hpp>
 #include "implicit_fsm_detail.hpp"
 
@@ -342,6 +343,11 @@ int FsmTaskInliner::inline_module(const AST::Module::Ptr &module)
     m_iface_ports = collect_iface_ports(module);
     m_pragmalist = nullptr;
 
+    // The formals of a task are read from its argument list.
+    if(!collect_marked(module).empty() && SubroutinePortNormalizer().run(AST::to_node(module))) {
+        return 1;
+    }
+
     {
         const auto &task_nodes = Analysis::Module::get_task_nodes(AST::to_node(module));
         if(task_nodes) {
@@ -418,7 +424,16 @@ int FsmTaskInliner::hoist_declaration(const std::string &name, const AST::Node::
     }
     auto reg = std::make_shared<AST::Var>(fn, ln);
     reg->set_name(name);
-    if(type) {
+    if(type && type->is_node_type(AST::NodeType::ImplicitType)) {
+        // A formal with no type keyword (`input [7:0] d`) is a logic of
+        // that range and sign (IEEE 1800-2017 §13.3); a variable
+        // declaration needs the keyword.
+        const auto &implicit = AST::cast_to<AST::DataType>(type->clone());
+        const auto &logic = std::make_shared<AST::LogicType>(fn, ln);
+        logic->set_signing(implicit->get_signing());
+        logic->set_packed_dims(implicit->get_packed_dims());
+        reg->set_type(logic);
+    } else if(type) {
         reg->set_type(AST::cast_to<AST::DataType>(type->clone()));
     }
     const auto &items = m_module->get_items();

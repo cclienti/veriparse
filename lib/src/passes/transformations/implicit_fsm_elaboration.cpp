@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/implicit_fsm_elaboration.hpp>
+#include <veriparse/passes/transformations/subroutine_port_normalizer.hpp>
 #include <veriparse/passes/transformations/fsm_alpha_rename.hpp>
 #include <veriparse/passes/transformations/fsm_loop_lowering.hpp>
 #include <veriparse/passes/transformations/fsm_task_inliner.hpp>
@@ -85,6 +86,12 @@ int ImplicitFsmElaboration::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     const auto &items = module->get_items();
     if(!items) {
         return 0;
+    }
+
+    // The checks and the lowering below read the arguments of a task from
+    // its argument list.
+    if(!collect_marked(module).empty() && SubroutinePortNormalizer().run(node)) {
+        return 1;
     }
 
     // Marked processes are collected first: replacing an item invalidates

@@ -3,11 +3,15 @@
 #include "../../helpers/helpers.hpp"
 
 #include <veriparse/passes/transformations/fsm_task_inliner.hpp>
+#include <veriparse/passes/transformations/subroutine_port_normalizer.hpp>
+#include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/importers/yaml_importer.hpp>
 #include <veriparse/parser/verilog.hpp>
 #include <veriparse/AST/nodes.hpp>
 #include <gtest/gtest.h>
+#include <sstream>
+#include <string>
 
 using namespace Veriparse;
 
@@ -60,6 +64,8 @@ TEST(PassesTransformation_FsmTaskInliner, fsm_dflt0) { TEST_CORE_SV; }
 TEST(PassesTransformation_FsmTaskInliner, fsm_ret0) { TEST_CORE_SV; }
 // The task statements stand directly in its body, with no begin-end.
 TEST(PassesTransformation_FsmTaskInliner, fsm_task_bare0) { TEST_CORE_SV; }
+// The arguments declared in the task body are its formals.
+TEST(PassesTransformation_FsmTaskInliner, fsm_task_body_ports0) { TEST_CORE_SV; }
 // Interface members as actuals, at the pass level: the copy-out keeps the
 // whole path rather than the member's leaf name (IEEE 1800-2017 §25.3).
 TEST(PassesTransformation_FsmTaskInliner, fsm_iface1) { TEST_CORE_SV; }
@@ -68,3 +74,62 @@ TEST(PassesTransformation_FsmTaskInliner, fsm_iface1) { TEST_CORE_SV; }
 TEST(PassesTransformation_FsmTaskInliner, fsm_iface2) { TEST_CORE_SV; }
 // The copy-out of a branch-local call keeps the member's whole path.
 TEST(PassesTransformation_FsmTaskInliner, fsm_iface3) { TEST_CORE_SV; }
+
+namespace
+{
+
+std::string normalized(const std::string &text)
+{
+    Parser::Verilog verilog;
+    verilog.set_sv_mode(true);
+    std::istringstream iss(text);
+    if(verilog.parse(iss) || !verilog.get_source()) {
+        return "parse error";
+    }
+    const AST::Node::Ptr source = verilog.get_source();
+    if(Passes::Transformations::SubroutinePortNormalizer().run(source)) {
+        return "pass error";
+    }
+    return Generators::VerilogGenerator().render(source);
+}
+
+} // namespace
+
+// The arguments a task or a function declares in its body become its
+// argument list, in the order of their declarations (IEEE 1800-2017 §13.3,
+// §13.4): the result is the subroutine written with the list.
+TEST(PassesTransformation_SubroutinePortNormalizer, body_arguments)
+{
+    const std::string body = "module t;\n"
+                             "  task tk;\n"
+                             "    input [7:0] d;\n"
+                             "    output [3:0] o, p;\n"
+                             "    reg [3:0] o;\n"
+                             "    inout x;\n"
+                             "    ref logic [1:0] r;\n"
+                             "    input signed [1:0] s;\n"
+                             "    integer n;\n"
+                             "    o = d[3:0];\n"
+                             "  endtask\n"
+                             "  function [7:0] f;\n"
+                             "    input [7:0] a;\n"
+                             "    input integer b;\n"
+                             "    f = a + b;\n"
+                             "  endfunction\n"
+                             "endmodule\n";
+    const std::string list = "module t;\n"
+                             "  task tk(input [7:0] d, output reg [3:0] o, output [3:0] p,\n"
+                             "          inout x, ref logic [1:0] r, input signed [1:0] s);\n"
+                             "    integer n;\n"
+                             "    o = d[3:0];\n"
+                             "  endtask\n"
+                             "  function [7:0] f(input [7:0] a, input integer b);\n"
+                             "    f = a + b;\n"
+                             "  endfunction\n"
+                             "endmodule\n";
+    const std::string expected = normalized(list);
+    ASSERT_NE(expected.find("task tk(input [7:0] d"), std::string::npos) << expected;
+    EXPECT_EQ(normalized(body), expected);
+    // The list form is left as it is.
+    EXPECT_EQ(normalized(expected), expected);
+}

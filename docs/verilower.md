@@ -438,8 +438,10 @@ analysis. The state map lists each decoded output's per-state value.
 A `task` called from the marked process is **inlined at each call
 site** as a labelled block, so a repeated wait-pattern is written once
 and called per use — states name as `<TASK>_<ordinal>` through the
-usual label composition. Arguments follow measured IEEE §13.3
-semantics:
+usual label composition. The arguments are those of the list after the
+task name or those declared in its body (`task t; input [7:0] d; …`),
+and the statements need no `begin`/`end` around them. Arguments follow
+measured IEEE §13.3 semantics:
 
 - `input` is copy-in captured at the call — constants substitute,
   dynamic actuals cost one register.
