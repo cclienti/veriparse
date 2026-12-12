@@ -22,6 +22,9 @@ if(NOT DEFINED VERIPARSE_COMMON_CMAKE)
     # deprecation warnings on portable C/POSIX names (getenv, getpid, ...);
     # they fire on every cross-platform test helper otherwise.
     add_compile_options(/EHsc /bigobj)
+    # A stack of 8 MiB, the default of the other platforms, in place of 1 MiB:
+    # the evaluation of a function call that holds another one is recursive.
+    add_link_options(/STACK:8388608)
     add_compile_definitions(
       NOMINMAX
       WIN32_LEAN_AND_MEAN

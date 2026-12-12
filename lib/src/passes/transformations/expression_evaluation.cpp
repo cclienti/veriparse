@@ -127,6 +127,26 @@ bool is_shift_or_power(AST::NodeType type)
     }
 }
 
+// An operator whose result is one unsigned bit: a comparison, a logical
+// operator, a reduction.
+bool is_one_bit(AST::NodeType type)
+{
+    switch(type) {
+    case AST::NodeType::Ulnot:
+    case AST::NodeType::Uand:
+    case AST::NodeType::Unand:
+    case AST::NodeType::Uor:
+    case AST::NodeType::Unor:
+    case AST::NodeType::Uxor:
+    case AST::NodeType::Uxnor:
+    case AST::NodeType::Land:
+    case AST::NodeType::Lor:
+        return true;
+    default:
+        return UnbasedUnsized::is_comparison(type);
+    }
+}
+
 bool is_context_unary(AST::NodeType type)
 {
     return type == AST::NodeType::Uplus || type == AST::NodeType::Uminus ||
@@ -140,6 +160,26 @@ bool is_context_operator(const AST::Node::Ptr &node)
     const AST::NodeType type = node->get_node_type();
     return is_arithmetic(type) || is_shift_or_power(type) || is_context_unary(type) ||
            type == AST::NodeType::Cond;
+}
+
+// True when @p node is a function call or holds one.
+bool has_call(const AST::Node::Ptr &node)
+{
+    if(!node) {
+        return false;
+    }
+    if(node->is_node_type(AST::NodeType::FunctionCall)) {
+        return true;
+    }
+    const auto &children = node->get_children();
+    if(children) {
+        for(const auto &child : *children) {
+            if(has_call(child)) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // The widest expression evaluated at its width: beyond it the growing
@@ -215,9 +255,20 @@ public:
         }
         if(kind == AST::NodeType::Cond) {
             const auto &cond = AST::cast_to<AST::Cond>(node);
+            const AST::IntConstN::Ptr selector = operand(cond->get_cond());
+            if(!selector) {
+                return false;
+            }
+            // Only the operand selected is evaluated (IEEE 1800-2017
+            // §11.4.11): the other one gives its type to the result, and
+            // may hold a call that does not end at these values, as in
+            // `v <= 1 ? 0 : 1 + f(v >> 1)`.
+            const bool first = selector->get_value() != 0;
             Type left, right;
-            if(!operand(cond->get_cond()) || !type_of(cond->get_left(), left) ||
-               !type_of(cond->get_right(), right)) {
+            if(!(first ? type_of(cond->get_left(), left)
+                       : type_of_unselected(cond->get_left(), left)) ||
+               !(first ? type_of_unselected(cond->get_right(), right)
+                       : type_of(cond->get_right(), right))) {
                 return false;
             }
             type.width = std::max(left.width, right.width);
@@ -232,6 +283,69 @@ public:
             m_unsized = true;
         }
         return true;
+    }
+
+    /**
+     * The self-determined type of an operand a conditional operator does
+     * not select. A call in it is not evaluated: it has the return type of
+     * its function.
+     *
+     * @return false when that type is not known without evaluating a call
+     */
+    bool type_of_unselected(const AST::Node::Ptr &node, Type &type)
+    {
+        if(!has_call(node)) {
+            return type_of(node, type);
+        }
+        const AST::NodeType kind = node->get_node_type();
+        if(is_arithmetic(kind)) {
+            const auto &op = AST::cast_to<AST::Operator>(node);
+            Type left, right;
+            if(!type_of_unselected(op->get_left(), left) ||
+               !type_of_unselected(op->get_right(), right)) {
+                return false;
+            }
+            type.width = std::max(left.width, right.width);
+            type.is_signed = left.is_signed && right.is_signed;
+            return true;
+        }
+        if(is_shift_or_power(kind)) {
+            const auto &op = AST::cast_to<AST::Operator>(node);
+            return type_of_unselected(op->get_left(), type) &&
+                   (has_call(op->get_right()) || operand(op->get_right()) != nullptr);
+        }
+        if(is_context_unary(kind)) {
+            return type_of_unselected(AST::cast_to<AST::UnaryOperator>(node)->get_right(), type);
+        }
+        if(kind == AST::NodeType::Cond) {
+            const auto &cond = AST::cast_to<AST::Cond>(node);
+            Type left, right;
+            if(!(has_call(cond->get_cond()) || operand(cond->get_cond()) != nullptr) ||
+               !type_of_unselected(cond->get_left(), left) ||
+               !type_of_unselected(cond->get_right(), right)) {
+                return false;
+            }
+            type.width = std::max(left.width, right.width);
+            type.is_signed = left.is_signed && right.is_signed;
+            return true;
+        }
+        if(is_one_bit(kind)) {
+            // One unsigned bit, whatever its operands are (Table 11-21).
+            type = Type{1, false};
+            return true;
+        }
+        if(kind == AST::NodeType::FunctionCall) {
+            if(!m_evaluator.return_type(AST::cast_to<AST::FunctionCall>(node), type.width,
+                                        type.is_signed)) {
+                return false;
+            }
+            // An integer returned is a plain number.
+            if(type.width == 32 && type.is_signed) {
+                m_unsized = true;
+            }
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -772,20 +886,39 @@ AST::Node::Ptr ExpressionEvaluation::evaluate(const AST::Node::Ptr &node, Contex
     return evaluate_grown(node);
 }
 
+bool ExpressionEvaluation::decided_by_first(AST::NodeType operation, const AST::Node::Ptr &first)
+{
+    if(!first || !first->is_node_type(AST::NodeType::IntConstN)) {
+        return false;
+    }
+    const bool is_true = AST::cast_to<AST::IntConstN>(first)->get_value() != 0;
+    return (operation == AST::NodeType::Land && !is_true) ||
+           (operation == AST::NodeType::Lor && is_true);
+}
+
+bool ExpressionEvaluation::return_type(const AST::FunctionCall::Ptr &call, std::uint64_t &width,
+                                       bool &is_signed) const
+{
+    if(call->get_hier()) {
+        return false;
+    }
+    const auto function = m_function_map.find(call->get_name());
+    if(function == m_function_map.end() || !function->second) {
+        return false;
+    }
+    return UnbasedUnsized::type_width(function->second->get_return_type(), width, is_signed) &&
+           width != 0 && width <= max_width;
+}
+
 AST::Node::Ptr ExpressionEvaluation::returned(const AST::FunctionCall::Ptr &call,
                                               const AST::Node::Ptr &value) const
 {
     if(!value || !value->is_node_type(AST::NodeType::IntConstN)) {
         return value;
     }
-    const auto function = m_function_map.find(call->get_name());
-    if(function == m_function_map.end() || !function->second) {
-        return value;
-    }
     std::uint64_t width = 0;
     bool is_signed = false;
-    if(!UnbasedUnsized::type_width(function->second->get_return_type(), width, is_signed) ||
-       width == 0 || width > max_width) {
+    if(!return_type(call, width, is_signed)) {
         return value;
     }
     // An unsized value returned as an integer stays the number it is.
@@ -810,6 +943,20 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_grown(const AST::Node::Ptr &node)
         if(node->is_node_type(AST::NodeType::Cond)) {
             AST::Cond::Ptr cond_node = AST::cast_to<AST::Cond>(node);
             AST::Node::Ptr cond_value = evaluate_node(cond_node->get_cond());
+            // An operand that is not selected and holds a call is not
+            // evaluated (IEEE 1800-2017 §11.4.11): the call may not end. Its
+            // type is not known here, and an integer result would take its
+            // width from it: only a real value selected is the result as
+            // it is.
+            if(cond_value && cond_value->is_node_type(AST::NodeType::IntConstN)) {
+                const bool first = AST::cast_to<AST::IntConstN>(cond_value)->get_value() != 0;
+                if(has_call(first ? cond_node->get_right() : cond_node->get_left())) {
+                    const AST::Node::Ptr selected =
+                        evaluate_operand(first ? cond_node->get_left() : cond_node->get_right());
+                    return selected && selected->is_node_type(AST::NodeType::FloatConst) ? selected
+                                                                                         : nullptr;
+                }
+            }
             AST::Node::Ptr cond_true = evaluate_operand(cond_node->get_left());
             AST::Node::Ptr cond_false = evaluate_operand(cond_node->get_right());
             return evaluate_constant_node(AST::NodeType::Cond, cond_value, cond_true, cond_false);
@@ -836,6 +983,13 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_grown(const AST::Node::Ptr &node)
             const bool context = is_context_operator(node);
             AST::Node::Ptr left = context ? evaluate_operand(binary_node->get_left())
                                           : evaluate_node(binary_node->get_left());
+            // `&&` and `||` do not evaluate a second operand the first one
+            // makes useless (IEEE 1800-2017 §11.3.5, §11.4.7): a call in it
+            // may not end. The first operand, taken twice, gives the result.
+            if(decided_by_first(node->get_node_type(), left) &&
+               has_call(binary_node->get_right())) {
+                return evaluate_constant_node(binary_node->get_node_type(), left, left);
+            }
             AST::Node::Ptr right = context && !is_shift_or_power(node->get_node_type())
                                        ? evaluate_operand(binary_node->get_right())
                                        : evaluate_node(binary_node->get_right());

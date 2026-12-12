@@ -4,12 +4,16 @@
 #include "veriparse/passes/analysis/function.hpp"
 
 #include <veriparse/passes/transformations/function_evaluation.hpp>
+#include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/parser/verilog.hpp>
 #include <veriparse/importers/yaml_importer.hpp>
 #include <veriparse/AST/nodes.hpp>
 
 #include <gtest/gtest.h>
+
+#include <sstream>
+#include <string>
 
 using namespace Veriparse;
 
@@ -108,3 +112,245 @@ TEST(PassesTransformation_FunctionEvaluation, function_condret0) { TEST_NOFOLD_S
 // Same, with the data-dependent return *inside a loop*: the exit must not be
 // missed just because the loop body is where it hides (ADR-0005 §3.1.1).
 TEST(PassesTransformation_FunctionEvaluation, function_condret1) { TEST_NOFOLD_SV; }
+
+namespace
+{
+
+// The value of the last call written in the module @p text holds, as
+// Verilog; empty when the call is not evaluated.
+std::string folded(const std::string &text, bool sv_mode = false, std::int64_t max_depth = 1024)
+{
+    Parser::Verilog verilog;
+    verilog.set_sv_mode(sv_mode);
+    std::istringstream iss(text);
+    if(verilog.parse(iss) || !verilog.get_source()) {
+        return "parse error";
+    }
+    Passes::Analysis::Module::ModulesMap modules_map;
+    Passes::Analysis::Module::get_module_dictionary(verilog.get_source(), modules_map);
+    const auto &module = modules_map.begin()->second;
+    const auto calls = Passes::Analysis::Module::get_functioncall_nodes(module);
+    Passes::Analysis::Module::FunctionMap function_map;
+    Passes::Analysis::Module::get_function_dictionary(module, function_map);
+    Passes::Transformations::FunctionEvaluation::set_max_recurse(max_depth);
+    Passes::Transformations::FunctionEvaluation::reset_force_automatic();
+    const auto result =
+        Passes::Transformations::FunctionEvaluation().evaluate(calls->back(), function_map);
+    return result ? Generators::VerilogGenerator().render(result) : std::string();
+}
+
+std::string in_module(const std::string &function, const std::string &call)
+{
+    return "module t;\n" + function + "\n  localparam P = " + call + ";\nendmodule\n";
+}
+
+} // namespace
+
+// A constant function need not be automatic (IEEE 1364-2005 §10.4.5, IEEE
+// 1800-2017 §13.4.3): a static one with variables of its own is evaluated
+// when it writes each of them before reading it.
+TEST(PassesTransformation_FunctionEvaluation, static_function_with_variables)
+{
+    ENABLE_LOGGER;
+    EXPECT_EQ(folded(in_module("  function integer clog2;\n"
+                               "    input integer v;\n"
+                               "    integer i;\n"
+                               "    begin\n"
+                               "      clog2 = 0;\n"
+                               "      for (i = v - 1; i > 0; i = i >> 1) clog2 = clog2 + 1;\n"
+                               "    end\n"
+                               "  endfunction",
+                               "clog2(9)")),
+              "4");
+    EXPECT_EQ(folded(in_module("  function [7:0] sq(input [7:0] i);\n"
+                               "    reg [15:0] temp;\n"
+                               "    begin temp = i * i; sq = temp[7:0]; end\n"
+                               "  endfunction",
+                               "sq(8'd7)")),
+              "8'd49");
+}
+
+// A static function whose result depends on what an earlier call left is
+// not evaluated: a variable read before it is written has no value.
+TEST(PassesTransformation_FunctionEvaluation, static_function_keeping_a_value)
+{
+    ENABLE_LOGGER;
+    // A variable read before it is written.
+    EXPECT_EQ(folded(in_module("  function integer acc(input integer v);\n"
+                               "    integer t;\n"
+                               "    begin t = t + v; acc = t; end\n"
+                               "  endfunction",
+                               "acc(2)")),
+              "");
+    // A variable written on the other branch only.
+    EXPECT_EQ(folded(in_module("  function integer half(input integer v);\n"
+                               "    integer t;\n"
+                               "    begin if (v > 3) t = 1; half = t; end\n"
+                               "  endfunction",
+                               "half(2)")),
+              "");
+    // The result written on the other branch only.
+    EXPECT_EQ(folded(in_module("  function integer part(input integer v);\n"
+                               "    begin if (v > 3) part = 1; end\n"
+                               "  endfunction",
+                               "part(2)")),
+              "");
+    // A variable that starts from a value given once.
+    EXPECT_EQ(folded(in_module("  function integer init(input integer v);\n"
+                               "    integer t = 1;\n"
+                               "    begin t = t + v; init = t; end\n"
+                               "  endfunction",
+                               "init(2)"),
+                     true),
+              "");
+    // The same function, automatic, starts from that value at each call.
+    EXPECT_EQ(folded(in_module("  function automatic integer init(input integer v);\n"
+                               "    integer t = 1;\n"
+                               "    begin t = t + v; init = t; end\n"
+                               "  endfunction",
+                               "init(2)"),
+                     true),
+              "3");
+}
+
+// The conditional operator evaluates the operand it selects only (IEEE
+// 1800-2017 §11.4.11): the call in the other one, which would not end, is
+// not made.
+TEST(PassesTransformation_FunctionEvaluation, conditional_recursion)
+{
+    ENABLE_LOGGER;
+    const std::string lg = "  function automatic integer lg(input integer v);\n"
+                           "    begin lg = (v <= 1) ? 0 : 1 + lg(v >> 1); end\n"
+                           "  endfunction";
+    EXPECT_EQ(folded(in_module(lg, "lg(1000)")), "9");
+    // The selected operand is the second one.
+    EXPECT_EQ(folded(in_module("  function automatic integer lg(input integer v);\n"
+                               "    begin lg = (v > 1) ? 1 + lg(v >> 1) : 0; end\n"
+                               "  endfunction",
+                               "lg(1000)")),
+              "9");
+    // A sized result.
+    EXPECT_EQ(folded(in_module("  function automatic [7:0] lg(input [7:0] v);\n"
+                               "    begin lg = (v <= 1) ? 8'd0 : 8'd1 + lg(v >> 1); end\n"
+                               "  endfunction",
+                               "lg(8'd200)")),
+              "8'd7");
+    // A static function that calls itself shares its variables between
+    // the calls (§13.4.2): it is not evaluated.
+    EXPECT_EQ(folded(in_module("  function integer lg(input integer v);\n"
+                               "    begin lg = (v <= 1) ? 0 : 1 + lg(v >> 1); end\n"
+                               "  endfunction",
+                               "lg(16)")),
+              "");
+}
+
+// `&&` and `||` do not evaluate a second operand the first one makes
+// useless (IEEE 1800-2017 §11.3.5, §11.4.7): the recursion ends there.
+TEST(PassesTransformation_FunctionEvaluation, logical_recursion)
+{
+    ENABLE_LOGGER;
+    const std::string pow2 = "  function automatic integer pow2(input integer v);\n"
+                             "    begin pow2 = (v == 1) || (v % 2 == 0 && pow2(v / 2)); end\n"
+                             "  endfunction";
+    EXPECT_EQ(folded(in_module(pow2, "pow2(64)")), "1");
+    EXPECT_EQ(folded(in_module(pow2, "pow2(48)")), "0");
+    const std::string all = "  function automatic integer all(input integer v);\n"
+                            "    begin all = (v != 0) && (v == 1 || all(v - 1)); end\n"
+                            "  endfunction";
+    EXPECT_EQ(folded(in_module(all, "all(5)")), "1");
+    EXPECT_EQ(folded(in_module(all, "all(0)")), "0");
+}
+
+// The operand that is not selected still gives its width to the result. A
+// shift count is self-determined: beside a call that returns 16 bits,
+// 8'hff + 8'd1 is 256 and the 1 is shifted out; without it the sum has 8
+// bits and is 0.
+TEST(PassesTransformation_FunctionEvaluation, conditional_unselected_width)
+{
+    ENABLE_LOGGER;
+    const std::string wide = "  function automatic [15:0] g(input integer v);\n"
+                             "    begin g = f(v - 1); end\n"
+                             "  endfunction\n";
+    EXPECT_EQ(folded("module t;\n" + wide +
+                     "  function automatic integer f(input integer v);\n"
+                     "    begin f = 1 << ((v <= 1 ? 8'hff : g(v)) + 8'd1); end\n"
+                     "  endfunction\n"
+                     "  localparam P = f(1);\n"
+                     "endmodule\n"),
+              "0");
+    EXPECT_EQ(folded("module t;\n" + wide +
+                     "  function automatic integer f(input integer v);\n"
+                     "    begin f = 1 << ((v <= 1 ? 8'hff : 8'd0) + 8'd1); end\n"
+                     "  endfunction\n"
+                     "  localparam P = f(1);\n"
+                     "endmodule\n"),
+              "1");
+}
+
+// A call in the operand that is not selected, under an operator that gives
+// one bit: the result has the width of the other operand, as without the
+// call.
+TEST(PassesTransformation_FunctionEvaluation, conditional_unselected_one_bit)
+{
+    ENABLE_LOGGER;
+    const std::string wide = "  function automatic [15:0] g(input integer v);\n"
+                             "    begin g = v; end\n"
+                             "  endfunction\n";
+    for(const std::string unselected : {"(g(1) > 0)", "!g(1)", "(g(1) && 1)", "|g(1)"}) {
+        EXPECT_EQ(folded("module t;\n" + wide +
+                         "  function automatic integer f(input integer v);\n"
+                         "    begin f = 1 << ((v <= 1 ? 8'hff : " +
+                         unselected +
+                         ") + 8'd1); end\n"
+                         "  endfunction\n"
+                         "  localparam P = f(1);\n"
+                         "endmodule\n"),
+                  "1")
+            << unselected;
+    }
+    // A type that is not known without the call: not evaluated.
+    EXPECT_EQ(folded("module t;\n" + wide +
+                     "  function automatic integer f(input integer v);\n"
+                     "    begin f = 1 << ((v <= 1 ? 8'hff : {g(1), 1'b0}) + 8'd1); end\n"
+                     "  endfunction\n"
+                     "  localparam P = f(1);\n"
+                     "endmodule\n"),
+              "");
+}
+
+// Calls nested deeper than the limit are refused, the outer ones with them.
+TEST(PassesTransformation_FunctionEvaluation, call_depth)
+{
+    ENABLE_LOGGER;
+    const std::string deep = "  function automatic integer deep(input integer v);\n"
+                             "    begin deep = (v == 0) ? 0 : 1 + deep(v - 1); end\n"
+                             "  endfunction";
+    EXPECT_EQ(folded(in_module(deep, "deep(10)"), false, 16), "10");
+    EXPECT_EQ(folded(in_module(deep, "deep(100)"), false, 16), "");
+    // The deepest recursion evaluated: 1024 calls, deep(0) being the last.
+    EXPECT_EQ(folded(in_module(deep, "deep(1023)")), "1023");
+    EXPECT_EQ(folded(in_module(deep, "deep(1024)")), "");
+    // A body that nests statements and expressions takes more of the stack
+    // at each call: the calls stop before the stack ends.
+    EXPECT_EQ(folded(in_module("  function automatic integer nest(input integer v);\n"
+                               "    integer acc;\n"
+                               "    begin\n"
+                               "      acc = 0;\n"
+                               "      if (v != 0) begin if (v > -3) begin if (v > -2) begin\n"
+                               "        acc = (1 + (1 + (1 + ((v > 0) ? nest(v - 1) : 0))));\n"
+                               "      end end end\n"
+                               "      nest = acc - 3 * (v != 0);\n"
+                               "    end\n"
+                               "  endfunction",
+                               "nest(1023)")),
+              "");
+    // A function that calls itself twice without an end is refused once:
+    // the calls around the deepest one make no other.
+    EXPECT_EQ(folded(in_module("  function automatic integer twice(input integer v);\n"
+                               "    integer a;\n"
+                               "    begin a = twice(v + 1); twice = a + twice(v + 1); end\n"
+                               "  endfunction",
+                               "twice(0)")),
+              "");
+    EXPECT_EQ(folded(in_module(deep, "deep(5000)")), "");
+}

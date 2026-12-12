@@ -53,6 +53,7 @@ private:
 
 private:
     static inline bool s_force_auto{false};
+    static inline bool s_too_deep{false};
 };
 
 } // namespace Transformations

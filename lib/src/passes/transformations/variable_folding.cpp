@@ -101,6 +101,32 @@ bool fold_calls(const AST::Node::Ptr &node, const AST::Node::Ptr &parent,
         parent->replace(node, value);
         return true;
     }
+    if(node->is_node_type(AST::NodeType::Cond)) {
+        // Only the operand selected is evaluated (IEEE 1800-2017 §11.4.11):
+        // a call in the other one stays, and may not end at these values.
+        const auto &cond = AST::cast_to<AST::Cond>(node);
+        if(!fold_calls(cond->get_cond(), node, evaluation)) {
+            return false;
+        }
+        const AST::Node::Ptr selector = evaluation.evaluate_node(cond->get_cond());
+        if(selector && selector->is_node_type(AST::NodeType::IntConstN)) {
+            const bool first = AST::cast_to<AST::IntConstN>(selector)->get_value() != 0;
+            return fold_calls(first ? cond->get_left() : cond->get_right(), node, evaluation);
+        }
+    }
+    if(node->is_node_type(AST::NodeType::Land) || node->is_node_type(AST::NodeType::Lor)) {
+        // Nor is the second operand of `&&` and `||` when the first one
+        // gives the result (§11.3.5, §11.4.7).
+        const auto &op = AST::cast_to<AST::Operator>(node);
+        if(!fold_calls(op->get_left(), node, evaluation)) {
+            return false;
+        }
+        if(ExpressionEvaluation::decided_by_first(node->get_node_type(),
+                                                  evaluation.evaluate_node(op->get_left()))) {
+            return true;
+        }
+        return fold_calls(op->get_right(), node, evaluation);
+    }
     const AST::Node::ListPtr children = node->get_children();
     for(const AST::Node::Ptr &child : *children) {
         if(!fold_calls(child, node, evaluation)) {

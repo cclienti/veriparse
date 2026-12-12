@@ -304,10 +304,10 @@ declaration (SV has no nested subroutine declarations):
 
 Note the resolution is deliberately *conservative-compatible*:
 `Analysis::Function::is_like_automatic` already refused to evaluate a
-function it could not prove safe (no locals, or locals that are exactly
-its inputs), so nothing that used to fold stops folding — the explicit
-tag simply replaces a structural guess with the standard's answer where
-the source states one.
+function it could not prove safe, so nothing that used to fold stops
+folding — the explicit tag simply replaces a structural guess with the
+standard's answer where the source states one. What a static function
+allows is now decided by ADR-0028 §2.
 
 ## 9. Pass placement & structure
 

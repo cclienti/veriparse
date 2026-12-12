@@ -674,6 +674,25 @@ if(NOT WIN32)
                    && grep -q 'unroll limit of 4 iterations' lower_capped.sv.log")
   set_tests_properties(test_cli_max_unroll_iterations PROPERTIES LABELS unittest)
 
+  # Function calls with constant arguments (ADR-0028): a static function is
+  # evaluated, one that reads what an earlier call left is not; a recursion
+  # that ends on `?:`, `&&` or `||` ends; one without an end is refused with
+  # one error for each time the call is tried, and the tool ends normally.
+  set(_cli_functions ${CMAKE_CURRENT_SOURCE_DIR}/test/cli/constant_functions.v)
+  set(_cli_functions_dir ${CMAKE_CURRENT_BINARY_DIR}/cli_functions)
+  add_test(NAME test_cli_constant_functions
+           COMMAND sh -c "rm -rf ${_cli_functions_dir} && mkdir ${_cli_functions_dir} && cd ${_cli_functions_dir} \
+                   && $<TARGET_FILE:veriflat> -t constant_functions --log out.log -o out.v ${_cli_functions} \
+                   && grep -q 'assign w_static = 4;' out.v \
+                   && grep -q \"assign w_body = 8'd49;\" out.v \
+                   && grep -q 'assign w_cond = 9;' out.v \
+                   && grep -q 'assign w_logical = 1;' out.v \
+                   && grep -q 'assign w_state = acc(2);' out.v \
+                   && grep -q 'assign w_deep = deep(0);' out.v \
+                   && grep -q \"function 'deep' is called more than 1024 calls deep\" out.log \
+                   && test \"$(grep -c 'calls deep' out.log)\" -lt 20")
+  set_tests_properties(test_cli_constant_functions PROPERTIES LABELS unittest)
+
   # Outputs are written in place: an existing file keeps its permissions and
   # its hard links, a read-only one is refused and kept, a symbolic link is
   # followed even when dangling. A stream is opened once and appended to: a

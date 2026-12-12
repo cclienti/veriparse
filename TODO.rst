@@ -105,7 +105,10 @@ Functional
    ``HierCallResolution``, ``OutputCheck``), which were not checked against the body form. To
    settle: an argument whose type reads a parameter declared in the body (ADR-0014 §7.4).
 
-#. 2026-12-12: [passes] ``FunctionEvaluation`` evaluates a constant function call only when the
-   function is declared ``automatic``: ``localparam W = clog2(9);`` with a static ``clog2`` is left
-   as a call, with the warning ``function is not automatic or it can not be considered as such``.
-   A constant function need not be automatic (IEEE 1364-2005 §10.4.5, IEEE 1800-2017 §13.4.3).
+#. 2026-12-12: [passes] ``FunctionEvaluation`` does not know whether a call is written in a
+   constant expression (ADR-0028 §5): a static function that calls itself, or that has an
+   initialized variable, is never evaluated, where Icarus Verilog and Verilator evaluate it for a
+   parameter value.
+
+#. 2026-12-12: [parser] An ``output`` or ``inout`` argument on a function (IEEE 1800-2017 §13.4)
+   is a syntax error, in the argument list and in the body.
