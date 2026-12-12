@@ -58,6 +58,8 @@ TEST(PassesTransformation_FsmTaskInliner, fsm_task_nest0) { TEST_CORE_SV; }
 TEST(PassesTransformation_FsmTaskInliner, fsm_dflt0) { TEST_CORE_SV; }
 // Early return restructures to the block's end before splicing (§13.3).
 TEST(PassesTransformation_FsmTaskInliner, fsm_ret0) { TEST_CORE_SV; }
+// The task statements stand directly in its body, with no begin-end.
+TEST(PassesTransformation_FsmTaskInliner, fsm_task_bare0) { TEST_CORE_SV; }
 // Interface members as actuals, at the pass level: the copy-out keeps the
 // whole path rather than the member's leaf name (IEEE 1800-2017 §25.3).
 TEST(PassesTransformation_FsmTaskInliner, fsm_iface1) { TEST_CORE_SV; }

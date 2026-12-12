@@ -207,6 +207,8 @@ TEST(VerilogGeneratorTest, functioncall0) { TEST_CORE; }
 TEST(VerilogGeneratorTest, task0) { TEST_CORE; }
 TEST(VerilogGeneratorTest, task1) { TEST_CORE; }
 TEST(VerilogGeneratorTest, task2) { TEST_CORE; }
+// The one statement of a task is any statement (IEEE 1364-2005 A.2.7).
+TEST(VerilogGeneratorTest, task_body0) { TEST_CORE; }
 TEST(VerilogGeneratorTest, empty_subprogram0) { TEST_CORE; }
 TEST(VerilogGeneratorTest, taskcall0) { TEST_CORE; }
 TEST(VerilogGeneratorTest, taskcall1) { TEST_CORE; }
@@ -280,6 +282,8 @@ TEST(VerilogGeneratorTest, sv_null_stmt0) { TEST_CORE_SV; }
 // Immediate assertions, simple and deferred (ADR-0023).
 TEST(VerilogGeneratorTest, sv_assert0) { TEST_CORE_SV; }
 TEST(VerilogGeneratorTest, sv_assert_subroutine0) { TEST_CORE_SV; }
+// Any statement directly in a task or function body (A.2.6, A.2.7).
+TEST(VerilogGeneratorTest, sv_subroutine_body0) { TEST_CORE_SV; }
 // A loop variable declared in the for header (ADR-0024).
 TEST(VerilogGeneratorTest, sv_for_decl0) { TEST_CORE_SV; }
 TEST(VerilogGeneratorTest, sv_data_type_net0) { TEST_CORE_SV; }
