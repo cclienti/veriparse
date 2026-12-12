@@ -13,6 +13,8 @@
 #include <veriparse/logger/logger.hpp>
 #include <veriparse/AST/nodes.hpp>
 
+#include <algorithm>
+#include <cstdint>
 #include <set>
 #include <vector>
 #include <atomic>
@@ -40,6 +42,21 @@ std::string port_name(const AST::Port::Ptr &p)
 
 } // namespace
 
+// The depth of calls evaluated when no other is asked for.
+constexpr std::int64_t default_max_depth = 1024;
+
+// Each call evaluated inside another one runs on the stack of the program,
+// and takes more of it as its body nests statements and expressions. The
+// calls stop when they have used this much, out of a stack of 8 MiB.
+constexpr std::uintptr_t max_stack_bytes = 6U << 20;
+
+// Where the stack is at the call being made.
+std::uintptr_t stack_position()
+{
+    const char here = 0;
+    return reinterpret_cast<std::uintptr_t>(&here);
+}
+
 class FunctionCallCounter
 {
 public:
@@ -59,9 +76,48 @@ public:
 
     static int get_counter() { return s_recurse_counter.load(); }
 
+    // True when no other call is being evaluated around this one.
+    static bool is_outermost() { return s_recurse_counter == s_max_value - 1; }
+
+    // The stack the calls being evaluated have used, the outermost one
+    // being made at @p position when it is the one asking.
+    static std::uintptr_t stack_used(std::uintptr_t position)
+    {
+        if(is_outermost()) {
+            s_stack_base = position;
+        }
+        return position > s_stack_base ? position - s_stack_base : s_stack_base - position;
+    }
+
 private:
-    static inline std::atomic<int64_t> s_max_value{1 << 16};
-    static inline std::atomic<int64_t> s_recurse_counter{1 << 16};
+    static inline std::atomic<int64_t> s_max_value{default_max_depth};
+    static inline std::atomic<int64_t> s_recurse_counter{default_max_depth};
+    static inline std::uintptr_t s_stack_base{0};
+};
+
+// The functions whose body is being evaluated, the outermost call first.
+class ActiveFunction
+{
+public:
+    explicit ActiveFunction(const AST::Function *function) { s_active.push_back(function); }
+
+    ~ActiveFunction() { s_active.pop_back(); }
+
+    // The number of calls of @p function being evaluated.
+    static std::size_t count(const AST::Function *function)
+    {
+        return std::count(s_active.begin(), s_active.end(), function);
+    }
+
+    // True the first time it is asked for @p function.
+    static bool warn_once(const AST::Function *function)
+    {
+        return s_warned.insert(function).second;
+    }
+
+private:
+    static inline thread_local std::vector<const AST::Function *> s_active;
+    static inline thread_local std::set<const AST::Function *> s_warned;
 };
 
 void FunctionEvaluation::set_force_automatic() { s_force_auto = true; }
@@ -78,9 +134,27 @@ AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &functi
 {
     FunctionCallCounter counter;
 
-    if(counter.is_max_reached()) {
-        LOG_ERROR_N(function_call)
-            << "Max recursive call reached (" << counter.is_max_reached() << ")";
+    // The calls around one that went too deep have no result either: they
+    // make no other call, and the error is said once.
+    if(counter.is_outermost()) {
+        s_too_deep = false;
+    } else if(s_too_deep) {
+        return nullptr;
+    }
+
+    const std::uintptr_t stack_used = counter.stack_used(stack_position());
+    if(counter.is_max_reached() || stack_used > max_stack_bytes) {
+        s_too_deep = true;
+        if(counter.is_max_reached()) {
+            LOG_ERROR_N(function_call)
+                << "function '" << function_call->get_name() << "' is called more than "
+                << counter.get_max_configured() << " calls deep: the call is not evaluated";
+        } else {
+            LOG_ERROR_N(function_call)
+                << "function '" << function_call->get_name() << "' is called too deep, "
+                << (counter.get_max_configured() - counter.get_counter())
+                << " calls using the stack of the program: the call is not evaluated";
+        }
         return nullptr;
     }
 
@@ -100,6 +174,21 @@ AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &functi
             return nullptr;
         }
     }
+
+    // A static function that calls itself shares its variables between the
+    // two calls (IEEE 1800-2017 §13.4.2): the inner one writes over what the
+    // outer one holds. A frame for each call would compute another value, so
+    // the call is left as written.
+    if(function->get_lifetime() != AST::Function::LifetimeEnum::AUTOMATIC &&
+       ActiveFunction::count(function.get()) != 0) {
+        if(ActiveFunction::warn_once(function.get())) {
+            LOG_WARNING_N(function)
+                << "static function '" << function_name << "' calls itself: its calls share "
+                << "their variables, it is not evaluated; declare it automatic";
+        }
+        return nullptr;
+    }
+    const ActiveFunction active(function.get());
 
     const auto &function_copy = AST::cast_to<AST::Function>(it_function->second->clone());
     const auto &main_block =
@@ -178,6 +267,9 @@ AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &functi
     // return, an unresolved loop, an unmodeled statement — could change the
     // result, so the constant read below would be a guess. Leave the call
     // un-evaluated rather than fold it to a wrong constant (§12.8).
+    if(s_too_deep) {
+        return nullptr;
+    }
     if(!variable_folding.is_fully_interpreted()) {
         LOG_WARNING_N(function) << "function body was not fully interpreted; leaving call line "
                                 << function_call->get_line() << " un-evaluated";

@@ -109,6 +109,21 @@ public:
      */
     bool evaluate_node(const AST::Node::Ptr &node, double &value);
 
+    /**
+     * True when the value @p first of the first operand of @p operation
+     * gives the result alone: a false one for `&&`, a true one for `||`.
+     */
+    static bool decided_by_first(AST::NodeType operation, const AST::Node::Ptr &first);
+
+    /**
+     * The return type of the function @p call names.
+     *
+     * @return false when the function is not known here, or its return
+     * type has no width known
+     */
+    bool return_type(const AST::FunctionCall::Ptr &call, std::uint64_t &width,
+                     bool &is_signed) const;
+
 private:
     friend class SizedExpression;
 

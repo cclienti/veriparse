@@ -50,8 +50,12 @@ public:
     static std::vector<std::string> get_variable_names(AST::Node::Ptr node);
 
     /**
-     * Return true if the function is automatic or if it be considered
-     * as such.
+     * Return true when a call of the function can be evaluated in a frame
+     * of its own: its arguments are inputs, and it is automatic, or
+     * static with nothing in its declaration that makes a call depend on
+     * an earlier one (no variable written static, no initial value). A
+     * static function that reads a variable before writing it is not
+     * seen here: the interpreter leaves such a call un-evaluated.
      */
     static bool is_like_automatic(const AST::Function::Ptr &node);
 };

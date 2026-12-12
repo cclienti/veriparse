@@ -4,8 +4,6 @@
 #include <veriparse/passes/analysis/function.hpp>
 #include <veriparse/logger/logger.hpp>
 #include <veriparse/AST/nodes.hpp>
-#include <algorithm>
-#include <set>
 
 namespace Veriparse
 {
@@ -84,35 +82,32 @@ bool Function::is_like_automatic(const AST::Function::Ptr &node)
         }
     }
 
-    if(node->get_lifetime() == AST::Function::LifetimeEnum::AUTOMATIC) {
-        return true;
-    }
-
-    std::set<std::string> io_set;
-    std::set<std::string> var_set;
-
-    for(const auto &var : Function::get_variable_names(node)) {
-        var_set.emplace(var);
-    }
-
-    if(var_set.empty()) {
-        return true;
-    }
-
+    // A function evaluated in place of its call has inputs only: nothing is
+    // written back to the caller (IEEE 1800-2017 §13.4.3).
     const auto iodirs = Function::get_iodir_nodes(node);
     for(const auto &io : *iodirs) {
-        if(io->get_direction() == AST::Arg::DirectionEnum::INPUT) {
-            io_set.emplace(io->get_name());
-        } else {
+        if(io->get_direction() != AST::Arg::DirectionEnum::INPUT) {
             return false;
         }
     }
 
-    if(var_set == io_set) {
+    if(node->get_lifetime() == AST::Function::LifetimeEnum::AUTOMATIC) {
         return true;
     }
 
-    return false;
+    // A static function keeps its variables from one call to the next. A call
+    // still computes what a fresh frame computes when it writes every variable
+    // before reading it, which the interpreter checks as it runs the body: an
+    // unwritten variable has no value there, and the call is left as it is.
+    // What cannot be checked that way is refused here: a variable that starts
+    // from an initial value given once.
+    for(const auto &var : *locals) {
+        if(var->is_node_type(AST::NodeType::Var) && AST::cast_to<AST::Var>(var)->get_init()) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 } // namespace Analysis
