@@ -395,6 +395,17 @@ Normalizes module port declarations into a canonical form.
 
 ---
 
+### `SubroutinePortNormalizer`
+Moves the arguments a task or a function declares in its body (`task t;
+input [7:0] d; …`, IEEE 1800-2017 §13.3, §13.4) to its argument list, in
+the order of their declarations; a `reg` or net declaration of the same
+name gives the argument its type. A subroutine that has an argument list
+is left as it is, and so is one whose argument types read a parameter
+declared in its body. The FSM passes run it on a module that holds a marked
+process, so they read every formal from `get_args()`.
+
+---
+
 ### `ModuleInstanceNormalizer`
 Normalizes module instantiations.
 
@@ -498,7 +509,8 @@ explicit synthesizable FSM (ADR-0014). The user-facing reference is
 - Init segment → reset branch (signal/level/kind inferred or hinted);
   uniform `iff` conditions → a single chip enable.
 - A structural pre-lowering runs per marked process before the walk, each
-  stage its own runnable pass: `FsmAlphaRename` (shadowed/sibling block
+  stage its own runnable pass: `SubroutinePortNormalizer` (arguments
+  declared in a task body join its argument list), `FsmAlphaRename` (shadowed/sibling block
   locals uniquify), `FsmTaskInliner` (a task call expands to one labelled
   block per call site, formals lowered per kind, cut-spanning static locals
   hoisted — ADR-0014 §7.4), `FsmLoopLowering` (rolled-loop countdowns).

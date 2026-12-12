@@ -206,6 +206,8 @@ TEST(VerilogParserTest, functioncall0) { TEST_CORE; }
 TEST(VerilogParserTest, task0) { TEST_CORE; }
 TEST(VerilogParserTest, task1) { TEST_CORE; }
 TEST(VerilogParserTest, task2) { TEST_CORE; }
+// The one statement of a task is any statement (IEEE 1364-2005 A.2.7).
+TEST(VerilogParserTest, task_body0) { TEST_CORE; }
 TEST(VerilogParserTest, empty_subprogram0) { TEST_CORE; }
 TEST(VerilogParserTest, taskcall0) { TEST_CORE; }
 TEST(VerilogParserTest, taskcall1) { TEST_CORE; }
@@ -335,6 +337,8 @@ TEST(VerilogParserTest, sv_null_stmt0) { TEST_CORE_SV; }
 TEST(VerilogParserTest, sv_assert0) { TEST_CORE_SV; }
 // An assertion as the whole body of a function and of a task (A.2.6, A.2.7).
 TEST(VerilogParserTest, sv_assert_subroutine0) { TEST_CORE_SV; }
+// Any statement directly in a task or function body (A.2.6, A.2.7).
+TEST(VerilogParserTest, sv_subroutine_body0) { TEST_CORE_SV; }
 // A loop variable declared in the for header (ADR-0024).
 TEST(VerilogParserTest, sv_for_decl0) { TEST_CORE_SV; }
 TEST(VerilogParserTest, sv_data_type_net0) { TEST_CORE_SV; }

@@ -414,6 +414,21 @@ AST::Port::ListPtr create_ports_decls(const std::list<port_info_t> &port_list,
 #include <parser/verilog/verilog_driver.hpp>
 #undef yylex
 #define yylex scanner.yylex
+
+// The name after an end keyword repeats the name of what it closes
+// (IEEE 1800-2017 §9.3.4 for a block, A.1.2 and A.2.6 to A.2.7 for the
+// others); another name, or a name on a block that has none, is an error.
+#define CHECK_END_LABEL(label, name, loc)                                                          \
+    do {                                                                                           \
+        const std::string _label = (label);                                                        \
+        const std::string _name = (name);                                                          \
+        if(!_label.empty() && _name.empty()) {                                                     \
+            error((loc), "the end label '" + _label + "' closes a block that has no name");        \
+        }                                                                                          \
+        else if(!_label.empty() && _label != _name) {                                              \
+            error((loc), "the end label '" + _label + "' does not match '" + _name + "'");         \
+        }                                                                                          \
+    } while(0)
 }
 
 // Token declarations
@@ -630,6 +645,7 @@ AST::Port::ListPtr create_ports_decls(const std::list<port_info_t> &port_list,
 %type   <AST::Import::Ptr>                   import_item
 %type   <AST::Identifier::Ptr>                scoped_ref
 %type   <std::string>                        package_scope
+%type   <std::string>                        end_label
 %type   <data_qualifiers_t>                  data_qualifiers data_qualifier
 %type   <implicit_type_t>                    implicit_signing_or_dims
 %type   <id_dims_tail_t>                     id_dims_tail
@@ -889,31 +905,18 @@ definition:     moduledef
 
         // The optional `automatic` lifetime is accepted but not modelled (it has
         // no effect on the synthesizable subset). `static` is the default.
-packagedef:     TK_PACKAGE declaration_lifetime TK_IDENTIFIER TK_SEMICOLON items TK_ENDPACKAGE
+packagedef:     TK_PACKAGE declaration_lifetime TK_IDENTIFIER TK_SEMICOLON items TK_ENDPACKAGE end_label
                 {
+                    CHECK_END_LABEL($7, $3, @7);
                     $$ = std::make_shared<AST::Package>(scanner.get_filename(), @1.begin.line);
                     $$->set_name($3);
                     $$->set_lifetime(to_package_lifetime($2));
                     $$->set_items($5);
                 }
 
-        |       TK_PACKAGE declaration_lifetime TK_IDENTIFIER TK_SEMICOLON items TK_ENDPACKAGE TK_COLON TK_IDENTIFIER
+        |       TK_PACKAGE declaration_lifetime TK_IDENTIFIER TK_SEMICOLON TK_ENDPACKAGE end_label
                 {
-                    $$ = std::make_shared<AST::Package>(scanner.get_filename(), @1.begin.line);
-                    $$->set_name($3);
-                    $$->set_lifetime(to_package_lifetime($2));
-                    $$->set_items($5);
-                }
-
-        |       TK_PACKAGE declaration_lifetime TK_IDENTIFIER TK_SEMICOLON TK_ENDPACKAGE
-                {
-                    $$ = std::make_shared<AST::Package>(scanner.get_filename(), @1.begin.line);
-                    $$->set_name($3);
-                    $$->set_lifetime(to_package_lifetime($2));
-                }
-
-        |       TK_PACKAGE declaration_lifetime TK_IDENTIFIER TK_SEMICOLON TK_ENDPACKAGE TK_COLON TK_IDENTIFIER
-                {
+                    CHECK_END_LABEL($6, $3, @6);
                     $$ = std::make_shared<AST::Package>(scanner.get_filename(), @1.begin.line);
                     $$->set_name($3);
                     $$->set_lifetime(to_package_lifetime($2));
@@ -1034,8 +1037,9 @@ pragma:         pragma TK_COMMA TK_IDENTIFIER TK_EQUALS expression
         ;
 
 
-moduledef:      TK_MODULE declaration_lifetime modulename module_imports params_block ports_block items TK_ENDMODULE
+moduledef:      TK_MODULE declaration_lifetime modulename module_imports params_block ports_block items TK_ENDMODULE end_label
                 {
+                    CHECK_END_LABEL($9, $3, @9);
                     // SV allows package imports in the module header; they import
                     // into module scope, so prepend them to the items.
                     $7->splice($7->begin(), *$4);
@@ -1055,8 +1059,9 @@ moduledef:      TK_MODULE declaration_lifetime modulename module_imports params_
                     $$->set_items($7);
                 }
 
-        |       TK_MODULE declaration_lifetime modulename module_imports ports_block items TK_ENDMODULE
+        |       TK_MODULE declaration_lifetime modulename module_imports ports_block items TK_ENDMODULE end_label
                 {
+                    CHECK_END_LABEL($8, $3, @8);
                     $6->splice($6->begin(), *$4);
                     $$ = std::make_shared<AST::Module>(scanner.get_filename(), @1.begin.line);
                     $$->set_default_nettype(scanner.get_element_default_nettype());
@@ -1073,8 +1078,9 @@ moduledef:      TK_MODULE declaration_lifetime modulename module_imports params_
                     $$->set_items($6);
                 }
 
-        |       TK_MODULE declaration_lifetime modulename module_imports params_block ports_block TK_ENDMODULE
+        |       TK_MODULE declaration_lifetime modulename module_imports params_block ports_block TK_ENDMODULE end_label
                 {
+                    CHECK_END_LABEL($8, $3, @8);
                     $$ = std::make_shared<AST::Module>(scanner.get_filename(), @1.begin.line);
                     $$->set_default_nettype(scanner.get_element_default_nettype());
                     $$->set_timescale(scanner.get_element_timescale());
@@ -1091,8 +1097,9 @@ moduledef:      TK_MODULE declaration_lifetime modulename module_imports params_
                     if (!$4->empty()) $$->set_items($4);
                 }
 
-        |       TK_MODULE declaration_lifetime modulename module_imports ports_block TK_ENDMODULE
+        |       TK_MODULE declaration_lifetime modulename module_imports ports_block TK_ENDMODULE end_label
                 {
+                    CHECK_END_LABEL($7, $3, @7);
                     $$ = std::make_shared<AST::Module>(scanner.get_filename(), @1.begin.line);
                     $$->set_default_nettype(scanner.get_element_default_nettype());
                     $$->set_timescale(scanner.get_element_timescale());
@@ -1139,8 +1146,9 @@ modulename:     TK_IDENTIFIER
         // header shape (imports, #(params), ports) and the module item grammar
         // for the body, so an interface body is traversed exactly like a module
         // body. Modports are body items (§25.5).
-interfacedef:   TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports params_block ports_block items endinterface_tail
+interfacedef:   TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports params_block ports_block items TK_ENDINTERFACE end_label
                 {
+                    CHECK_END_LABEL($9, $3, @9);
                     $7->splice($7->begin(), *$4);
                     $$ = std::make_shared<AST::Interface>(scanner.get_filename(), @1.begin.line);
                     $$->set_default_nettype(ParserHelpers::to_interface_nettype(scanner.get_element_default_nettype()));
@@ -1152,8 +1160,9 @@ interfacedef:   TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports p
                     $$->set_items($7);
                 }
 
-        |       TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports ports_block items endinterface_tail
+        |       TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports ports_block items TK_ENDINTERFACE end_label
                 {
+                    CHECK_END_LABEL($8, $3, @8);
                     $6->splice($6->begin(), *$4);
                     $$ = std::make_shared<AST::Interface>(scanner.get_filename(), @1.begin.line);
                     $$->set_default_nettype(ParserHelpers::to_interface_nettype(scanner.get_element_default_nettype()));
@@ -1164,8 +1173,9 @@ interfacedef:   TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports p
                     $$->set_items($6);
                 }
 
-        |       TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports params_block ports_block endinterface_tail
+        |       TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports params_block ports_block TK_ENDINTERFACE end_label
                 {
+                    CHECK_END_LABEL($8, $3, @8);
                     $$ = std::make_shared<AST::Interface>(scanner.get_filename(), @1.begin.line);
                     $$->set_default_nettype(ParserHelpers::to_interface_nettype(scanner.get_element_default_nettype()));
                     $$->set_timescale(scanner.get_element_timescale());
@@ -1176,8 +1186,9 @@ interfacedef:   TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports p
                     if (!$4->empty()) $$->set_items($4);
                 }
 
-        |       TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports ports_block endinterface_tail
+        |       TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports ports_block TK_ENDINTERFACE end_label
                 {
+                    CHECK_END_LABEL($7, $3, @7);
                     $$ = std::make_shared<AST::Interface>(scanner.get_filename(), @1.begin.line);
                     $$->set_default_nettype(ParserHelpers::to_interface_nettype(scanner.get_element_default_nettype()));
                     $$->set_timescale(scanner.get_element_timescale());
@@ -1191,11 +1202,28 @@ interfacedef:   TK_INTERFACE declaration_lifetime TK_IDENTIFIER module_imports p
 
 
 
-// The optional `endinterface : name` end label is accepted and dropped (same
-// treatment as the package end label).
-endinterface_tail:
-                TK_ENDINTERFACE
-        |       TK_ENDINTERFACE TK_COLON TK_IDENTIFIER
+        // The name after an end keyword. SystemVerilog only.
+end_label:      %empty
+                {
+                    $$ = std::string();
+                }
+
+        |       TK_COLON TK_IDENTIFIER
+                {
+                    if(!scanner.get_sv_mode()) {
+                        error(@1, "an end label requires SystemVerilog (IEEE 1800-2017 §9.3.4)");
+                    }
+                    $$ = $2;
+                }
+
+                // A module may be named `or` (modulename).
+        |       TK_COLON TK_SENS_OR
+                {
+                    if(!scanner.get_sv_mode()) {
+                        error(@1, "an end label requires SystemVerilog (IEEE 1800-2017 §9.3.4)");
+                    }
+                    $$ = "or";
+                }
         ;
 
 
@@ -4537,28 +4565,32 @@ delays:         TK_DELAY paren_expression
         ;
 
 
-block:          TK_BEGIN block_statements TK_END
+block:          TK_BEGIN block_statements TK_END end_label
                 {
+                    CHECK_END_LABEL($4, std::string(), @4);
                     $$ = std::make_shared<AST::Block>(scanner.get_filename(), @1.begin.line);
                     $$->set_statements($2);
                 }
 
-        |       TK_BEGIN TK_END
+        |       TK_BEGIN TK_END end_label
                 {
+                    CHECK_END_LABEL($3, std::string(), @3);
                     $$ = std::make_shared<AST::Block>(scanner.get_filename(), @1.begin.line);
                 }
         ;
 
 
-named_block:    TK_BEGIN TK_COLON TK_IDENTIFIER block_statements TK_END
+named_block:    TK_BEGIN TK_COLON TK_IDENTIFIER block_statements TK_END end_label
                 {
+                    CHECK_END_LABEL($6, $3, @6);
                     $$ = std::make_shared<AST::Block>(scanner.get_filename(), @1.begin.line);
                     $$->set_scope($3);
                     $$->set_statements($4);
                 }
 
-        |       TK_BEGIN TK_COLON TK_IDENTIFIER TK_END
+        |       TK_BEGIN TK_COLON TK_IDENTIFIER TK_END end_label
                 {
+                    CHECK_END_LABEL($5, $3, @5);
                     $$ = std::make_shared<AST::Block>(scanner.get_filename(), @1.begin.line);
                     $$->set_scope($3);
                 }
@@ -4614,28 +4646,32 @@ block_statement:
 
 
 parallelblock:
-                TK_FORK block_statements TK_JOIN
+                TK_FORK block_statements TK_JOIN end_label
                 {
+                    CHECK_END_LABEL($4, std::string(), @4);
                     $$ = std::make_shared<AST::ParallelBlock>(scanner.get_filename(), @1.begin.line);
                     $$->set_statements($2);
                 }
 
-        |       TK_FORK TK_JOIN
+        |       TK_FORK TK_JOIN end_label
                 {
+                    CHECK_END_LABEL($3, std::string(), @3);
                     $$ = std::make_shared<AST::ParallelBlock>(scanner.get_filename(), @1.begin.line);
                 }
         ;
 
 named_parallelblock:
-                TK_FORK TK_COLON TK_IDENTIFIER block_statements TK_JOIN
+                TK_FORK TK_COLON TK_IDENTIFIER block_statements TK_JOIN end_label
                 {
+                    CHECK_END_LABEL($6, $3, @6);
                     $$ = std::make_shared<AST::ParallelBlock>(scanner.get_filename(), @1.begin.line);
                     $$->set_scope($3);
                     $$->set_statements($4);
                 }
 
-        |       TK_FORK TK_COLON TK_IDENTIFIER TK_JOIN
+        |       TK_FORK TK_COLON TK_IDENTIFIER TK_JOIN end_label
                 {
+                    CHECK_END_LABEL($5, $3, @5);
                     $$ = std::make_shared<AST::ParallelBlock>(scanner.get_filename(), @1.begin.line);
                     $$->set_scope($3);
                 }
@@ -5447,26 +5483,30 @@ generate_item:  standard_item
         ;
 
 
-generate_block: TK_BEGIN generate_items TK_END
+generate_block: TK_BEGIN generate_items TK_END end_label
                 {
+                    CHECK_END_LABEL($4, std::string(), @4);
                     $$ = std::make_shared<AST::Block>(scanner.get_filename(), @1.begin.line);
                     $$->set_statements($2);
                 }
 
-        |       TK_BEGIN TK_COLON TK_IDENTIFIER generate_items TK_END
+        |       TK_BEGIN TK_COLON TK_IDENTIFIER generate_items TK_END end_label
                 {
+                    CHECK_END_LABEL($6, $3, @6);
                     $$ = std::make_shared<AST::Block>(scanner.get_filename(), @1.begin.line);
                     $$->set_statements($4);
                     $$->set_scope($3);
                 }
 
-        |       TK_BEGIN TK_END
+        |       TK_BEGIN TK_END end_label
                 {
+                    CHECK_END_LABEL($3, std::string(), @3);
                     $$ = std::make_shared<AST::Block>(scanner.get_filename(), @1.begin.line);
                 }
 
-        |       TK_BEGIN TK_COLON TK_IDENTIFIER TK_END
+        |       TK_BEGIN TK_COLON TK_IDENTIFIER TK_END end_label
                 {
+                    CHECK_END_LABEL($5, $3, @5);
                     $$ = std::make_shared<AST::Block>(scanner.get_filename(), @1.begin.line);
                     $$->set_scope($3);
                 }
@@ -5629,8 +5669,9 @@ sysarg:         expression {$$ = $1;}
         ;
 
 
-function:       TK_FUNCTION declaration_lifetime function_rettype_name function_ports_block function_statements TK_ENDFUNCTION
+function:       TK_FUNCTION declaration_lifetime function_rettype_name function_ports_block function_statements TK_ENDFUNCTION end_label
                 {
+                    CHECK_END_LABEL($7, $3->get_name(), @7);
                     // function_rettype_name already carries the return type AND name
                     // (factored so a user-type return is LR(1) without a type table).
                     $$ = $3;
@@ -5966,70 +6007,13 @@ function_ioports_decl:
         ;
 
 
-function_calc:  blocking_assignment
+function_calc:
+                // Any statement (IEEE 1800-2017 A.2.7 statement_or_null,
+                // function_statement_or_null; IEEE 1364-2005 A.2.7, A.6.4).
+                basic_statement
                 {
                     $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       immediate_assertion
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       if_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       for_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       while_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       case_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       casex_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       casez_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       block
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       named_block
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       single_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
+                    $$->push_back($1);
                 }
         ;
 
@@ -6093,8 +6077,9 @@ function_args:  function_args TK_COMMA expression
         ;
 
 
-task:           TK_TASK declaration_lifetime TK_IDENTIFIER task_ports_block task_statements TK_ENDTASK
+task:           TK_TASK declaration_lifetime TK_IDENTIFIER task_ports_block task_statements TK_ENDTASK end_label
                 {
+                    CHECK_END_LABEL($7, $3, @7);
                     $$ = std::make_shared<AST::Task>(scanner.get_filename(), @1.begin.line);
                     $$->set_name($3);
                     $$->set_lifetime(to_task_lifetime($2));
@@ -6360,70 +6345,13 @@ task_ioports_decl:
         ;
 
 
-task_calc:      blocking_assignment
+task_calc:
+                // Any statement (IEEE 1800-2017 A.2.7 statement_or_null,
+                // function_statement_or_null; IEEE 1364-2005 A.2.7, A.6.4).
+                basic_statement
                 {
                     $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       immediate_assertion
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       if_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       for_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       while_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       case_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       casex_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       casez_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       block
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       named_block
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       single_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
+                    $$->push_back($1);
                 }
         ;
 
@@ -6794,6 +6722,9 @@ namespace Veriparse {
                 case direction_t::INPUT:  return AST::Port::DirectionEnum::INPUT;
                 case direction_t::OUTPUT: return AST::Port::DirectionEnum::OUTPUT;
                 case direction_t::INOUT:  return AST::Port::DirectionEnum::INOUT;
+                case direction_t::REF:    return AST::Port::DirectionEnum::REF;
+                case direction_t::CONST_REF:
+                                          return AST::Port::DirectionEnum::CONST_REF;
                 default:                  return AST::Port::DirectionEnum::NONE;
                 }
             }

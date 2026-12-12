@@ -41,6 +41,23 @@ statements of a block, a function and a task, where it adds nothing. In the
 `statement_or_null` positions the null statement is parsed as an empty
 `Block`, which means the same and is a shape every pass already handles.
 
+The statements of a task or function body are the statements of a block
+(A.2.6 `function_statement_or_null`, A.2.7 `statement_or_null`; IEEE
+1364-2005 A.2.6, A.2.7): the body has no statement list of its own. It
+used to accept blocking assignments, `if`, `for`, `while`, `case` and calls
+only, so `y <= d;`, `@(posedge clk);`, `repeat`, `wait`, `forever`, `fork`
+or `unique case` needed a `begin`/`end` around them. What a function may
+not hold (a timing control, §13.4.4) is not checked, in the body as in a
+block.
+
+**End labels.** The name after an end keyword is accepted and checked in
+SystemVerilog mode: `end : name` and `join : name` (§9.3.4), `endmodule`,
+`endinterface`, `endpackage` (A.1.2), `endfunction` (A.2.6) and `endtask`
+(A.2.7). It must be the name of what it closes; another name, or a name
+on a block that has none, is a parse error, as the standard asks. The
+label is not kept: the output has none. `endpackage : name` and
+`endinterface : name` were accepted without the check.
+
 **Generator.** One rule replaces the per-construct handling:
 
 | Position | Absent statement prints as |
@@ -114,7 +131,10 @@ as before.
 | `for (int i = 0; …)` over a non-constant bound (not unrolled) | **closed by ADR-0024**: the loop records its header declaration | — |
 | an attribute on an instance (`(* dont_touch *) ch u (…)`) | carried onto the first item the instance flattens to | drop or re-attach per item |
 | a hierarchical reference into a named block of an instance (`u.blk.tmp`) | **closed by ADR-0025** | — |
-| a non-blocking assignment directly in a task body, without `begin`/`end` | parse error | grammar |
+| a non-blocking assignment directly in a task body, without `begin`/`end` | **closed**: a task or function body takes any statement (§2) | — |
+| a label before `begin` (`g : begin … end`, §9.3.5) | parse error (`KnownGap_Parser.label_before_begin`) | grammar |
+| a timing control, a non-blocking assignment or a `fork` in a function (§13.4.4) | parsed and written back as it is, in the body as in a nested block; it was a syntax error directly in the body | a check on functions |
+| `do … while (…);` (A.6.8) and the event trigger `-> e;` (A.6.5) | parse error, in a block as in a subroutine body | grammar |
 | `assert (…) else …` action blocks | **closed by ADR-0023**: immediate assertions are parsed | — |
 | two declarations of one name in the output from another cause | not detected | a duplicate rule in `OutputCheck` |
 
@@ -122,6 +142,13 @@ as before.
 
 - `test_verilog` / `test_verilog_generator`: `sv_null_stmt0` (parse and
   round trip).
+- `test_verilog_rejections`: `sv_end_label_accepted`,
+  `sv_end_label_other_name`, `sv_end_label_without_name`,
+  `verilog_end_label`.
+- `test_verilog` / `test_verilog_generator`: `sv_subroutine_body0`,
+  `task_body0` (statements directly in a subroutine body);
+  `test_fsm_task_inliner`: `fsm_task_bare0` (a task with clock waits and
+  no `begin`/`end`).
 - `test_module_flattener`: `null_stmt0`, `attr_decl0`, `header_localparam0`,
   `rename_collision0` (ports, a `$` name, internals, a function, a block,
   and hierarchical references through two levels).

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/fsm_task_inliner.hpp>
+#include <veriparse/passes/transformations/subroutine_port_normalizer.hpp>
 #include <veriparse/passes/transformations/unbased_unsized.hpp>
 #include "implicit_fsm_detail.hpp"
 
@@ -91,6 +92,37 @@ void all_paths_writes(const AST::Node::Ptr &node, std::set<std::string> &writes)
     default:
         return; // loops and cases guarantee nothing here
     }
+}
+
+/// True when the task still holds an argument declared in its body.
+bool has_body_arguments(const AST::Task::Ptr &task)
+{
+    const auto &stmts = task->get_statements();
+    if(!stmts) {
+        return false;
+    }
+    for(const auto &stmt : *stmts) {
+        if(stmt && stmt->is_node_type(AST::NodeType::Port) &&
+           AST::cast_to<AST::Port>(stmt)->get_direction() != AST::Port::DirectionEnum::NONE) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The type of the variable that stands for a formal. A formal with no
+/// type keyword (`input [7:0] d`) is a logic of that range and sign (IEEE
+/// 1800-2017 §13.3); a variable declaration needs the keyword.
+AST::DataType::Ptr variable_type(const AST::Node::Ptr &type, const std::string &fn, int ln)
+{
+    const auto &copy = AST::cast_to<AST::DataType>(type->clone());
+    if(!copy->is_node_type(AST::NodeType::ImplicitType)) {
+        return copy;
+    }
+    AST::DataType::Ptr logic = std::make_shared<AST::LogicType>(fn, ln);
+    logic->set_signing(copy->get_signing());
+    logic->set_packed_dims(copy->get_packed_dims());
+    return logic;
 }
 
 AST::BlockingSubstitution::Ptr make_ba(const std::string &target, const AST::Node::Ptr &rhs,
@@ -342,6 +374,11 @@ int FsmTaskInliner::inline_module(const AST::Module::Ptr &module)
     m_iface_ports = collect_iface_ports(module);
     m_pragmalist = nullptr;
 
+    // The formals of a task are read from its argument list.
+    if(!collect_marked(module).empty() && SubroutinePortNormalizer().run(AST::to_node(module))) {
+        return 1;
+    }
+
     {
         const auto &task_nodes = Analysis::Module::get_task_nodes(AST::to_node(module));
         if(task_nodes) {
@@ -419,7 +456,7 @@ int FsmTaskInliner::hoist_declaration(const std::string &name, const AST::Node::
     auto reg = std::make_shared<AST::Var>(fn, ln);
     reg->set_name(name);
     if(type) {
-        reg->set_type(AST::cast_to<AST::DataType>(type->clone()));
+        reg->set_type(variable_type(type, fn, ln));
     }
     const auto &items = m_module->get_items();
     for(auto it = items->begin(); it != items->end(); ++it) {
@@ -449,7 +486,7 @@ int FsmTaskInliner::lower_input_formal(FormalContext &ctx)
         auto tmp = std::make_shared<AST::Var>(fn, ln);
         tmp->set_name(ctx.rname);
         if(ctx.formal->get_type()) {
-            tmp->set_type(AST::cast_to<AST::DataType>(ctx.formal->get_type()->clone()));
+            tmp->set_type(variable_type(ctx.formal->get_type(), fn, ln));
         }
         ctx.head->push_back(AST::to_node(tmp));
         ctx.head->push_back(AST::to_node(make_ba(ctx.rname, ctx.actual, fn, ln)));
@@ -512,7 +549,7 @@ int FsmTaskInliner::lower_copyout_formal(FormalContext &ctx)
         auto tmp = std::make_shared<AST::Var>(fn, ln);
         tmp->set_name(ctx.rname);
         if(ctx.formal->get_type()) {
-            tmp->set_type(AST::cast_to<AST::DataType>(ctx.formal->get_type()->clone()));
+            tmp->set_type(variable_type(ctx.formal->get_type(), fn, ln));
         }
         ctx.head->push_back(AST::to_node(tmp));
         if(is_inout) {
@@ -696,6 +733,12 @@ AST::Node::Ptr FsmTaskInliner::expand_call(const AST::Call::Ptr &call,
         for(const auto &a : *call->get_args()) {
             given.push_back(a);
         }
+    }
+    if(given.size() > formal_count && formal_count == 0 && has_body_arguments(task)) {
+        LOG_ERROR_N(call) << "task '" << name << "' declares its arguments in its body with a "
+                          << "type that reads a parameter of the body: write them in the list "
+                          << "after the task name";
+        return nullptr;
     }
     if(given.size() > formal_count) {
         LOG_ERROR_N(call) << "task '" << name << "' takes " << formal_count << " argument"
