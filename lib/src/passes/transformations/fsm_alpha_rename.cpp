@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/fsm_alpha_rename.hpp>
+#include <veriparse/passes/transformations/subroutine_port_normalizer.hpp>
 #include "implicit_fsm_detail.hpp"
 #include <veriparse/passes/transformations/scope_table.hpp>
 
@@ -34,6 +35,11 @@ int FsmAlphaRename::rename_module(const AST::Module::Ptr &module)
     }
     if(initials.empty()) {
         return 0;
+    }
+
+    // The formals of a task are read from its argument list.
+    if(SubroutinePortNormalizer().run(AST::to_node(module))) {
+        return 1;
     }
 
     m_declared.clear();

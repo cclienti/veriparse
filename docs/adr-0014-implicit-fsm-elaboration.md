@@ -1355,6 +1355,16 @@ unmarked process keeps its task calls untouched), its induced commits
 cross the pass boundary as the pragma markers below, and the §9 checks
 already hold the module's task definitions.
 
+**Arguments declared in the body.** A task states its arguments in the
+list after its name or as declarations in its body (IEEE 1800-2017
+§13.3; IEEE 1364-2005 §10.2.1). The checks, `FsmAlphaRename` and the
+inliner read the formals from the argument list, so
+`SubroutinePortNormalizer` first moves the body declarations there, in
+their order, on every module that holds a marked process. It used to be
+refused ("takes 0 arguments"). A hoisted formal with no type keyword
+(`input [7:0] d`) is declared `logic [7:0]`; the declaration had no
+keyword and did not parse.
+
 **The inlined form is one labelled block, and the arguments are its
 locals.** Per call site the clone is
 
