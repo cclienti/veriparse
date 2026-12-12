@@ -1215,6 +1215,15 @@ end_label:      %empty
                     }
                     $$ = $2;
                 }
+
+                // A module may be named `or` (modulename).
+        |       TK_COLON TK_SENS_OR
+                {
+                    if(!scanner.get_sv_mode()) {
+                        error(@1, "an end label requires SystemVerilog (IEEE 1800-2017 §9.3.4)");
+                    }
+                    $$ = "or";
+                }
         ;
 
 

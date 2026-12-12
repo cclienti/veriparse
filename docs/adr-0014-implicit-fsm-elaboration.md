@@ -1360,9 +1360,13 @@ list after its name or as declarations in its body (IEEE 1800-2017
 §13.3; IEEE 1364-2005 §10.2.1). The checks, `FsmAlphaRename` and the
 inliner read the formals from the argument list, so
 `SubroutinePortNormalizer` first moves the body declarations there, in
-their order, on every module that holds a marked process. It used to be
+their order, on every module that holds a marked process. The argument is
+signed when either of its two declarations says so (IEEE 1364-2005
+§12.3.3). A task whose argument types read a parameter declared in its
+body is refused with a message: in the list they would stand before
+that parameter. It used to be
 refused ("takes 0 arguments"). A hoisted formal with no type keyword
-(`input [7:0] d`) is declared `logic [7:0]`; the declaration had no
+(`input [7:0] d`), or its `=`-written local copy, is declared `logic [7:0]`; the declaration had no
 keyword and did not parse.
 
 **The inlined form is one labelled block, and the arguments are its

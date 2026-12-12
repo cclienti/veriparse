@@ -133,6 +133,7 @@ as before.
 | a hierarchical reference into a named block of an instance (`u.blk.tmp`) | **closed by ADR-0025** | — |
 | a non-blocking assignment directly in a task body, without `begin`/`end` | **closed**: a task or function body takes any statement (§2) | — |
 | a label before `begin` (`g : begin … end`, §9.3.5) | parse error (`KnownGap_Parser.label_before_begin`) | grammar |
+| a timing control, a non-blocking assignment or a `fork` in a function (§13.4.4) | parsed and written back as it is, in the body as in a nested block; it was a syntax error directly in the body | a check on functions |
 | `do … while (…);` (A.6.8) and the event trigger `-> e;` (A.6.5) | parse error, in a block as in a subroutine body | grammar |
 | `assert (…) else …` action blocks | **closed by ADR-0023**: immediate assertions are parsed | — |
 | two declarations of one name in the output from another cause | not detected | a duplicate rule in `OutputCheck` |
