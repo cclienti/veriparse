@@ -77,9 +77,8 @@ Synthesis tools ignore immediate assertions, so `SynthesizableCheck` does
 not reject them.
 
 An assertion is accepted wherever a statement is: in a procedure, in a
-block, and as a statement of a function or task body (A.2.6, A.2.7). The
-grammar keeps a separate statement list for subroutine bodies, so the rule
-is listed there too.
+block, and as a statement of a function or task body (A.2.6, A.2.7), which
+takes the statements of a block (ADR-0022 §2).
 
 ## 5. Not covered
 

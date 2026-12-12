@@ -5966,70 +5966,13 @@ function_ioports_decl:
         ;
 
 
-function_calc:  blocking_assignment
+function_calc:
+                // Any statement (IEEE 1800-2017 A.2.7 statement_or_null,
+                // function_statement_or_null; IEEE 1364-2005 A.2.7, A.6.4).
+                basic_statement
                 {
                     $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       immediate_assertion
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       if_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       for_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       while_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       case_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       casex_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       casez_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       block
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       named_block
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       single_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
+                    $$->push_back($1);
                 }
         ;
 
@@ -6360,70 +6303,13 @@ task_ioports_decl:
         ;
 
 
-task_calc:      blocking_assignment
+task_calc:
+                // Any statement (IEEE 1800-2017 A.2.7 statement_or_null,
+                // function_statement_or_null; IEEE 1364-2005 A.2.7, A.6.4).
+                basic_statement
                 {
                     $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       immediate_assertion
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       if_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       for_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       while_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       case_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       casex_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       casez_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       block
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       named_block
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
-                }
-
-        |       single_statement
-                {
-                    $$ = std::make_shared<AST::Node::List>();
-                    $$->push_back(AST::to_node($1));
+                    $$->push_back($1);
                 }
         ;
 
