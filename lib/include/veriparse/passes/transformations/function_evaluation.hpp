@@ -41,6 +41,12 @@ public:
     static void set_max_recurse(std::int64_t max_recurse);
 
     /**
+     * @brief Set the stack, in bytes, the calls evaluated one inside
+     * another may use. Zero asks for the default.
+     */
+    static void set_max_stack(std::size_t bytes);
+
+    /**
      * @brief Evaluate the function call using the given map of
      * functions.
      */

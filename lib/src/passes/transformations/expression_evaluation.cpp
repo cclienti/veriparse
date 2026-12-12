@@ -345,7 +345,9 @@ public:
             }
             return true;
         }
-        return false;
+        // The type is not known without the calls: the operand is
+        // evaluated.
+        return type_of(node, type);
     }
 
     /**
@@ -947,14 +949,15 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_grown(const AST::Node::Ptr &node)
             // evaluated (IEEE 1800-2017 §11.4.11): the call may not end. Its
             // type is not known here, and an integer result would take its
             // width from it: only a real value selected is the result as
-            // it is.
+            // it is, the operand is evaluated otherwise.
             if(cond_value && cond_value->is_node_type(AST::NodeType::IntConstN)) {
                 const bool first = AST::cast_to<AST::IntConstN>(cond_value)->get_value() != 0;
                 if(has_call(first ? cond_node->get_right() : cond_node->get_left())) {
                     const AST::Node::Ptr selected =
                         evaluate_operand(first ? cond_node->get_left() : cond_node->get_right());
-                    return selected && selected->is_node_type(AST::NodeType::FloatConst) ? selected
-                                                                                         : nullptr;
+                    if(selected && selected->is_node_type(AST::NodeType::FloatConst)) {
+                        return selected;
+                    }
                 }
             }
             AST::Node::Ptr cond_true = evaluate_operand(cond_node->get_left());
