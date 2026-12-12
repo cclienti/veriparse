@@ -50,13 +50,6 @@ constexpr std::int64_t default_max_depth = 1024;
 // calls stop when they have used this much, out of a stack of 8 MiB.
 constexpr std::uintptr_t max_stack_bytes = 6U << 20;
 
-// Where the stack is at the call being made.
-std::uintptr_t stack_position()
-{
-    const char here = 0;
-    return reinterpret_cast<std::uintptr_t>(&here);
-}
-
 class FunctionCallCounter
 {
 public:
@@ -142,7 +135,9 @@ AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &functi
         return nullptr;
     }
 
-    const std::uintptr_t stack_used = counter.stack_used(stack_position());
+    // A variable of this call tells where the stack is.
+    const char here = 0;
+    const std::uintptr_t stack_used = counter.stack_used(reinterpret_cast<std::uintptr_t>(&here));
     if(counter.is_max_reached() || stack_used > max_stack_bytes) {
         s_too_deep = true;
         if(counter.is_max_reached()) {
