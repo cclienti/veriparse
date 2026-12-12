@@ -216,6 +216,67 @@ TEST(VerilogParserRejection, tf_list_shared_type_accepted)
 
 } // namespace
 
+// The name after an end keyword (IEEE 1800-2017 §9.3.4 for a block; A.1.2,
+// A.1.4, A.2.6, A.2.7 for a module, a generate block, a function and a
+// task) repeats the name of what it closes.
+TEST(VerilogParserRejection, sv_end_label_accepted)
+{
+    const std::string src = "package pk;\n"
+                            "endpackage : pk\n"
+                            "interface bus;\n"
+                            "endinterface : bus\n"
+                            "module t(input clk, input a, output reg y, output z);\n"
+                            "  task automatic send(input d);\n"
+                            "    y <= d;\n"
+                            "  endtask : send\n"
+                            "  function automatic f(input x);\n"
+                            "    return x;\n"
+                            "  endfunction : f\n"
+                            "  if (1) begin : g\n"
+                            "    assign z = f(a);\n"
+                            "  end : g\n"
+                            "  always @(posedge clk) begin : p\n"
+                            "    fork : both\n"
+                            "      send(a);\n"
+                            "    join : both\n"
+                            "  end : p\n"
+                            "endmodule : t\n";
+    EXPECT_EQ(parse_sv(src), 0);
+}
+
+TEST(VerilogParserRejection, sv_end_label_other_name)
+{
+    EXPECT_PARSE_FATAL(parse_sv("module t;\n  task a;\n  endtask : b\nendmodule\n"),
+                       "the end label 'b' does not match 'a'");
+    EXPECT_PARSE_FATAL(parse_sv("module t;\n  function void a();\n  endfunction : b\n"
+                                "endmodule\n"),
+                       "the end label 'b' does not match 'a'");
+    EXPECT_PARSE_FATAL(parse_sv("module t;\n  initial begin : a\n  end : b\nendmodule\n"),
+                       "the end label 'b' does not match 'a'");
+    EXPECT_PARSE_FATAL(parse_sv("module t;\n  if (1) begin : a\n  end : b\nendmodule\n"),
+                       "the end label 'b' does not match 'a'");
+    EXPECT_PARSE_FATAL(parse_sv("module t;\n  initial fork : a\n  join : b\nendmodule\n"),
+                       "the end label 'b' does not match 'a'");
+    EXPECT_PARSE_FATAL(parse_sv("module t;\nendmodule : u\n"),
+                       "the end label 'u' does not match 't'");
+    EXPECT_PARSE_FATAL(parse_sv("package p;\nendpackage : q\n"),
+                       "the end label 'q' does not match 'p'");
+    EXPECT_PARSE_FATAL(parse_sv("interface i;\nendinterface : j\n"),
+                       "the end label 'j' does not match 'i'");
+}
+
+TEST(VerilogParserRejection, sv_end_label_without_name)
+{
+    EXPECT_PARSE_FATAL(parse_sv("module t;\n  initial begin\n  end : b\nendmodule\n"),
+                       "the end label 'b' closes a block that has no name");
+}
+
+TEST(VerilogParserRejection, verilog_end_label)
+{
+    EXPECT_PARSE_FATAL(parse_verilog("module t;\n  task a;\n  endtask : a\nendmodule\n"),
+                       "an end label requires SystemVerilog");
+}
+
 // Known gaps: constructs the parser handles wrongly today. Each test states
 // the expected result and is disabled until the construct is supported;
 // ctest lists it as not run, so the gap stays visible. A syntax error exits
@@ -235,21 +296,6 @@ TEST(KnownGap_Parser, DISABLED_label_before_begin)
                                "  if (1) g : begin\n"
                                "    assign y = a;\n"
                                "  end\n"
-                               "endmodule\n"),
-                      0);
-}
-
-// A.1.4 generate_block, A.6.3 seq_block: a matching name after `end`.
-// Today: a syntax error at the colon.
-TEST(KnownGap_Parser, DISABLED_end_label)
-{
-    EXPECT_PARSE_EXIT(parse_sv("module t(input a, output reg y, output z);\n"
-                               "  if (1) begin : g\n"
-                               "    assign z = a;\n"
-                               "  end : g\n"
-                               "  always @* begin : p\n"
-                               "    y = a;\n"
-                               "  end : p\n"
                                "endmodule\n"),
                       0);
 }
