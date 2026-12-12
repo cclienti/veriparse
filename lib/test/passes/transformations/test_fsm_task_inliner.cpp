@@ -133,3 +133,72 @@ TEST(PassesTransformation_SubroutinePortNormalizer, body_arguments)
     // The list form is left as it is.
     EXPECT_EQ(normalized(expected), expected);
 }
+
+// Signed when either declaration says so (IEEE 1364-2005 §12.3.3).
+TEST(PassesTransformation_SubroutinePortNormalizer, signed_on_either_declaration)
+{
+    const std::string body = "module t;\n"
+                             "  task tk;\n"
+                             "    input signed [7:0] d;\n"
+                             "    reg [7:0] d;\n"
+                             "    output [7:0] r;\n"
+                             "    reg signed [7:0] r;\n"
+                             "    r = d;\n"
+                             "  endtask\n"
+                             "endmodule\n";
+    const std::string list = "module t;\n"
+                             "  task tk(input reg signed [7:0] d, output reg signed [7:0] r);\n"
+                             "    r = d;\n"
+                             "  endtask\n"
+                             "endmodule\n";
+    EXPECT_EQ(normalized(body), normalized(list));
+}
+
+// An argument type that reads a parameter of the body cannot stand in the
+// list, before that parameter: the subroutine is left as written.
+TEST(PassesTransformation_SubroutinePortNormalizer, body_parameter_in_type)
+{
+    const std::string body = "module t;\n"
+                             "  function [7:0] inc;\n"
+                             "    parameter W = 8;\n"
+                             "    input [W-1:0] x;\n"
+                             "    inc = x;\n"
+                             "  endfunction\n"
+                             "endmodule\n";
+    const std::string out = normalized(body);
+    EXPECT_NE(out.find("function [7:0] inc;"), std::string::npos) << out;
+    EXPECT_NE(out.find("input [W-1:0] x;"), std::string::npos) << out;
+}
+
+// A '='-written formal with no type keyword is a local variable of the
+// call-site block: it is declared with a keyword.
+TEST(PassesTransformation_FsmTaskInliner, untyped_formal_local)
+{
+    Parser::Verilog verilog;
+    verilog.set_sv_mode(true);
+    std::istringstream iss("module t(input logic clk, input logic [7:0] a,\n"
+                           "         output logic [7:0] y);\n"
+                           "  task send;\n"
+                           "    input [7:0] d;\n"
+                           "    output [7:0] r;\n"
+                           "    d = d + 8'd1;\n"
+                           "    r = d;\n"
+                           "  endtask\n"
+                           "  logic [7:0] w;\n"
+                           "  (* veriparse_fsm *)\n"
+                           "  initial begin\n"
+                           "    y <= '0;\n"
+                           "    @(posedge clk);\n"
+                           "    send(a, w);\n"
+                           "    y <= w;\n"
+                           "    @(posedge clk);\n"
+                           "  end\n"
+                           "endmodule\n");
+    ASSERT_EQ(verilog.parse(iss), 0);
+    const AST::Node::Ptr source = verilog.get_source();
+    ASSERT_TRUE(source != nullptr);
+    ASSERT_EQ(0, Passes::Transformations::FsmTaskInliner().run(source));
+    const std::string out = Generators::VerilogGenerator().render(source);
+    EXPECT_NE(out.find("logic [7:0] send_0_d;"), std::string::npos) << out;
+    EXPECT_NE(out.find("logic [7:0] send_0_r;"), std::string::npos) << out;
+}

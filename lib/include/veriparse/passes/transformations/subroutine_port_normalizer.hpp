@@ -33,8 +33,10 @@ namespace Transformations
  * A variable or net declaration of the same name in the body gives the
  * argument its type and is removed with the direction declaration. The
  * arguments keep the order of their declarations, which is the order
- * of the actuals in a call. A subroutine with an argument list is left
- * as it is, so a second run changes nothing.
+ * of the actuals in a call. The argument is signed when either
+ * declaration says so. A subroutine with an argument list is left as it
+ * is, so a second run changes nothing; so is one whose argument types
+ * read a parameter declared in its body, which the list would precede.
  */
 class SubroutinePortNormalizer : public TransformationBase
 {

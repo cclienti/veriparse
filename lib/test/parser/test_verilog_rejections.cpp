@@ -242,6 +242,7 @@ TEST(VerilogParserRejection, sv_end_label_accepted)
                             "  end : p\n"
                             "endmodule : t\n";
     EXPECT_EQ(parse_sv(src), 0);
+    EXPECT_EQ(parse_sv("module or;\nendmodule : or\n"), 0);
 }
 
 TEST(VerilogParserRejection, sv_end_label_other_name)

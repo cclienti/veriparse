@@ -400,7 +400,8 @@ Moves the arguments a task or a function declares in its body (`task t;
 input [7:0] d; …`, IEEE 1800-2017 §13.3, §13.4) to its argument list, in
 the order of their declarations; a `reg` or net declaration of the same
 name gives the argument its type. A subroutine that has an argument list
-is left as it is. The FSM passes run it on a module that holds a marked
+is left as it is, and so is one whose argument types read a parameter
+declared in its body. The FSM passes run it on a module that holds a marked
 process, so they read every formal from `get_args()`.
 
 ---
