@@ -25,9 +25,9 @@ Three faults in the evaluation of a call whose arguments are constant:
    automatic.
 2. The conditional operator evaluated both of its operands. A recursion
    that ends on it, `lg = (v <= 1) ? 0 : 1 + lg(v >> 1)`, never ended.
-3. The depth of nested calls was limited to 65536, more than the stack of
-   the program holds: the recursion above ended in a crash, not in an
-   error.
+3. The depth of nested calls was limited to 65536 only, more than the
+   stack of the program holds: the recursion above ended in a crash, not
+   in an error.
 
 ## 2. Decision 1 — a static function is evaluated in a frame of its own
 
@@ -53,10 +53,11 @@ right by two rules:
   of the simulation — and illegal without the `static` keyword, §6.21).
   A variable written `static` in any function is refused as before.
 
-Whatever its lifetime, a function with an argument that is not an input
-is not evaluated (§13.4.3): the call would be replaced by a value and
-what it writes back would be lost. An automatic function with a `ref`
-argument was evaluated before.
+Whatever its lifetime, a function is not evaluated when it has an
+argument that is not an input, or assigns a name that is not its own (an
+argument, a variable of its body, its result): the call would be replaced
+by a value and what it writes outside would be lost (§13.4.3). Both were
+evaluated before.
 
 ### A static function that calls itself
 
@@ -82,8 +83,8 @@ does not know which of the two it is asked for; see §5.
   result (§11.4.11, ADR-0027 §2), found without making the calls it
   holds: a call has the return type of its function, read from the
   declaration; a comparison, a logical operator or a reduction is one
-  unsigned bit. When that type cannot be found this way the expression is
-  not evaluated, unless the operand selected is a real value.
+  unsigned bit. When that type cannot be found this way the operand is
+  evaluated, as it was before.
 - **`&&`, `||`**. The second operand is not evaluated when the first one
   is false for `&&`, true for `||`.
 
@@ -98,18 +99,16 @@ change is limited to what may not end.
 ## 4. Decision 3 — nested calls stop before the stack does
 
 A call evaluated inside another one runs on the stack of the program, and
-takes more of it as its body nests statements and expressions. Two limits
-stop a recursion, whichever comes first:
+takes more of it as its body nests statements and expressions: about
+4 KiB a call for a plain body, several times that for nested blocks. A
+count of calls cannot tell when the stack ends, so the limit is the stack
+used since the outermost call: 7 MiB, out of a stack of 8 MiB on every
+platform (the Windows build asks for it at link time; it is the default
+elsewhere). The count of 65536 calls is kept and is not reached before.
 
-- 1024 nested calls;
-- 6 MiB of stack used since the outermost call, out of a stack of 8 MiB
-  on every platform (the Windows build asks for it at link time; it is
-  the default elsewhere). A plain body reaches the first limit at about
-  4 MiB; a body of nested blocks reaches this one sooner.
-
-Past a limit, the call is not evaluated and an error names the function.
-The calls around it make no other call: a function that calls itself from
-two statements ends at once instead of trying each path.
+Past the limit, the call is not evaluated and an error names the
+function. The calls around it make no other call: a function that calls
+itself from two statements ends at once instead of trying each path.
 
 ## 5. Not covered
 
@@ -117,8 +116,11 @@ two statements ends at once instead of trying each path.
 |---|---|---|
 | a static function that calls itself, in a constant expression (`localparam A = fact(5);`) | not evaluated, with a warning; Icarus Verilog and Verilator evaluate it there with variables for each call | tell a constant expression from the others in `ExpressionEvaluation` |
 | a static function with a variable that has an initial value, called in a constant expression | not evaluated, where §13.4.3 would allow it (the declaration is illegal without `static`, §6.21) | same |
-| a recursion deeper than 1024 calls, or than 6 MiB of stack | error, the call stays as written | an interpreter that does not use the stack of the program |
-| the operand `?:` does not select, when it holds a call under a concatenation, a cast, or a function whose return type has no known width | the type of the result is not known without the call: not evaluated | — |
+| a recursion that uses more than 7 MiB of stack (about 1500 calls of a plain body) | error, the call stays as written. Between that and the end of the stack (about 2000 calls) it was evaluated before | an interpreter that does not use the stack of the program |
+| a constant `?:` with a concatenation as an operand (`c ? {a, b} : 5`) | not folded, with or without a call in it | `ExpressionEvaluation` |
+| a program that links the library and evaluates on a stack smaller than 8 MiB | the limit is measured from the outermost call, not from the end of the stack: it may come too late | read the bounds of the stack of the thread |
+| the operand `?:` does not select, when it holds a call under a concatenation, a cast, a select, or a function whose return type has no known width | the type of the result is not known without the call: the operand is evaluated, as before | — |
+| a function whose return type is a `typedef` | the value is returned without the width of the type | resolve the type before the call is sized |
 | a function with an `output` or `inout` argument | a syntax error | parser |
 | the other limits of a constant function (§13.4.3: no hierarchical reference, no system function outside those of a constant expression) | not checked: the body is evaluated when the interpreter can run it | — |
 
@@ -127,7 +129,8 @@ two statements ends at once instead of trying each path.
 - `test_function_evaluation`: `static_function_with_variables`,
   `static_function_keeping_a_value`, `conditional_recursion`,
   `logical_recursion`, `conditional_unselected_width`,
-  `conditional_unselected_one_bit`, `call_depth`.
+  `conditional_unselected_one_bit`, `call_depth`,
+  `forced_automatic_recursion`.
 - `test_cli_constant_functions`: the same cases through `veriflat`.
 - `test_function` (analysis): `function2`, `static_function_state`.
 - Checked once against Icarus Verilog: a module of twelve functions

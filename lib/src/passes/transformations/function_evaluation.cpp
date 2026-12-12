@@ -14,8 +14,10 @@
 #include <veriparse/AST/nodes.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <set>
+#include <string>
 #include <vector>
 #include <atomic>
 
@@ -42,13 +44,14 @@ std::string port_name(const AST::Port::Ptr &p)
 
 } // namespace
 
-// The depth of calls evaluated when no other is asked for.
-constexpr std::int64_t default_max_depth = 1024;
+// The depth of calls evaluated when no other is asked for. What stops a
+// recursion is the stack it uses: this count is not reached before.
+constexpr std::int64_t default_max_depth = 1 << 16;
 
 // Each call evaluated inside another one runs on the stack of the program,
 // and takes more of it as its body nests statements and expressions. The
 // calls stop when they have used this much, out of a stack of 8 MiB.
-constexpr std::uintptr_t max_stack_bytes = 6U << 20;
+constexpr std::size_t default_max_stack = std::size_t(7) << 20;
 
 class FunctionCallCounter
 {
@@ -86,6 +89,9 @@ private:
     static inline std::atomic<int64_t> s_max_value{default_max_depth};
     static inline std::atomic<int64_t> s_recurse_counter{default_max_depth};
     static inline std::uintptr_t s_stack_base{0};
+
+public:
+    static inline std::size_t s_max_stack{default_max_stack};
 };
 
 // The functions whose body is being evaluated, the outermost call first.
@@ -102,15 +108,12 @@ public:
         return std::count(s_active.begin(), s_active.end(), function);
     }
 
-    // True the first time it is asked for @p function.
-    static bool warn_once(const AST::Function *function)
-    {
-        return s_warned.insert(function).second;
-    }
+    // True the first time it is asked for the function declared at @p place.
+    static bool warn_once(const std::string &place) { return s_warned.insert(place).second; }
 
 private:
     static inline thread_local std::vector<const AST::Function *> s_active;
-    static inline thread_local std::set<const AST::Function *> s_warned;
+    static inline thread_local std::set<std::string> s_warned;
 };
 
 void FunctionEvaluation::set_force_automatic() { s_force_auto = true; }
@@ -120,6 +123,11 @@ void FunctionEvaluation::reset_force_automatic() { s_force_auto = false; }
 void FunctionEvaluation::set_max_recurse(std::int64_t max_recurse)
 {
     FunctionCallCounter::reset_max(max_recurse);
+}
+
+void FunctionEvaluation::set_max_stack(std::size_t bytes)
+{
+    FunctionCallCounter::s_max_stack = bytes ? bytes : default_max_stack;
 }
 
 AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &function_call,
@@ -138,7 +146,7 @@ AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &functi
     // A variable of this call tells where the stack is.
     const char here = 0;
     const std::uintptr_t stack_used = counter.stack_used(reinterpret_cast<std::uintptr_t>(&here));
-    if(counter.is_max_reached() || stack_used > max_stack_bytes) {
+    if(counter.is_max_reached() || stack_used > counter.s_max_stack) {
         s_too_deep = true;
         if(counter.is_max_reached()) {
             LOG_ERROR_N(function_call)
@@ -147,8 +155,8 @@ AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &functi
         } else {
             LOG_ERROR_N(function_call)
                 << "function '" << function_call->get_name() << "' is called too deep, "
-                << (counter.get_max_configured() - counter.get_counter())
-                << " calls using the stack of the program: the call is not evaluated";
+                << (counter.get_max_configured() - counter.get_counter()) << " calls using "
+                << (stack_used >> 10) << " KiB of stack: the call is not evaluated";
         }
         return nullptr;
     }
@@ -162,9 +170,10 @@ AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &functi
 
     const auto &function = it_function->second;
     if(!Analysis::Function::is_like_automatic(function)) {
-        LOG_WARNING_N(function) << "function is not automatic or it can not be considered as such, "
-                                << "function call line " << function_call->get_line() << " "
-                                << "cannot be evaluated";
+        LOG_WARNING_N(function)
+            << "function '" << function_name << "' is not evaluated (call line "
+            << function_call->get_line() << "): it has an argument that is not an input, writes "
+            << "a variable that is not its own, or keeps a value from one call to the next";
         if(!s_force_auto) {
             return nullptr;
         }
@@ -174,9 +183,10 @@ AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &functi
     // two calls (IEEE 1800-2017 §13.4.2): the inner one writes over what the
     // outer one holds. A frame for each call would compute another value, so
     // the call is left as written.
-    if(function->get_lifetime() != AST::Function::LifetimeEnum::AUTOMATIC &&
+    if(!s_force_auto && function->get_lifetime() != AST::Function::LifetimeEnum::AUTOMATIC &&
        ActiveFunction::count(function.get()) != 0) {
-        if(ActiveFunction::warn_once(function.get())) {
+        if(ActiveFunction::warn_once(function->get_filename() + ':' +
+                                     std::to_string(function->get_line()) + ':' + function_name)) {
             LOG_WARNING_N(function)
                 << "static function '" << function_name << "' calls itself: its calls share "
                 << "their variables, it is not evaluated; declare it automatic";
@@ -257,14 +267,16 @@ AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &functi
     }
     variable_folding.run(initial);
 
+    // A call made in the body went too deep: the error is already given.
+    if(s_too_deep) {
+        return nullptr;
+    }
+
     // A fold is certified only when the interpreter fully modeled the body
     // (ADR-0005 §3.1.1): any construct it gave up on — a data-dependent branch or
     // return, an unresolved loop, an unmodeled statement — could change the
     // result, so the constant read below would be a guess. Leave the call
     // un-evaluated rather than fold it to a wrong constant (§12.8).
-    if(s_too_deep) {
-        return nullptr;
-    }
     if(!variable_folding.is_fully_interpreted()) {
         LOG_WARNING_N(function) << "function body was not fully interpreted; leaving call line "
                                 << function_call->get_line() << " un-evaluated";

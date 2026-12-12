@@ -2,8 +2,11 @@
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/analysis/declaration_helpers.hpp>
 #include <veriparse/passes/analysis/function.hpp>
+#include <veriparse/passes/analysis/lvalue.hpp>
 #include <veriparse/logger/logger.hpp>
 #include <veriparse/AST/nodes.hpp>
+#include <set>
+#include <string>
 
 namespace Veriparse
 {
@@ -88,6 +91,37 @@ bool Function::is_like_automatic(const AST::Function::Ptr &node)
     for(const auto &io : *iodirs) {
         if(io->get_direction() != AST::Arg::DirectionEnum::INPUT) {
             return false;
+        }
+    }
+
+    // Nor is a variable of the module written: the body assigns its own
+    // names only, the name of the function among them.
+    std::set<std::string> own{node->get_name()};
+    for(const auto &io : *iodirs) {
+        own.insert(io->get_name());
+    }
+    for(const auto &var : *locals) {
+        own.insert(var->get_name());
+    }
+    // Arguments declared in the body are ports among its statements.
+    if(node->get_statements()) {
+        for(const auto &stmt : *node->get_statements()) {
+            if(stmt->is_node_type(AST::NodeType::Port)) {
+                const auto &port = AST::cast_to<AST::Port>(stmt);
+                own.insert(port->get_name());
+                if(port->get_decl()) {
+                    own.insert(port->get_decl()->get_name());
+                }
+            }
+        }
+    }
+    const AST::Lvalue::ListPtr lvalues = std::make_shared<AST::Lvalue::List>();
+    get_node_list<AST::Lvalue>(AST::to_node(node), AST::NodeType::Lvalue, lvalues);
+    for(const auto &lvalue : *lvalues) {
+        for(const auto &name : Lvalue::get_lvalue_names(lvalue)) {
+            if(own.count(name) == 0) {
+                return false;
+            }
         }
     }
 

@@ -129,6 +129,13 @@ TEST(PassesAnalysis_Function, static_function_state)
                                 "    begin o = v; f = v; end\n"
                                 "  endfunction\n"
                                 "endmodule\n"));
+    // A variable of the module written.
+    EXPECT_FALSE(like_automatic("module t;\n"
+                                "  integer seen;\n"
+                                "  function automatic integer f(input integer v);\n"
+                                "    begin seen = v; f = v + 1; end\n"
+                                "  endfunction\n"
+                                "endmodule\n"));
     // A variable written static in an automatic function.
     EXPECT_FALSE(like_automatic("module t;\n"
                                 "  function automatic integer f(input integer v);\n"

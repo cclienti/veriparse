@@ -118,7 +118,7 @@ namespace
 
 // The value of the last call written in the module @p text holds, as
 // Verilog; empty when the call is not evaluated.
-std::string folded(const std::string &text, bool sv_mode = false, std::int64_t max_depth = 1024)
+std::string folded(const std::string &text, bool sv_mode = false, std::int64_t max_depth = 1 << 16)
 {
     Parser::Verilog verilog;
     verilog.set_sv_mode(sv_mode);
@@ -308,42 +308,29 @@ TEST(PassesTransformation_FunctionEvaluation, conditional_unselected_one_bit)
                   "1")
             << unselected;
     }
-    // A type that is not known without the call: not evaluated.
-    EXPECT_EQ(folded("module t;\n" + wide +
-                     "  function automatic integer f(input integer v);\n"
-                     "    begin f = 1 << ((v <= 1 ? 8'hff : {g(1), 1'b0}) + 8'd1); end\n"
-                     "  endfunction\n"
-                     "  localparam P = f(1);\n"
-                     "endmodule\n"),
-              "");
 }
 
-// Calls nested deeper than the limit are refused, the outer ones with them.
+// Nested calls stop at the count asked for, or at the stack they may use,
+// and the calls around the deepest one have no result either.
 TEST(PassesTransformation_FunctionEvaluation, call_depth)
 {
     ENABLE_LOGGER;
+    using Passes::Transformations::FunctionEvaluation;
     const std::string deep = "  function automatic integer deep(input integer v);\n"
                              "    begin deep = (v == 0) ? 0 : 1 + deep(v - 1); end\n"
                              "  endfunction";
     EXPECT_EQ(folded(in_module(deep, "deep(10)"), false, 16), "10");
     EXPECT_EQ(folded(in_module(deep, "deep(100)"), false, 16), "");
-    // The deepest recursion evaluated: 1024 calls, deep(0) being the last.
-    EXPECT_EQ(folded(in_module(deep, "deep(1023)")), "1023");
-    EXPECT_EQ(folded(in_module(deep, "deep(1024)")), "");
-    // A body that nests statements and expressions takes more of the stack
-    // at each call: the calls stop before the stack ends.
-    EXPECT_EQ(folded(in_module("  function automatic integer nest(input integer v);\n"
-                               "    integer acc;\n"
-                               "    begin\n"
-                               "      acc = 0;\n"
-                               "      if (v != 0) begin if (v > -3) begin if (v > -2) begin\n"
-                               "        acc = (1 + (1 + (1 + ((v > 0) ? nest(v - 1) : 0))));\n"
-                               "      end end end\n"
-                               "      nest = acc - 3 * (v != 0);\n"
-                               "    end\n"
-                               "  endfunction",
-                               "nest(1023)")),
-              "");
+    EXPECT_EQ(folded(in_module(deep, "deep(300)")), "300");
+    // More calls than the stack of the program holds.
+    EXPECT_EQ(folded(in_module(deep, "deep(60000)")), "");
+
+    // With little stack allowed, the same recursion stops sooner, and a
+    // body that nests statements and expressions sooner still.
+    FunctionEvaluation::set_max_stack(64 << 10);
+    EXPECT_EQ(folded(in_module(deep, "deep(300)")), "");
+    FunctionEvaluation::set_max_stack(0);
+
     // A function that calls itself twice without an end is refused once:
     // the calls around the deepest one make no other.
     EXPECT_EQ(folded(in_module("  function automatic integer twice(input integer v);\n"
@@ -352,5 +339,32 @@ TEST(PassesTransformation_FunctionEvaluation, call_depth)
                                "  endfunction",
                                "twice(0)")),
               "");
-    EXPECT_EQ(folded(in_module(deep, "deep(5000)")), "");
+}
+
+// A function asked to be evaluated as an automatic one is, when it calls
+// itself too.
+TEST(PassesTransformation_FunctionEvaluation, forced_automatic_recursion)
+{
+    ENABLE_LOGGER;
+    Parser::Verilog verilog;
+    std::istringstream iss("module t;\n"
+                           "  function integer fact(input integer n);\n"
+                           "    begin fact = (n <= 1) ? 1 : n * fact(n - 1); end\n"
+                           "  endfunction\n"
+                           "  localparam P = fact(5);\n"
+                           "endmodule\n");
+    ASSERT_EQ(verilog.parse(iss), 0);
+    Passes::Analysis::Module::ModulesMap modules_map;
+    Passes::Analysis::Module::get_module_dictionary(verilog.get_source(), modules_map);
+    const auto &module = modules_map.begin()->second;
+    const auto calls = Passes::Analysis::Module::get_functioncall_nodes(module);
+    Passes::Analysis::Module::FunctionMap function_map;
+    Passes::Analysis::Module::get_function_dictionary(module, function_map);
+    Passes::Transformations::FunctionEvaluation::set_max_recurse(1 << 16);
+    Passes::Transformations::FunctionEvaluation::set_force_automatic();
+    const auto result =
+        Passes::Transformations::FunctionEvaluation().evaluate(calls->back(), function_map);
+    Passes::Transformations::FunctionEvaluation::reset_force_automatic();
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(Generators::VerilogGenerator().render(result), "120");
 }

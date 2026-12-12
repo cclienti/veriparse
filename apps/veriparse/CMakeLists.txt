@@ -689,8 +689,8 @@ if(NOT WIN32)
                    && grep -q 'assign w_logical = 1;' out.v \
                    && grep -q 'assign w_state = acc(2);' out.v \
                    && grep -q 'assign w_deep = deep(0);' out.v \
-                   && grep -q \"function 'deep' is called more than 1024 calls deep\" out.log \
-                   && test \"$(grep -c 'calls deep' out.log)\" -lt 20")
+                   && grep -q \"function 'deep' is called too deep\" out.log \
+                   && test \"$(grep -c 'called too deep' out.log)\" -lt 20")
   set_tests_properties(test_cli_constant_functions PROPERTIES LABELS unittest)
 
   # Outputs are written in place: an existing file keeps its permissions and

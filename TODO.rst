@@ -112,3 +112,11 @@ Functional
 
 #. 2026-12-12: [parser] An ``output`` or ``inout`` argument on a function (IEEE 1800-2017 §13.4)
    is a syntax error, in the argument list and in the body.
+
+#. 2026-12-12: [passes] A call to a function whose return type is a ``typedef`` is folded to a
+   value without the width of the type: ``{tf(3), 1'b0}`` with ``tf`` returning ``logic [7:0]``
+   becomes ``{3, 1'b0}`` (ADR-0028 §5).
+
+#. 2026-12-12: [passes] A conditional operator with a constant selector and a concatenation as an
+   operand (``(N > 4) ? {a, 1'b0} : 5``) is not folded: a parameter or a generate condition that
+   holds one is left as written (ADR-0028 §5).

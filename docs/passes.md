@@ -68,7 +68,7 @@ Queries inside a `Function` node (stops at `Module` and `Task` boundaries).
 
 - `get_iodir_nodes` / `get_iodir_names`
 - `get_variable_nodes` / `get_variable_names`
-- `is_like_automatic()` — returns true if a call can be evaluated in a frame of its own: only input arguments, and an automatic function or a static one with no initialized variable (ADR-0028 §2)
+- `is_like_automatic()` — returns true if a call can be evaluated in a frame of its own: only input arguments, only its own names assigned, and an automatic function or a static one with no initialized variable (ADR-0028 §2)
 
 ---
 
