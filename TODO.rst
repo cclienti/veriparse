@@ -93,3 +93,19 @@ Functional
 
 #. 2026-12-06: [docs] ``CLAUDE.md`` and ADRs 0001, 0003, 0005, 0006 and 0015 name
    ``docs/verilog-std-1364-2005.pdf``; cite the standard by name only, as ADR-0026 does.
+
+#. 2026-12-12: [parser] One form for subroutine arguments. ``task t(input [7:0] d);`` gives
+   ``Arg`` nodes in the argument list, ``task t; input [7:0] d; …`` gives ``Port`` statements in
+   the body, with an optional second declaration of the same name (IEEE 1800-2017 §13.3, §13.4;
+   IEEE 1364-2005 §10.2.1, §10.4.1). The parser should build the same argument list for both and
+   record that it was written in the body, so the generator prints it back as written. This removes
+   ``SubroutinePortNormalizer`` and the second reading in ``FunctionEvaluation``, and gives one form
+   to the other passes that read the list (``NameResolution``, ``StructLowering``,
+   ``TypedefInliner``, ``VariableFolding``, ``BranchSelection``, ``ExpressionEvaluation``,
+   ``HierCallResolution``, ``OutputCheck``), which were not checked against the body form. To
+   settle: an argument whose type reads a parameter declared in the body (ADR-0014 §7.4).
+
+#. 2026-12-12: [passes] ``FunctionEvaluation`` evaluates a constant function call only when the
+   function is declared ``automatic``: ``localparam W = clog2(9);`` with a static ``clog2`` is left
+   as a call, with the warning ``function is not automatic or it can not be considered as such``.
+   A constant function need not be automatic (IEEE 1364-2005 §10.4.5, IEEE 1800-2017 §13.4.3).
