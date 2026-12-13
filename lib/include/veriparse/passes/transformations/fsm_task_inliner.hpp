@@ -82,6 +82,8 @@ private:
         std::vector<AST::Node::Ptr> *tail = nullptr;
         std::vector<std::string> *check_read_first = nullptr;
     };
+    static AST::Node::Ptr constant_as_formal(const AST::Node::Ptr &actual,
+                                             const AST::DataType::Ptr &type);
     int lower_input_formal(FormalContext &ctx);
     int lower_copyout_formal(FormalContext &ctx);
     int lower_ref_formal(FormalContext &ctx);

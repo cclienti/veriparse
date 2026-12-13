@@ -279,6 +279,7 @@ private:
     /// decrement past a break or a superseded init, and its reads were
     /// carried by the environment. Author commits are never touched and §6
     /// still flags them.
+    AST::Node::Ptr as_held_by(const std::string &target, const AST::Node::Ptr &value) const;
     void push_induced(const AST::Node::ListPtr &action,
                       const AST::NonblockingSubstitution::Ptr &src, const AST::Node::Ptr &rhs,
                       const std::string &fn, int ln);
@@ -358,6 +359,9 @@ private:
         /// the captures, carrying §13.3's immediate visibility through
         /// the environment.
         std::set<const AST::Node *> copyouts;
+        /// The captures that load a rolled repeat's count: their value
+        /// is wider than the register by design and travels as written.
+        std::set<const AST::Node *> counts;
     };
     InlineState m_inline;
 

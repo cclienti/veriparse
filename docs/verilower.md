@@ -444,7 +444,15 @@ and the statements need no `begin`/`end` around them. Arguments follow
 measured IEEE §13.3 semantics:
 
 - `input` is copy-in captured at the call — constants substitute,
-  dynamic actuals cost one register.
+  dynamic actuals cost one register. A constant is anything that folds
+  at the call: a literal, a parameter expression, or an expression of
+  the index of an unrolled loop (`take(i == 0)` in a `for` costs
+  nothing). The actual takes the formal's width and sign, as an
+  assignment would: with a formal `logic [7:0] f`, `take(4'd3)` reads
+  `8'd3`. A signal of another width or sign read before the task's first
+  wait appears in the lowered text as `unsigned'(8'(x))`; the same cast
+  appears wherever the tool forwards a value in the cycle it is
+  assigned, such as the step of a rolled `for` index.
 - `output`/`inout` written with `<=` get a private register with one
   copy-out committed at return — the actual holds through the task and
   takes the final value at the return edge, exactly as simulators

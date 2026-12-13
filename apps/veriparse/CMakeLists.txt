@@ -397,6 +397,13 @@ if(NOT WIN32)
     # (IEEE §13.5.3, §13.3 — both measured).
     add_verilower_sv_cosim(NAME ret_line VERILATOR_ARGS -Wno-CASEINCOMPLETE)
 
+    # §7.4 copy-in: an actual takes its formal's width and sign at the
+    # call, a constant one — a literal or an expression of an unrolled
+    # loop index — substituting with no register (IEEE §13.5). The source
+    # mixes widths on purpose.
+    add_verilower_sv_cosim(NAME arg_line VERILATOR_ARGS -Wno-CASEINCOMPLETE
+                           -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC)
+
     # The in-flattener slot (ADR-0014 §10.3): veriflat --fsm compiles one
     # marked module instantiated twice with different parameters — the
     # shape a per-module verilower run cannot compile (§15) — each

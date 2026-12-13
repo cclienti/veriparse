@@ -858,7 +858,8 @@ int ImplicitFsmElaboration::walk_paths(std::size_t from, const AST::Node::Ptr &g
                     return 1;
                 }
                 push_induced(action, nba, value, fn, ln);
-                env[nba_target(nba)] = value;
+                env[nba_target(nba)] =
+                    m_inline.counts.count(stmt.get()) ? value : as_held_by(nba_target(nba), value);
                 break;
             }
             const auto &placed = env.empty() ? stmt : subst_into(stmt->clone(), env);
@@ -1217,6 +1218,46 @@ int ImplicitFsmElaboration::check_temp_reads(const AST::Node::Ptr &node, const E
     return 0;
 }
 
+/// The value a module-level target holds once assigned, for the readers
+/// it is substituted into (§6.1): the assignment converts to the
+/// target's declared width and sign (IEEE 1800-2017 §10.7), and a reader
+/// must see that, not the source expression's own. A target whose
+/// declaration is not in this module — an interface member — or gives no
+/// width keeps the value as written.
+AST::Node::Ptr ImplicitFsmElaboration::as_held_by(const std::string &target,
+                                                  const AST::Node::Ptr &value) const
+{
+    const auto type_of = [this](const std::string &name, std::uint64_t &width, bool &is_signed) {
+        AST::Declaration::Ptr decl;
+        for(const auto &wire : m_proc.wires) {
+            if(wire.name == name) {
+                decl = wire.temp;
+            }
+        }
+        if(!decl) {
+            decl = find_declaration(m_proc.module, name);
+        }
+        if(!decl || !decl->get_type() ||
+           (decl->get_unpacked_dims() && !decl->get_unpacked_dims()->empty())) {
+            return false;
+        }
+        // A parameter declared with no type, or with a range or a signing
+        // alone, takes all or part of its type from its value (§6.20.2),
+        // which is not read here.
+        if(decl->is_node_category(AST::NodeType::Param) &&
+           decl->get_type()->is_node_type(AST::NodeType::ImplicitType)) {
+            return false;
+        }
+        return UnbasedUnsized::type_width(decl->get_type(), width, is_signed);
+    };
+    std::uint64_t width = 0;
+    bool is_signed = false;
+    if(!type_of(target, width, is_signed) || width == 0 || width > INT32_MAX) {
+        return value;
+    }
+    return converted_to(value, width, is_signed, type_of);
+}
+
 void ImplicitFsmElaboration::push_induced(const AST::Node::ListPtr &action,
                                           const AST::NonblockingSubstitution::Ptr &src,
                                           const AST::Node::Ptr &rhs, const std::string &fn, int ln)
@@ -1350,7 +1391,10 @@ void ImplicitFsmElaboration::adopt_markers(const AST::Node::Ptr &node)
             continue;
         }
         node->replace(child, AST::to_node(nba));
-        if(kind == 1) {
+        if(kind == 3) {
+            m_inline.captures.insert(nba.get());
+            m_inline.counts.insert(nba.get());
+        } else if(kind == 1) {
             m_inline.captures.insert(nba.get());
         } else {
             m_inline.copyouts.insert(nba.get());
@@ -1397,7 +1441,8 @@ AST::Node::Ptr ImplicitFsmElaboration::emit_verbatim(const AST::Node::Ptr &stmt,
         if(check_temp_reads(value, env)) {
             return nullptr;
         }
-        env[nba_target(nba)] = value;
+        env[nba_target(nba)] =
+            m_inline.counts.count(stmt.get()) ? value : as_held_by(nba_target(nba), value);
         committed.insert(nba_target(nba));
         return AST::to_node(commit_like(nba, value, fn, ln));
     }

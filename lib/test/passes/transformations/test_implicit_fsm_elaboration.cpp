@@ -614,6 +614,12 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_ret_err2) { TEST_ERROR_SV;
 // unroll runs before inlining for user loops, and cloned induced
 // commits re-adopt after the post-substitution re-run (§7.4).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_loop0) { TEST_CORE_SV; }
+// An actual constant once the loop is unrolled leaves no capture register,
+// and every actual reads at its formal's width (§7.4, IEEE §13.5).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_arg0) { TEST_CORE_SV; }
+// An interface member or a formal of the calling task named like a wider
+// module port is not read at that port's type; an inout converts both ways.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_arg1) { TEST_CORE_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_loop1) { TEST_CORE_SV; }
 // The marker identity survives cloning even for a '<='-written formal:
 // the clone's capture keeps its pragma where the body write has none,

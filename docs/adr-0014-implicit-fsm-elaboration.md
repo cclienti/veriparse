@@ -828,6 +828,30 @@ source read the incremented index — every bit goes out one position late,
 a bug that simulates plausibly; the substitution is where that hazard
 dies. An unrolled iteration has neither problem: its index is a constant.
 
+**The substituted value has the type of the name it replaces.** A value
+forwarded for a register — a rolled index's init or step, the capture of
+a task actual or the copy-out of a formal (§7.4) — is what that register
+holds once assigned: the assignment converts to the register's declared
+width and sign (IEEE 1800-2017 §10.7). The reader is given exactly that,
+decided in one place (`ImplicitFsmElaboration::as_held_by`):
+
+| Value | Substituted for the name |
+|---|---|
+| folds to a constant | the constant, at the name's width and sign |
+| a variable of the name's width and sign, one bit of a variable or a comparison, logical or reduction operator for a one-bit name | the value as written |
+| anything else — another width or sign, an arithmetic expression, an interface member | `signed'(W'(value))` or `unsigned'(W'(value))` |
+
+Without it `for (i = s4; …)` on a `logic [7:0] i` read `{s4, s4}` where
+the source reads `{i, i}`, and `i + 1 < 16` on a 4-bit `i` left the loop
+where the source wraps and stays. The commit itself keeps the value as
+written — its own assignment converts. An arithmetic expression is cast
+even at the right width: placed in a wider context it would widen, where
+the variable would not. The temporaries above need none of this: a
+materialized wire carries its declared type. One capture is exempt, the
+load of a rolled `repeat`'s count (§7.2), marked as such: its register
+is `clog2(count)` wide, one bit short of the count, and the value
+travels as written so that only `count - 1` reaches it.
+
 **Rule.** A segment is straight-line code executed in one cycle, so the
 pass evaluates it symbolically and emits, per target, a single nonblocking
 assignment carrying that target's **final value at the end of the
@@ -1431,7 +1455,32 @@ exactly one new general mechanism and one lifetime rule:
   before the first cut sees the actual's value, exactly the immediate
   copy-in both simulators show, while later segments read the register
   the commit loaded with that same value.** Either way the task reads
-  what the source read at the call. An `output` or `inout` formal writes back with one induced
+  what the source read at the call.
+
+  **The actual takes the formal's type at the call.** Passing by value
+  is an assignment to the formal (IEEE 1800-2017 §13.5), so whatever
+  stands for the formal in the inlined body has the formal's width and
+  sign, never the actual's: a formal `logic [7:0] f` called with `4'd3`
+  reads `8'd3` in `{f, f}`, not `4'd3`.
+
+  - An actual that is **constant at the call** substitutes, converted,
+    with no register (`FsmTaskInliner::constant_as_formal`): a literal,
+    or an expression `ExpressionEvaluation` folds once §7.2 has unrolled
+    the caller's loops, such as `i == 0` on the index of an unrolled
+    loop. This is why the unroll runs before the inlining. A literal
+    with x or z digits does not fold and substitutes under a cast when
+    it is not written at the formal's width and sign.
+  - Any other actual is a capture commit, and its conversion is §6.1's
+    general rule for a value substituted for a name — the copy-out of an
+    `output` or `inout` formal to its actual goes through the same rule.
+
+  A formal something writes is storage and keeps its register whatever
+  the actual is. A constant that reaches a task through a formal of the
+  calling task still takes a capture register in the inner task: the
+  nested call is lowered before the outer formal is substituted. The
+  values are right; the register is the cost.
+
+  An `output` or `inout` formal writes back with one induced
   `<=` to the actual at the block's end, executing at the return wake —
   the very edge where §13.3's measured zero-time copy-out lands, so the
   actual holds through the task and takes the final value from the
@@ -2343,6 +2392,11 @@ Positioning, so that later choices can be argued against something.
 | Per-state clock enable (waits gated by different conditions) | hard error (§9); v1 takes one uniform enable | per-state enable logic, once a design asks for it |
 | A marked `always` process | hard error (§9), with the one-line rewrite in the message | see below — not planned, because there is nothing left for it to add |
 | Reset asserted again mid-run | out of scope: nothing can re-enter a suspended multi-wait process from outside (§5.2) | would need a restartable reference, which the input form cannot express |
+| A constant actual on a task `input` formal whose type gives no width to the inliner (a `real`, a bound that does not fold or a named type when the pass runs alone) | a literal substitutes as written, with no conversion (§7.4); an unbased unsized one takes the capture register | a conversion once a design passes another type to such a formal |
+| A value substituted for a name whose declaration is not in the module — the copy-out to an interface member of another width or sign | carried as written (§6.1): the member's declaration is not in sight | with the interface definitions in hand |
+| A 4-state value substituted for a 2-state (`bit`, `int`) name, read in the segment of the assignment | the reader sees the value's x and z where the source reads 0: the conversion is of width and sign only (§6.1). Later segments read the 2-state register | a cast to the declared type once a design relies on it |
+| A decoded output (§6.2) read later in the segment that assigns it, from a value of another width or sign | the reader sees the value as written, not at the output's declared type: §6.2 analyses and emits that same value, which must stay the author's literal | a second, converted value for the readers |
+| A cast around a substituted value whose type already is the name's, when it is an expression | the cast is emitted (§6.1). It is needed in general: an operator of the right width still widens with its context where the variable would not | none planned |
 | `=`-written cut-spanning task formals and locals, and author-block hoisting | refused (§6, §7.4, §9): blocking intermediate values crossing a cut need forward substitution across states; `<=`-written formals/locals hoist today (§7.4) | the forward-substitution machinery when a design asks; author-block hoisting additionally needs a naming scheme without a task name and a sharing story that survives §7.2's per-copy uniquification. **Coupled to the fork/join row**: a task writing module-level registers directly binds to one fork branch's write set (the decomposition's disjointness check catches reuse loudly) — argument-carried storage is what would make one task callable from concurrent branches |
 
 ### 15.1 Why `always` is refused rather than supported
