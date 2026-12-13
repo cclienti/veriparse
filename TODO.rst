@@ -120,3 +120,16 @@ Functional
 #. 2026-12-12: [passes] A conditional operator with a constant selector and a concatenation as an
    operand (``(N > 4) ? {a, 1'b0} : 5``) is not folded: a parameter or a generate condition that
    holds one is left as written (ADR-0028 §5).
+
+#. 2026-12-13: [passes] ``FsmTaskInliner`` binds the names of a default argument value in the scope
+   of the call, where IEEE 1800-2017 §13.5.3 evaluates it in the scope that declares the task:
+   ``task t(input logic [7:0] f = data)`` called from a task with a formal named ``data`` reads
+   that formal (ADR-0014 §7.4).
+
+#. 2026-12-13: [passes] ``ExpressionEvaluation`` folds a comparison with a real operand to a real
+   ``1.0`` instead of a one-bit value (IEEE 1800-2017 §11.4.4): an integer literal passed to a
+   ``real`` task formal compared in the body lowers to a real inside a concatenation.
+
+#. 2026-12-13: [verilower] A constant passed to a task through a formal of the calling task takes
+   a capture register in the inner task (ADR-0014 §7.4), and a decoded output read in the segment
+   that assigns it is not read at its declared width (ADR-0014 §15).

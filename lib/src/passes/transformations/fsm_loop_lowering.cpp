@@ -446,7 +446,7 @@ int FsmLoopLowering::lower_repeat(const AST::RepeatStatement::Ptr &loop, bool ke
     const auto load_value =
         count_known ? AST::to_node(make_const(static_cast<unsigned int>(count_value), -1, fn, ln))
                     : count->clone();
-    out->push_back(make_induced_marker(make_nba(cnt, load_value, fn, ln), true, fn, ln));
+    out->push_back(make_induced_marker(make_nba(cnt, load_value, fn, ln), k_count_marker, fn, ln));
 
     // Sized provisionally: a later loop at this depth may widen the
     // shared register, and lower_process resizes both once it is final.

@@ -66,6 +66,9 @@ TEST(PassesTransformation_FsmTaskInliner, fsm_ret0) { TEST_CORE_SV; }
 TEST(PassesTransformation_FsmTaskInliner, fsm_task_bare0) { TEST_CORE_SV; }
 // The arguments declared in the task body are its formals.
 TEST(PassesTransformation_FsmTaskInliner, fsm_task_body_ports0) { TEST_CORE_SV; }
+// An actual constant once the loop is unrolled substitutes like a literal,
+// both at the formal's width; a signal of another width is cast (§13.5).
+TEST(PassesTransformation_FsmTaskInliner, fsm_task_arg0) { TEST_CORE_SV; }
 // Interface members as actuals, at the pass level: the copy-out keeps the
 // whole path rather than the member's leaf name (IEEE 1800-2017 §25.3).
 TEST(PassesTransformation_FsmTaskInliner, fsm_iface1) { TEST_CORE_SV; }

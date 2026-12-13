@@ -471,6 +471,33 @@ int FsmTaskInliner::hoist_declaration(const std::string &name, const AST::Node::
     return 0;
 }
 
+/// What stands for an input formal when its actual is a constant: the
+/// actual as the formal holds it once copied in (IEEE 1800-2017 §13.5,
+/// an assignment to the formal's type). Null when the actual is not a
+/// constant at the call, or when an unbased unsized one cannot be sized
+/// because the formal's type gives no width here.
+AST::Node::Ptr FsmTaskInliner::constant_as_formal(const AST::Node::Ptr &actual,
+                                                  const AST::DataType::Ptr &type)
+{
+    if(actual->is_node_type(AST::NodeType::UnbasedUnsizedConst)) {
+        const auto sized =
+            UnbasedUnsized::sized_to(AST::cast_to<AST::UnbasedUnsizedConst>(actual), type);
+        return sized && sized->is_node_category(AST::NodeType::Constant) ? sized : nullptr;
+    }
+    const bool literal = actual->is_node_category(AST::NodeType::Constant);
+    std::uint64_t width = 0;
+    bool is_signed = false;
+    if(!UnbasedUnsized::type_width(type, width, is_signed) || width == 0 || width > INT32_MAX) {
+        // No conversion can be written: a literal stands as it is.
+        return literal ? actual : nullptr;
+    }
+    // No name is a constant: none needs its type here.
+    const auto value = converted_to(actual, width, is_signed, nullptr);
+    // A literal that does not fold, x and z digits, stays a constant under
+    // its cast.
+    return literal || value->is_node_category(AST::NodeType::Constant) ? value : nullptr;
+}
+
 /// An input formal (§13.3 copy-in): a '='-written one is a §6.1
 /// temporary seeded from the actual; a constant actual substitutes
 /// unless anything — the body or a nested copy-out — writes the formal,
@@ -493,18 +520,11 @@ int FsmTaskInliner::lower_input_formal(FormalContext &ctx)
         (*ctx.subst)[ctx.fname] = AST::to_node(make_id(ctx.rname, fn, ln));
         return 0;
     }
-    if(ctx.actual->is_node_category(AST::NodeType::Constant) && !ctx.nba_written &&
-       !ctx.induced_written) {
-        // A written formal is storage, never a substitutable constant —
-        // the capture register below takes it. An unbased unsized actual
-        // takes the formal's width first (IEEE 1800-2017 §5.7.1): its uses
-        // in the body sit in other contexts; when that width is unknown,
-        // the capture register below holds the value instead.
-        AST::Node::Ptr value = ctx.actual;
-        if(value->is_node_type(AST::NodeType::UnbasedUnsizedConst)) {
-            value = UnbasedUnsized::sized_to(AST::cast_to<AST::UnbasedUnsizedConst>(value),
-                                             ctx.formal->get_type());
-        }
+    // A constant at the call substitutes, at the formal's width and sign.
+    // A written formal is storage, never a substitutable constant — the
+    // capture register below takes it.
+    if(!ctx.nba_written && !ctx.induced_written) {
+        const AST::Node::Ptr value = constant_as_formal(ctx.actual, ctx.formal->get_type());
         if(value) {
             (*ctx.subst)[ctx.fname] = value;
             return 0;

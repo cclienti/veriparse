@@ -5,6 +5,8 @@
 #include <veriparse/passes/transformations/implicit_fsm_elaboration.hpp>
 #include <veriparse/passes/transformations/loop_unrolling.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
+#include <veriparse/passes/transformations/unbased_unsized.hpp>
+#include <veriparse/misc/math.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/passes/analysis/statement.hpp>
 #include <veriparse/passes/analysis/storage_kind.hpp>
@@ -132,6 +134,10 @@ inline std::string marked_prefix(const AST::Pragmalist::Ptr &pragmalist, std::si
 /// enumeration; the markers never reach the output.
 constexpr const char *k_capture_marker = "veriparse_fsm_capture";
 constexpr const char *k_copyout_marker = "veriparse_fsm_copyout";
+/// The load of a rolled repeat's count: a capture whose value travels as
+/// written. Its register is clog2(count) wide, one bit short of the
+/// count, and only `count - 1` ever reaches it.
+constexpr const char *k_count_marker = "veriparse_fsm_count";
 
 /// 0 = not a marker; 1 = capture; 2 = copy-out. A marker is a Pragmalist
 /// carrying exactly the internal pragma around one nonblocking assignment.
@@ -150,6 +156,9 @@ inline int induced_marker_kind(const AST::Node::Ptr &node)
         }
         if(pragma->get_name() == k_capture_marker) {
             return 1;
+        }
+        if(pragma->get_name() == k_count_marker) {
+            return 3;
         }
         if(pragma->get_name() == k_copyout_marker) {
             return 2;
@@ -171,10 +180,10 @@ inline AST::NonblockingSubstitution::Ptr induced_marker_nba(const AST::Node::Ptr
 
 /// Wrap an induced commit in its marker.
 inline AST::Node::Ptr make_induced_marker(const AST::NonblockingSubstitution::Ptr &nba,
-                                          bool capture, const std::string &fn, int ln)
+                                          const char *marker, const std::string &fn, int ln)
 {
     auto pragma = std::make_shared<AST::Pragma>(fn, ln);
-    pragma->set_name(capture ? k_capture_marker : k_copyout_marker);
+    pragma->set_name(marker);
     auto pragmas = std::make_shared<AST::Pragma::List>();
     pragmas->push_back(pragma);
     auto stmts = std::make_shared<AST::Node::List>();
@@ -183,6 +192,12 @@ inline AST::Node::Ptr make_induced_marker(const AST::NonblockingSubstitution::Pt
     wrapper->set_pragmas(pragmas);
     wrapper->set_statements(stmts);
     return AST::to_node(wrapper);
+}
+
+inline AST::Node::Ptr make_induced_marker(const AST::NonblockingSubstitution::Ptr &nba,
+                                          bool capture, const std::string &fn, int ln)
+{
+    return make_induced_marker(nba, capture ? k_capture_marker : k_copyout_marker, fn, ln);
 }
 
 inline bool contains_event_statement(const AST::Node::Ptr &node)
@@ -217,6 +232,101 @@ inline std::string lvalue_target(const AST::Lvalue::Ptr &lvalue)
 inline std::string nba_target(const AST::NonblockingSubstitution::Ptr &nba)
 {
     return Analysis::Statement::nba_target(nba);
+}
+
+/// Width and sign of the variable a name stands for, when they are known.
+using TypeOfName = std::function<bool(const std::string &, std::uint64_t &, bool &)>;
+
+/// The expression as a vector of that width and sign holds it once
+/// assigned (IEEE 1800-2017 §10.7): what a name must be replaced with
+/// wherever its value is substituted for it. A constant when the
+/// expression folds, the expression itself when it already has that
+/// width and sign, a cast otherwise.
+inline AST::Node::Ptr converted_to(const AST::Node::Ptr &expr, std::uint64_t width, bool is_signed,
+                                   const TypeOfName &type_of)
+{
+    const std::string &fn = expr->get_filename();
+    const int ln = expr->get_line();
+
+    // A literal with x or z digits is kept as its text and does not fold.
+    if(expr->is_node_type(AST::NodeType::IntConst)) {
+        const std::string &text = AST::cast_to<AST::IntConst>(expr)->get_value();
+        const std::size_t quote = text.find('\'');
+        if(quote != std::string::npos && quote > 0 && quote < 10 &&
+           text.find_first_not_of("0123456789") == quote && quote + 1 < text.size()) {
+            const bool literal_signed = text[quote + 1] == 's' || text[quote + 1] == 'S';
+            if(std::stoull(text.substr(0, quote)) == width && literal_signed == is_signed) {
+                return expr;
+            }
+        }
+    }
+
+    const auto variable = [&type_of](const AST::Node::Ptr &node, std::uint64_t &var_width,
+                                     bool &var_signed) {
+        if(!node || !node->is_node_type(AST::NodeType::Identifier)) {
+            return false;
+        }
+        const auto &id = AST::cast_to<AST::Identifier>(node);
+        return !id->get_scope() && !id->get_hier() && type_of &&
+               type_of(id->get_name(), var_width, var_signed);
+    };
+    std::uint64_t var_width = 0;
+    bool var_signed = false;
+    if(variable(expr, var_width, var_signed)) {
+        if(var_width == width && var_signed == is_signed) {
+            return expr;
+        }
+    } else if(width == 1 && !is_signed) {
+        // One bit of a variable and the operators whose result is one
+        // unsigned bit whatever their operands are (§11.6.1, §11.8.1).
+        bool one_bit = false;
+        switch(expr->get_node_type()) {
+        case AST::NodeType::Pointer:
+            one_bit = variable(AST::cast_to<AST::Pointer>(expr)->get_var(), var_width, var_signed);
+            break;
+        case AST::NodeType::Land:
+        case AST::NodeType::Lor:
+        case AST::NodeType::Ulnot:
+        case AST::NodeType::Uand:
+        case AST::NodeType::Unand:
+        case AST::NodeType::Uor:
+        case AST::NodeType::Unor:
+        case AST::NodeType::Uxor:
+        case AST::NodeType::Uxnor:
+            one_bit = true;
+            break;
+        default:
+            one_bit = UnbasedUnsized::is_comparison(expr->get_node_type());
+            break;
+        }
+        if(one_bit && !ExpressionEvaluation().evaluate_node(expr)) {
+            return expr;
+        }
+    }
+
+    // Already the cast this function builds.
+    if(expr->is_node_type(AST::NodeType::SigningCast)) {
+        const auto &signing = AST::cast_to<AST::SigningCast>(expr);
+        const bool cast_signed = signing->get_signing() == AST::SigningCast::SigningEnum::SIGNED;
+        const auto &inner = signing->get_expr();
+        mpz_class cast_width;
+        if(cast_signed == is_signed && inner && inner->is_node_type(AST::NodeType::SizeCast) &&
+           ExpressionEvaluation().evaluate_node(AST::cast_to<AST::SizeCast>(inner)->get_size(),
+                                                cast_width) &&
+           cast_width == Misc::Math::u64_to_mpz(width)) {
+            return expr;
+        }
+    }
+
+    const auto size =
+        std::make_shared<AST::IntConstN>(10, -1, false, Misc::Math::u64_to_mpz(width), fn, ln);
+    const auto sized = std::make_shared<AST::SizeCast>(AST::to_node(size), expr->clone(), fn, ln);
+    const AST::Node::Ptr cast = std::make_shared<AST::SigningCast>(
+        AST::to_node(sized),
+        is_signed ? AST::SigningCast::SigningEnum::SIGNED : AST::SigningCast::SigningEnum::UNSIGNED,
+        fn, ln);
+    const auto folded = ExpressionEvaluation().evaluate_node(cast);
+    return folded ? folded : cast;
 }
 
 /// The target of a for's blocking init or step (§7.2).
