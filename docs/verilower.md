@@ -243,13 +243,13 @@ source line and the governing rule — there is no silent approximation
 | `@(posedge clk)` | a state boundary: statements between two consecutive waits become one state's action |
 | `@(posedge clk iff en)` | the same boundary, plus a machine-wide chip enable folded around the `case` — every wait must carry the same `iff` condition |
 | statements before the first wait (the *init segment*) | the reset branch: those `<=` right-hand sides are the reset values |
-| `<=` to a module-level signal | a register, assigned in the state where the statement sits |
+| `<=` to a module-level signal | a register, assigned in the state where the statement sits. The target is a whole signal: a bit or part select (`q[15:8] <= d`) is not lowered yet — write `q <= {d, q[7:0]}`, which reads `q` and so needs a [reset value](#reset) |
 | `=` to a local variable (declared in-process) | a combinational temporary: a `wire` per assigned expression, substituted at its uses ([Blocking temporaries](#blocking-temporaries)) |
 | `=` to a module-level variable | a decoded output: one `always_comb` arm per state over the state register ([Decoded outputs](#decoded-outputs--module-level-)) |
 | `if` / `else` around waits | a control-flow fork: one transition per path, guarded by the condition's **entry value** |
 | `case` around waits | the same fork, one guarded transition per item (`==` against each label); items must be x/z-free |
 | bounded `for` / `repeat` / `while` | **unrolled** — each iteration contributes its own states |
-| `(* veriparse_no_unroll *) repeat (N) …` | one rolled state group with an induced countdown register (`__fsm_cnt`); `N` may be non-constant — it is captured at loop entry (IEEE 1800-2017 §12.7.2) |
+| `(* veriparse_no_unroll *) repeat (N) …` | one rolled state group with an induced countdown register (`__fsm_cnt`); `N` may be non-constant, as a plain signal — it is captured at loop entry (IEEE 1800-2017 §12.7.2) |
 | `(* veriparse_no_unroll *) for (i = …) …` | one rolled state group driving the author's own index register `i` (module-level, its declared type), honouring init/test/step |
 | nested rolled loops | one countdown per nesting **depth** (`__fsm_cnt`, `__fsm_cnt2`, …), each re-initialised on entry; sequential loops at the same depth share their depth's register |
 | `while (cond)` with a wait inside | a genuine back-edge: the loop's last state re-evaluates `cond` and re-enters or proceeds — `while (!start) @(posedge clk);` is the canonical wait-state |
@@ -279,9 +279,24 @@ values. `verilower` turns them into the reset branch of the `always_ff`:
 - the **flavour** defaults to synchronous; `veriparse_reset_kind = "async"`
   adds the reset edge to the sensitivity list.
 
-Every register written by the process must have a reset value — an
-assignment in the init segment. The state register is reset alongside them,
-to the entry state.
+A register takes its reset value from an assignment in the init segment,
+and the state register is always reset, to the entry state. A register the
+init segment does not assign is lowered as a hand-written datapath register:
+assigned in the states that write it, absent from the reset branch, and so
+held through reset.
+
+A reset value is **required** only for a register the process reads before
+every path out of reset has assigned it. `f <= {d, f[7:0]};` reads `f`, so
+without an init value it is an error:
+
+```
+register 'f' is read before every path out of reset assigns it, and the
+init segment gives it no value
+```
+
+The behavioural source would read `x` there, and the lowered register
+whatever the hardware powers up with. A register assigned whole before it is
+read (`q <= d;`) needs no reset value.
 
 The reset cannot be *spelled* in the source (an `if (!rst_n)` inside the
 process would be part of the program, not a reset), which is why it is
@@ -345,7 +360,10 @@ tested on the back-edge:
 ```
 
 - A rolled `repeat (N)` accepts a **non-constant** `N`: the count is captured
-  at loop entry, per IEEE 1800-2017 §12.7.2.
+  at loop entry, per IEEE 1800-2017 §12.7.2. It must then be a **plain
+  signal**, whose declared width sizes the countdown; an expression
+  (`repeat (n - 8'd2)`) is an error — bind it to a named signal first
+  (`assign n2 = n - 8'd2;`).
 - A rolled `for` drives the **author's own index register** (declared at
   module level) with its declared type, honouring the init, test, and step
   expressions — so the body can read the index, e.g. `data[i]`.
@@ -357,6 +375,21 @@ tested on the back-edge:
   point or exit) is a **data-dependent loop**: its condition is re-evaluated
   on the back-edge, no counter is induced. This is the escape hatch when the
   rolled `repeat`/`for` contract does not fit — see ADR-0014 §7.3.
+
+**Waiting one edge, then until a condition.** A handshake wait must pass
+at least one edge before it tests its condition. Written with the `while`
+idiom, the leading wait is a state of its own:
+
+```systemverilog
+@(posedge clk); while (!beat) @(posedge clk);       // two states
+```
+
+`do @(posedge clk); while (!beat);` is not parsed yet. The form that costs
+one state is a `forever` with the test after the wait:
+
+```systemverilog
+forever begin @(posedge clk); if (beat) break; end  // one state
+```
 
 A loop with a cut point on **every** path through its body advances the
 clock each lap. A lap that can complete with no wait (e.g. `break` skipping
@@ -394,10 +427,11 @@ Rules the checker enforces:
 - a temporary must be **assigned before read**, on every path;
 - its scope must not contain a wait (its value cannot cross a clock edge —
   a value that must survive a cycle is a register: use `<=`);
-- `=` to a **module-level** signal is an error in v1 (combinational output
-  decode is a planned v2 rule — ADR-0014 §15);
-- a temporary may not **shadow** a module-level name or an enclosing
-  temporary — rename it (alpha-renaming is planned for v2).
+- `=` to a **module-level** signal is not a temporary but a
+  [decoded output](#decoded-outputs--module-level-), with its own rules.
+
+A temporary may **shadow** a module-level name or an enclosing temporary:
+it is renamed in the lowered text (`t` becomes `__fsm_t_t_0`).
 
 ---
 
@@ -422,10 +456,15 @@ The rules, each a hard error when violated:
 - **totality** — every path between two cut points assigns every decoded
   output (a rolled `repeat` lap cannot, so a decoded output crossing a
   rolled timer is spelled with the `while` idiom re-asserting per lap);
-- **stability** — a decode value or fork guard may not read a register
-  its own arriving path commits, nor a **raw input** (an input can change
-  on the arrival edge itself; register it first), nor another decoded
-  output not yet assigned;
+- **stability** — the value of a decoded output, and an *arrival guard*
+  (a condition that selects between its values inside one state's arm,
+  when paths arriving at that state assign different ones), may not read a
+  register its own arriving path commits, nor a **raw input** (an input
+  can change on the arrival edge itself; register it first), nor another
+  decoded output not yet assigned. The rule is about what decides the
+  output, not about the machine: a fork that only chooses the next state
+  reads inputs freely, so `if (axi_tvalid) break;` beside a decoded
+  `axi_tready` is the ordinary handshake wait;
 - **coherency** — paths from different states arriving at one state must
   agree on the value.
 
@@ -580,6 +619,14 @@ silent rename.
 `localparam` values and the state register width; the machine's shape is
 identical.
 
+The state `case` of the `always_ff` has **no `default` arm**. When the
+encoding leaves values unused — a binary or gray machine whose state count
+is not a power of two, a single-state machine, any one-hot machine — a
+state register that reaches one of them assigns nothing and stays there
+until reset. Verilator `-Wall` reports it as `CASEINCOMPLETE` on the
+lowered file; lint it with `-Wno-CASEINCOMPLETE`. The `always_comb` of the
+decoded outputs does carry a `default` arm, with the init values.
+
 `"output"` carries the [decoded outputs](#decoded-outputs--module-level-)
 in the state bits themselves: each output reads as a slice of the state
 register (`always_comb begin busy = __fsm_state[0]; ... end`) — no decode
@@ -675,14 +722,14 @@ lowers exactly, and everything else names its rule. The categories
 
 - **scheduling constructs with no hardware meaning**: delays (`#`), waits on
   data (`wait`), event triggers, multiple clocks or mixed edges, `fork`/`join`
-  (write two marked processes rendezvousing through registers instead — the
-  v2 plan mechanizes exactly that decomposition);
+  (write two marked processes rendezvousing through registers instead);
 - **`always` marked** (rewrite as `initial forever` — the message says so);
-- **impure calls**: tasks containing cut points, functions with side effects,
+- **impure calls**: functions with side effects,
   non-pure system calls (`$random`, `$display`, `$fopen`, …);
-- **§6 violations**: `=` to a module-level signal, a register committed twice
-  on one path, a temporary read before assignment or crossing a wait,
-  shadowing;
+- **§6 violations**: a register committed twice on one path, a register
+  read before assignment out of reset with no init value, a temporary read
+  before assignment or crossing a wait, a `<=` to a bit or part select, a
+  signal taking both `=` and `<=`;
 - **hierarchical names that leave the module**: `<=`, `=`, or a task actual
   through a path that is not a member of one of this module's interface
   ports (`u.q` into an instance) — it names storage no machine here owns;
@@ -700,9 +747,9 @@ Infeasible paths are pruned before checking: a path guarded by `send` and
 `!send` at once is not walked, so it can neither create a state nor trigger
 a false diagnostic.
 
-The v1 deferral list — what is rejected today with a planned future rule
-(combinational output decode, task inlining, `fork`/`join` decomposition,
-`casez` guards, temporary shadowing, Mealy outputs, …) — is ADR-0014 §15.
+The deferral list — what is rejected today and what would lift it (Mealy
+outputs, `do…while`, `casez` guards, `fork`/`join` decomposition, …) — is
+ADR-0014 §15.
 
 ---
 
@@ -722,3 +769,14 @@ Simulating the *behavioural input* requires timing-control support:
 initial-block `<=` immediately (no NBA delay) and corrupt the reference.
 The *lowered output* is plain synchronous RTL and runs anywhere, including
 2-state and synthesis flows.
+
+**Bench convention.** A bench that compares the behavioural source with
+its lowering drives its stimuli with `<=` and samples on `posedge`, reading
+the values committed at the previous edge. This matters for a decoded
+output: in the behavioural source it changes at the clock edge itself, in
+the active region, so a bench process that reads it right after its own
+`@(posedge clk)` sees the old or the new value depending on the simulator.
+The lowered RTL has no such race. An existing RTL bench that samples
+another way needs the output registered (`<=`) to take the behavioural
+source as a drop-in; that costs one flip-flop. The reset is asserted at
+time zero only: the behavioural source cannot honour a later pulse.
