@@ -35,3 +35,40 @@ TEST(MiscLogger, ClassNameInAnonymousNamespace)
               "report");
     EXPECT_EQ(get_class_name("bool Veriparse::Passes::{anonymous}::helper(int)"), "Passes");
 }
+
+// A lambda is tagged as the function that holds it: its own argument list
+// follows that function's, as GCC ("::<lambda(...)>") and Clang
+// ("::(anonymous class)::operator()(...) const") spell it.
+TEST(MiscLogger, ClassNameInLambda)
+{
+    EXPECT_EQ(get_class_name("bool Veriparse::Passes::ImplicitFsmElaboration::check(const "
+                             "Veriparse::AST::Node::Ptr&)::<lambda(const "
+                             "Veriparse::AST::Node::Ptr&)>"),
+              "ImplicitFsmElaboration");
+    EXPECT_EQ(get_class_name("int Veriparse::Passes::FsmEmission::emit(const "
+                             "std::vector<Transition>&)::<lambda(const std::string&, size_t)>"),
+              "FsmEmission");
+    EXPECT_EQ(get_class_name("auto Veriparse::Passes::FsmEmission::emit(const "
+                             "std::vector<Transition> &)::(anonymous class)::operator()(const "
+                             "std::string &, size_t) const"),
+              "FsmEmission");
+    EXPECT_EQ(get_class_name("void {anonymous}::report(int)::<lambda(const string&)>"), "report");
+    // Outside any function, the scope that holds the lambda is the tag.
+    EXPECT_EQ(get_class_name("Veriparse::Passes::<lambda(const std::string&)>"), "Passes");
+    EXPECT_EQ(get_class_name("auto Veriparse::Passes::(anonymous class)::operator()(const "
+                             "std::string &) const"),
+              "Passes");
+}
+
+// A template argument or a return type may hold parentheses, and an
+// operator function has one in its name.
+TEST(MiscLogger, ClassNameWithParenthesesBeforeTheArguments)
+{
+    EXPECT_EQ(get_class_name("std::function<void(int)> Veriparse::Passes::Walker::visitor(int)"),
+              "Walker");
+    EXPECT_EQ(get_class_name("bool Veriparse::Passes::Order::operator()(int, int) const"), "Order");
+    EXPECT_EQ(get_class_name("bool Veriparse::Passes::Order::operator<(const Order&) const"),
+              "Order");
+    EXPECT_EQ(get_class_name("void Veriparse::Passes::Walker::run(T) [with T = int]"), "Walker");
+    EXPECT_EQ(get_class_name("decltype(auto) Veriparse::Passes::Walker::get(int)"), "Walker");
+}
