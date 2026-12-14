@@ -766,6 +766,19 @@ AST::Node::ListPtr ImplicitFsmElaboration::emit(
         caselist->push_back(arm);
     }
 
+    // §10: a value of the register that encodes no state returns to the
+    // entry state and assigns nothing else, so the arm costs the state bits
+    // alone. It exists only when the encoding leaves such a value: a case
+    // that names every value keeps none.
+    if(width >= 32 || nstates < (std::size_t{1} << width)) {
+        const auto &recover = std::make_shared<AST::Node::List>();
+        recover->push_back(
+            AST::to_node(make_state_assign(state_reg, state_names[entry_next], fn, ln)));
+        auto arm = std::make_shared<AST::Case>(fn, ln);
+        arm->set_statement(AST::to_node(std::make_shared<AST::Block>(recover, "", fn, ln)));
+        caselist->push_back(arm);
+    }
+
     auto case_stmt = std::make_shared<AST::CaseStatement>(fn, ln);
     case_stmt->set_comp(AST::to_node(make_id(state_reg, fn, ln)));
     case_stmt->set_caselist(caselist);
