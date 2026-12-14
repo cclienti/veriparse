@@ -1783,6 +1783,7 @@ unmarked column has already been misread once.
 | `break`/`continue` outside a loop the CFG sees | nothing to jump within: in an unrolled loop the jumps were the unroller's business (ADR §8), and stray ones have no target | ADR §8 |
 | a rolled `for` missing init, test or step, or whose init and step assign different registers | the lowering honours the construct's full contract on one index register; half a contract is a different construct | ADR §7.2 |
 | a bounded loop with a cut point the unroller left behind, **without** `veriparse_no_unroll` | rolled is opt-in: a bound that stopped folding (a `--param-map` keep, an unresolvable expression) or a jump shape the unroller refuses must not change the state count in silence — mark the loop rolled or make the bound constant (ADR §7.2, §8) | ADR §7.2, §8 |
+| a `<=` whose target is a bit or part select (`q[15:8] <= d`) | not lowered yet: the walk tracks a register by its whole name, for the commit, the forwarding and the read-before-assigned check alike; write `q <= {d, q[7:0]}`, which reads `q` and so needs an init value | ADR §6 |
 | a non-constant repeat count that is not a plain signal | the countdown takes the count signal's declared width (ADR §7.2); an arbitrary expression has none to take — bind it to a named signal first | ADR §7.2 |
 | a rolled `for` whose index is not a module-level declaration, or not a **variable** the machine can drive | the pass consumes the process, so an in-process declaration cannot survive to carry the induced register — and an input port or a net cannot take its commits (ADR §7.2) | ADR §7.2, IEEE §9.2.2.4 |
 | a constant repeat count that folds **negative**, or beyond 2^32 | a loop cannot execute a negative number of times and tools disagree on what one means — §12.7.2 gives only x/z a meaning (zero) — so it is almost always a parameterization off-by-N; and no countdown the lowering sizes holds 2^32 laps | IEEE §12.7.2, ADR §7.2 |
@@ -1837,6 +1838,15 @@ state**, a vector state register, the induced countdown and index
 registers of §7.2's rolled lowering, and the `wire` temporaries §6.1's
 emitter materializes when substitution cannot be printed — accepted by
 every downstream tool.
+
+**The state `case` carries no `default` arm.** An encoding that leaves
+values unused (a state count that is not a power of two, a single state,
+one-hot) gives the machine no way out of an unreachable value but reset:
+the register holds and nothing is assigned. This is the form as it is
+emitted today, not a decision: Verilator `-Wall` reports `CASEINCOMPLETE`,
+and the cosimulations build with `-Wno-CASEINCOMPLETE`. Whether the arm
+should return to the entry state, as a hand-written machine often does, is
+open. The §6.2 comb does carry a `default`.
 
 **Not a `typedef enum` — and the honest argument is narrower than
 "never".** The obvious emission is `typedef enum logic [3:0] {…}
