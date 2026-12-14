@@ -14,6 +14,7 @@
 #include <boost/log/utility/setup/common_attributes.hpp>
 #include <boost/make_shared.hpp>
 
+#include <cctype>
 #include <cerrno>
 #include <fstream>
 #include <cstddef>
@@ -147,6 +148,59 @@ bool debug_enabled(void) { return boost::log::trivial::debug >= severity_level; 
 
 bool trace_enabled(void) { return boost::log::trivial::trace >= severity_level; }
 
+/// Where the argument list of the outermost function opens in a compiler
+/// signature, or npos. The last parenthesis is not it: a lambda appends its
+/// own list after the enclosing function's ("f(int)::<lambda(char)>" for
+/// GCC, "f(int)::(anonymous class)::operator()(char) const" for Clang). The
+/// list is the first parenthesis outside template brackets that follows a
+/// name; the symbol of an operator function is part of the name.
+static size_t argument_list_start(const std::string &name)
+{
+    static const std::string op = "operator";
+    static const std::string decl = "decltype";
+    int angle = 0;
+    for(size_t i = 0; i < name.size(); ++i) {
+        if(name.compare(i, op.size(), op) == 0) {
+            const bool starts_name = i == 0 || name[i - 1] == ':' || name[i - 1] == ' ';
+            size_t symbol = i + op.size();
+            if(starts_name && symbol < name.size() &&
+               !std::isalnum(static_cast<unsigned char>(name[symbol])) && name[symbol] != '_') {
+                if(name.compare(symbol, 2, "()") == 0) {
+                    symbol += 2;
+                }
+                const size_t open = name.find('(', symbol);
+                i = (open == std::string::npos ? name.size() : open) - 1;
+                continue;
+            }
+        }
+        const char c = name[i];
+        if(angle == 0 && name.compare(i, 7, "<lambda") == 0) {
+            // A lambda outside any function: the scope before it is the tag.
+            return i;
+        }
+        if(c == '(' && i >= decl.size() && name.compare(i - decl.size(), decl.size(), decl) == 0) {
+            // decltype(...) in a return type is no argument list.
+            int depth = 0;
+            for(; i < name.size(); ++i) {
+                if(name[i] == '(') {
+                    ++depth;
+                } else if(name[i] == ')' && --depth == 0) {
+                    break;
+                }
+            }
+            continue;
+        }
+        if(c == '<') {
+            ++angle;
+        } else if(c == '>' && angle > 0) {
+            --angle;
+        } else if(c == '(' && angle == 0 && i > 0 && name[i - 1] != ' ') {
+            return i;
+        }
+    }
+    return std::string::npos;
+}
+
 std::string get_class_name(const std::string &funcname)
 {
     // An anonymous namespace names no class: drop it, as GCC
@@ -163,8 +217,7 @@ std::string get_class_name(const std::string &funcname)
     // "<return type> <scope>::<class>::<function>(<args>)": the class is the
     // last scope before the function; a free function outside any namespace
     // is tagged with its own name.
-    const size_t paren = name.rfind('(');
-    std::string reduced = name.substr(0, paren);
+    std::string reduced = name.substr(0, argument_list_start(name));
 
     const size_t last = reduced.rfind("::");
     if(last != std::string::npos) {
