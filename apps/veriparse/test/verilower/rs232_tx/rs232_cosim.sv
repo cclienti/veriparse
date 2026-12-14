@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 // ADR-0014 — RS232 TX: behavioral source (A.1) against the generated FSM (A.2)
 //
-//   $ verilator --binary --timing --top-module tb -Wno-CASEINCOMPLETE \
+//   $ verilator --binary --timing --top-module tb \
 //         rs232_cosim.sv -o a.out && ./obj_dir/a.out
 //
 // REQUIRED: verilator >= 5.050 (§11). Earlier versions execute the `<=` of an

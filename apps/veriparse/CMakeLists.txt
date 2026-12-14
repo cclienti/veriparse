@@ -315,7 +315,6 @@ if(NOT WIN32)
       TOP_MODULE straight_line
       NO_VERIFLAT
       VERILOG_SOURCES ${_straight_line_lowered}
-      VERILATOR_ARGS -Wno-CASEINCOMPLETE
       HARNESS
         ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/straight_line/cosim/test_straight_line_lower.cpp
     )
@@ -324,98 +323,96 @@ if(NOT WIN32)
     # --timing): source and renamed verilower output side by side, one
     # testbench, the exit status carrying the verdict. The shape phases 5-6
     # register their protocol cosims in.
-    add_verilower_sv_cosim(NAME straight_line VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME straight_line)
 
     # The enable half of the §5.3 emission, differentially checked: the
     # reference honours `iff`, so en toggles irregularly against both models.
-    add_verilower_sv_cosim(NAME enable_line VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME enable_line)
 
     # The §4 path cover: an if/else fork with unequal arms, a cut-point-free
     # conditional inside a segment, and a no-default case with a fall-through
     # path — five input-pinned behavioural/lowered pairs so every edge runs.
-    add_verilower_sv_cosim(NAME branch_line VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME branch_line)
 
     # The §7 loops: the §7.3 wait-state self-loop taken and not taken, the
     # rolled countdown's first and last lap, and the captured non-constant
     # count entering and skipping (§11.2's back-edge coverage).
-    add_verilower_sv_cosim(NAME count_line VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME count_line)
 
     # The ADR's worked example, end to end (§2, §12 phase 6): the perpetual
     # A.1 transmitter — prologue, forever, wait-state, unrolled DATA group,
     # rolled baud countdowns, the back-to-back frame restart.
-    add_verilower_sv_cosim(NAME rs232_tx VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME rs232_tx)
 
     # The §8 receiver: continue as the protocol's error handling — the
     # mid-bit glitch and the framing-error drop — then recovery.
-    add_verilower_sv_cosim(NAME rs232_rx VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME rs232_rx)
 
     # Nested rolled repeats (§7.2, §15): one countdown per nesting depth —
     # the 2D-scan shape, the captured inner count entering and skipping.
-    add_verilower_sv_cosim(NAME nested_line VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME nested_line)
 
     # Mixed rolled nesting under jumps (§7.2, §8, §15): the countdown depth
     # threading through a counterless for layer, a captured count, and a
     # break abandoning inner laps with its commit coalesced.
-    add_verilower_sv_cosim(NAME mixed_line VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME mixed_line)
 
     # §6.1 blocking temporaries under live data: the declared-width carry
     # corner (§11.6) through the materialized wires, alternating forever.
-    add_verilower_sv_cosim(NAME temp_line VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME temp_line)
 
     # §6.2 decoded outputs (ADR-0014 §12 phase 9): busy/done/sel through
     # the §7.3 wait-state, a fork-arrival tree, and the perpetual wrap —
     # the tracking-vs-holding window probed by the cycle-sampled bench.
-    add_verilower_sv_cosim(NAME decode_line VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME decode_line)
 
     # §6.2 output encoding (§12 phase 10): the same cycle-sampled bench
     # over a machine whose state bits ARE the outputs.
-    add_verilower_sv_cosim(NAME decode_enc VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME decode_enc)
 
     # §7.4 task inlining (§12 phase 11): the Appendix-B byte write with
     # the LOW/HIGH halves as one task called per half-bit, two
     # back-to-back frames for §A.3's chaining case.
-    add_verilower_sv_cosim(NAME i2c_line VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME i2c_line)
 
     # §7.4 package tasks: the sub-sequence lives in a package, so the
     # machine's signals travel through its formals only (IEEE §26.2) —
     # const ref clock, inout accumulator, input count, zero-skip frame.
-    add_verilower_sv_cosim(NAME pkg_line VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME pkg_line)
 
     # §6.3 interface ports: the machine's whole boundary is an interface,
     # kept as it stands — a member read in a guard, one committed from a
     # task body, one carried as an input actual, one copied out under a
     # cut-point-free branch.
-    add_verilower_sv_cosim(NAME iface_line VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME iface_line)
 
     # ADR-0015 §5.1 interface subroutine calls: the handshake helper lives
     # in the interface and the machine calls it through the port, twice —
     # spliced, inlined per site, the waits clocking on the bus's own clock.
-    add_verilower_sv_cosim(NAME iface_call VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME iface_call)
 
     # §7.4 default arguments and early return: the task's default fills
     # the omitted actual and `if (abort) return;` jumps to the body's end
     # (IEEE §13.5.3, §13.3 — both measured).
-    add_verilower_sv_cosim(NAME ret_line VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME ret_line)
 
     # §7.4 copy-in: an actual takes its formal's width and sign at the
     # call, a constant one — a literal or an expression of an unrolled
     # loop index — substituting with no register (IEEE §13.5). The source
     # mixes widths on purpose.
-    add_verilower_sv_cosim(NAME arg_line VERILATOR_ARGS -Wno-CASEINCOMPLETE
-                           -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC)
+    add_verilower_sv_cosim(NAME arg_line VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC)
 
     # The in-flattener slot (ADR-0014 §10.3): veriflat --fsm compiles one
     # marked module instantiated twice with different parameters — the
     # shape a per-module verilower run cannot compile (§15) — each
     # instance's machine at its own N.
-    add_verilower_sv_cosim(NAME fsm_flat TOOL veriflat TOOL_ARGS --fsm
-                           VERILATOR_ARGS -Wno-CASEINCOMPLETE)
+    add_verilower_sv_cosim(NAME fsm_flat TOOL veriflat TOOL_ARGS --fsm)
 
     # A production RMII MAC receiver, three ways: the behavioural rewrite
     # against its verilower output AND against the pre-existing
     # three-process implementation it was rewritten from — an independent
     # reference, not a transcription (§1, §11).
-    add_verilower_sv_cosim(NAME rmii_mac_rx VERILATOR_ARGS -Wno-CASEINCOMPLETE
+    add_verilower_sv_cosim(NAME rmii_mac_rx
                            EXTRA_SOURCES
                            ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/rmii_mac_rx/cosim/rmii_mac_rx_ref.sv)
 

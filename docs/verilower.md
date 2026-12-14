@@ -102,6 +102,9 @@ module enable_line (input wire logic clk,
           end
           __fsm_hold: begin
           end
+          default: begin
+            __fsm_state <= __fsm_state_0;
+          end
         endcase
 
 endmodule
@@ -619,13 +622,18 @@ silent rename.
 `localparam` values and the state register width; the machine's shape is
 identical.
 
-The state `case` of the `always_ff` has **no `default` arm**. When the
-encoding leaves values unused — a binary or gray machine whose state count
-is not a power of two, a single-state machine, any one-hot machine — a
-state register that reaches one of them assigns nothing and stays there
-until reset. Verilator `-Wall` reports it as `CASEINCOMPLETE` on the
-lowered file; lint it with `-Wno-CASEINCOMPLETE`. The `always_comb` of the
-decoded outputs does carry a `default` arm, with the init values.
+When the encoding leaves values of the state register unused — a binary
+or gray machine whose state count is not a power of two, a single-state
+machine, any one-hot machine — the state `case` ends with a **`default`
+arm that returns to the entry state**, as the `default: next_state = IDLE`
+of a hand-written machine does. It assigns the state register only: the
+other registers keep what they hold, so the machine restarts without its
+init values, and only a reset restores those. The `always_comb` of the
+decoded outputs shows the init values meanwhile, through its own `default`
+arm. A `case` that names every value of the register carries no `default`.
+The lowered file is clean under Verilator `-Wall` either way (no
+`CASEINCOMPLETE`), and the arm was measured free of logic on the shipped
+designs.
 
 `"output"` carries the [decoded outputs](#decoded-outputs--module-level-)
 in the state bits themselves: each output reads as a slice of the state
