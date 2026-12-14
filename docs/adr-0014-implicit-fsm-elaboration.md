@@ -1839,14 +1839,35 @@ registers of §7.2's rolled lowering, and the `wire` temporaries §6.1's
 emitter materializes when substitution cannot be printed — accepted by
 every downstream tool.
 
-**The state `case` carries no `default` arm.** An encoding that leaves
-values unused (a state count that is not a power of two, a single state,
-one-hot) gives the machine no way out of an unreachable value but reset:
-the register holds and nothing is assigned. This is the form as it is
-emitted today, not a decision: Verilator `-Wall` reports `CASEINCOMPLETE`,
-and the cosimulations build with `-Wno-CASEINCOMPLETE`. Whether the arm
-should return to the entry state, as a hand-written machine often does, is
-open. The §6.2 comb does carry a `default`.
+**A value that encodes no state returns to the entry state.** When the
+encoding leaves values of the register unused (a state count that is not a
+power of two, a single state, one-hot), the state `case` ends with
+`default: state <= entry`, the `default: next_state = IDLE` of a
+hand-written machine. The arm assigns the state register and nothing else.
+Two other forms were weighed and refused (2026-12-14):
+
+- *a copy of the reset branch*, init values included. It gives the arm the
+  cleanest meaning, an unreachable value behaves as a reset, and agrees
+  with the §6.2 comb, whose `default` carries the init values. But every
+  register with an init value gains a recovery term. Measured (Yosys 0.67,
+  `synth_xilinx -family xc7 -flatten`): `rs232_rx` 24 to 32 LUT, `rs232_tx`
+  27 to 29, `rmii_mac_rx` 26 to 29, where the entry-state arm costs none on
+  the three. That is a price on every machine for a path no source
+  describes.
+- *the last state's arm spelled `default`*. It costs no logic either, but
+  an unreachable value then runs a mid-sequence arm, and the state loses
+  its name in the `case` (a `default` shares no item with a label).
+
+What the choice gives up is stated, not hidden: the entry state is entered
+without the init values (§5.1), so the machine restarts over whatever the
+registers hold, and only a reset restores them. The arm sits inside the
+chip-enable gate like every other (§5.3). A `case` that names every value
+of the register gets no `default`: the arm would be dead text, and a hole
+in a coverage report. No reachable behaviour changes, so §11's equivalence
+is untouched; the lowered file is clean of Verilator's `CASEINCOMPLETE`,
+which the cosimulations no longer waive. A synthesis tool that re-encodes
+the machine may drop the arm unless told to keep a safe state; that is the
+tool's attribute to set, not this pass's.
 
 **Not a `typedef enum` — and the honest argument is narrower than
 "never".** The obvious emission is `typedef enum logic [3:0] {…}
@@ -2562,6 +2583,10 @@ module rs232_tx #(parameter int BAUD_DIV = 100) (
           end
         end
         else __fsm_cnt <= __fsm_cnt - 1;
+
+      default:                          // 11 states in 4 bits: a value that
+        __fsm_state <= __fsm_WAIT_SEND; // names no state returns to the
+                                        // entry state (§10)
 
     endcase
   end
