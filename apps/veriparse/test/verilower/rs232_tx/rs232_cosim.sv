@@ -176,6 +176,9 @@ module rs232_tx_fsm #(parameter int BAUD_DIV = 4) (
                      end
                      else cnt <= cnt - 1'b1;
 
+                 default:                         // 11 states in 4 bits: back
+                     state <= S_WAIT_SEND;        // to the entry state
+
              endcase
     end
 endmodule
