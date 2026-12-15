@@ -519,15 +519,21 @@ explicit synthesizable FSM (ADR-0014). The user-facing reference is
   counter per nesting depth. `break`/`continue` are CFG edges;
   `forever`/`while` form real back-edges.
 - Blocking temporaries (`=` on in-process declarations) materialize as typed
-  wires substituted at their uses.
+  wires substituted at their uses. A module-level `=` is a decoded output,
+  moved to an `always_comb` over the state register (ADR-0014 §6.2).
+- A `<=` target is a signal or a bit, part, indexed part or element select
+  of one, emitted as written; the one-commit and read-before-assigned rules
+  follow the bits where the bounds are constant (ADR-0014 §6.4).
 - Interface ports pass through untouched: their members are signals of the
   machine, keyed by their whole path (`bus.ack`), never by the leaf name a
   local signal may share (ADR-0014 §6.3).
-- State names derive from block labels; encodings: binary, one-hot, gray.
+- State names derive from block labels; encodings: binary, one-hot, gray,
+  output. When the encoding leaves values of the state register unused, the
+  state `case` ends with a `default` arm that returns to the entry state
+  (ADR-0014 §10).
 - Everything outside the supported subset is a hard error citing the
   governing rule (ADR-0014 §9): impure calls, multi-driver registers,
-  zero-delay loops, multiple clocks, `fork`/`join`, tasks holding cut
-  points, …
+  zero-delay loops, multiple clocks, `fork`/`join`, `disable`, …
 - Fills an `FsmReport` (states, transitions, reset, per-process) that
   `verilower` serializes as JSON and graphviz.
 - Opt-in: only runs when enabled in `ResolveModule` — the `verilower`
