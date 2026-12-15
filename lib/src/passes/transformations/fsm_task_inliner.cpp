@@ -690,6 +690,83 @@ AST::Node::Ptr FsmTaskInliner::expand_call(const AST::Call::Ptr &call,
         }
     }
 
+    // ---- A constant at the call reaches the tasks this one calls: an
+    // input formal the body only reads takes its constant before the
+    // nested calls expand, so an inner task sees a constant actual, not
+    // the name of a formal, and captures nothing for it. A formal the body
+    // may write, a wait reads, or a nested call may copy out to is left to
+    // the classification below, which sees the expanded body.
+    if(task->get_args()) {
+        std::set<std::string> held;
+        std::function<void(const AST::Node::Ptr &)> scan_held = [&](const AST::Node::Ptr &n) {
+            if(!n) {
+                return;
+            }
+            if(n->is_node_type(AST::NodeType::NonblockingSubstitution)) {
+                collect_identifier_names(
+                    AST::to_node(AST::cast_to<AST::NonblockingSubstitution>(n)->get_left()), held);
+            } else if(n->is_node_type(AST::NodeType::BlockingSubstitution)) {
+                collect_identifier_names(
+                    AST::to_node(AST::cast_to<AST::BlockingSubstitution>(n)->get_left()), held);
+            } else if(n->is_node_type(AST::NodeType::EventStatement)) {
+                collect_identifier_names(
+                    AST::to_node(AST::cast_to<AST::EventStatement>(n)->get_senslist()), held);
+            } else if(n->is_node_type(AST::NodeType::TaskCall) ||
+                      n->is_node_type(AST::NodeType::Call)) {
+                // An argument that is a bare name may be written through
+                // it, unless the callee is a task here taking it by value.
+                const auto &inner = AST::cast_to<AST::Call>(n);
+                const auto &callee = m_tasks.find(inner->get_name());
+                const AST::Arg::ListPtr inner_formals =
+                    callee != m_tasks.end() ? callee->second->get_args() : nullptr;
+                auto formal_it =
+                    inner_formals ? inner_formals->begin() : AST::Arg::List::iterator();
+                if(inner->get_args()) {
+                    for(const auto &arg : *inner->get_args()) {
+                        const bool by_value =
+                            inner_formals && formal_it != inner_formals->end() &&
+                            (*formal_it)->get_direction() == AST::Arg::DirectionEnum::INPUT;
+                        if(arg && arg->is_node_type(AST::NodeType::Identifier) && !by_value) {
+                            held.insert(AST::cast_to<AST::Identifier>(arg)->get_name());
+                        }
+                        if(inner_formals && formal_it != inner_formals->end()) {
+                            ++formal_it;
+                        }
+                    }
+                }
+            }
+            const auto &kids = n->get_children();
+            if(kids) {
+                for(const auto &c : *kids) {
+                    scan_held(c);
+                }
+            }
+        };
+        scan_held(block_node);
+        std::map<std::string, AST::Node::Ptr> constants;
+        auto given_it = call->get_args() ? call->get_args()->begin() : AST::Node::List::iterator();
+        for(const auto &formal : *task->get_args()) {
+            AST::Node::Ptr actual;
+            if(call->get_args() && given_it != call->get_args()->end()) {
+                actual = *given_it;
+                ++given_it;
+            } else {
+                actual = formal->get_default_value();
+            }
+            if(!actual || formal->get_direction() != AST::Arg::DirectionEnum::INPUT ||
+               held.count(formal->get_name())) {
+                continue;
+            }
+            const AST::Node::Ptr value = constant_as_formal(actual->clone(), formal->get_type());
+            if(value) {
+                constants[formal->get_name()] = value;
+            }
+        }
+        if(!constants.empty()) {
+            rename_into(block_node, constants);
+        }
+    }
+
     // ---- Depth-first: tasks calling tasks, expanded BEFORE this call's
     // own analysis, so a nested expansion's writes into this task's
     // formals are visible to the classification below — its induced

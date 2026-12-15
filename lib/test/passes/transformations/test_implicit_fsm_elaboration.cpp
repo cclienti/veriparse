@@ -643,6 +643,10 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_arg0) { TEST_CORE_SV;
 // An interface member or a formal of the calling task named like a wider
 // module port is not read at that port's type; an inout converts both ways.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_arg1) { TEST_CORE_SV; }
+
+// A constant passed through an input formal of the calling task is a
+// constant at the inner call: no capture register at any depth (§7.4).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_arg2) { TEST_CORE_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_loop1) { TEST_CORE_SV; }
 // The marker identity survives cloning even for a '<='-written formal:
 // the clone's capture keeps its pragma where the body write has none,
