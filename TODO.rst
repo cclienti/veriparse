@@ -131,8 +131,7 @@ Functional
    ``real`` task formal compared in the body lowers to a real inside a concatenation.
 
 #. 2026-12-13: [verilower] A constant passed to a task through a formal of the calling task takes
-   a capture register in the inner task (ADR-0014 §7.4), and a decoded output read in the segment
-   that assigns it is not read at its declared width (ADR-0014 §15).
+   a capture register in the inner task (ADR-0014 §7.4).
 
 #. 2026-12-14: [verilower] A select of a value forwarded in the cycle it is assigned is printed as
    a select of a concatenation (``d[{unsigned'(5'(i + 1))}[2:0]]``, for ``d[i[2:0]]`` on the index

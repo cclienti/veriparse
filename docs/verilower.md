@@ -500,6 +500,11 @@ The rules, each a hard error when violated:
 - **coherency** — paths from different states arriving at one state must
   agree on the value.
 
+A statement that reads a decoded output after its `=`, in the same
+segment, reads it as the output holds it, at its declared width and sign:
+with `logic [7:0] y`, `y = k + k; q <= {y, y};` lowers to
+`q <= {unsigned'(8'(k + k)), unsigned'(8'(k + k))};`.
+
 Self-advancing expression decode (`tx = data[i]` beside `i <= i + 1`)
 cannot be a comb and stays a register — see ADR-0014 §6.2 for the
 analysis. The state map lists each decoded output's per-state value.

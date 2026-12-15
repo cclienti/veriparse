@@ -721,7 +721,7 @@ int ImplicitFsmElaboration::walk_paths(std::size_t from, const AST::Node::Ptr &g
         // is where the source holds and the emitted comb tracks.
         std::map<std::string, AST::Node::Ptr> decode;
         for(const auto &elt : m_proc.decoded) {
-            const auto &it = env.find(elt.first);
+            const auto &it = env.find(decode_value_key(elt.first));
             if(it == env.end()) {
                 LOG_ERROR_N(elt.second)
                     << "decoded output '" << elt.first << "' is not assigned on a path "
@@ -826,15 +826,18 @@ int ImplicitFsmElaboration::walk_paths(std::size_t from, const AST::Node::Ptr &g
             const auto &blocking = AST::cast_to<AST::BlockingSubstitution>(stmt);
             const auto &target = lvalue_target(blocking->get_left());
             if(m_proc.decoded.count(target)) {
-                // §6.2: a decoded output's segment value — substituted for
-                // later readers like any blocking value; the path's end
-                // snapshots it as the arrival value.
+                // §6.2: a decoded output's segment value, held twice. The
+                // path's end snapshots it as written for the arrival value:
+                // the comb assigns it to the output, which converts it. A
+                // later reader of the segment takes it as the output holds
+                // it, at the declared width and sign (§6.1).
                 const auto &value =
                     clone_subst(AST::to_node(blocking->get_right()->get_var()), env);
                 if(check_temp_reads(value, env)) {
                     return 1;
                 }
-                env[target] = value;
+                env[decode_value_key(target)] = value;
+                env[target] = as_held_by(target, value);
                 break;
             }
             const auto &decl = find_temp_decl(frames, target);
@@ -1235,7 +1238,7 @@ int ImplicitFsmElaboration::check_temp_reads(const AST::Node::Ptr &node, const E
 /// declaration is not in this module — an interface member — or gives no
 /// width keeps the value as written.
 AST::Node::Ptr ImplicitFsmElaboration::as_held_by(const std::string &target,
-                                                  const AST::Node::Ptr &value) const
+                                                  const AST::Node::Ptr &value)
 {
     const auto type_of = [this](const std::string &name, std::uint64_t &width, bool &is_signed) {
         AST::Declaration::Ptr decl;
@@ -1260,6 +1263,24 @@ AST::Node::Ptr ImplicitFsmElaboration::as_held_by(const std::string &target,
         }
         return UnbasedUnsized::type_width(decl->get_type(), width, is_signed);
     };
+    // An assignment pattern takes its shape from the target it is assigned
+    // to (IEEE 1800-2017 §10.9) and may stand under no cast of a width: a
+    // wire of the target's type gives it that context, and the readers
+    // take the wire.
+    if(value->is_node_type(AST::NodeType::AssignmentPattern)) {
+        const auto &decl = find_declaration(m_proc.module, target);
+        if(!decl || !decl->get_type() ||
+           (decl->get_unpacked_dims() && !decl->get_unpacked_dims()->empty())) {
+            return value;
+        }
+        // The wire is typed by a variable of the target's type, whatever
+        // the target is declared as — a port still carries a net here.
+        auto typed = std::make_shared<AST::Var>(value->get_filename(), value->get_line());
+        typed->set_name(target);
+        typed->set_type(AST::cast_to<AST::DataType>(decl->get_type()->clone()));
+        return AST::to_node(make_id(materialize_temp(typed, target, value), value->get_filename(),
+                                    value->get_line()));
+    }
     std::uint64_t width = 0;
     bool is_signed = false;
     if(!type_of(target, width, is_signed) || width == 0 || width > INT32_MAX) {
