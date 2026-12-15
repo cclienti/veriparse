@@ -896,3 +896,11 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err6) { TEST_ERROR
 // A whole commit beside a variable-index select of a member of an
 // interface port array (§6.3, §6.4, §9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err7) { TEST_ERROR_IFACE_SV; }
+// A decoded output read in the segment that assigns it, from a value of
+// another width or sign: the reader takes it at the output's declared type
+// (§6.1, §6.2).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_decode_read0) { TEST_CORE_SV; }
+
+// An assignment pattern as that value: the readers take a wire of the
+// output's type (IEEE 1800-2017 §10.9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_decode_read1) { TEST_CORE_SV; }

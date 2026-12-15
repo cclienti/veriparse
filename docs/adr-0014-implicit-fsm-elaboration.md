@@ -830,7 +830,8 @@ dies. An unrolled iteration has neither problem: its index is a constant.
 
 **The substituted value has the type of the name it replaces.** A value
 forwarded for a register — a rolled index's init or step, the capture of
-a task actual or the copy-out of a formal (§7.4) — is what that register
+a task actual or the copy-out of a formal (§7.4) — or for a decoded
+output read later in its segment (§6.2) is what that register
 holds once assigned: the assignment converts to the register's declared
 width and sign (IEEE 1800-2017 §10.7). The reader is given exactly that,
 decided in one place (`ImplicitFsmElaboration::as_held_by`):
@@ -839,6 +840,7 @@ decided in one place (`ImplicitFsmElaboration::as_held_by`):
 |---|---|
 | folds to a constant | the constant, at the name's width and sign |
 | a variable of the name's width and sign, one bit of a variable or a comparison, logical or reduction operator for a one-bit name | the value as written |
+| an assignment pattern | a wire of the name's type, assigned the pattern: a pattern takes its shape from its target (IEEE 1800-2017 §10.9) and stands under no cast of a width |
 | anything else — another width or sign, an arithmetic expression, an interface member | `signed'(W'(value))` or `unsigned'(W'(value))` |
 
 Without it `for (i = s4; …)` on a `logic [7:0] i` read `{s4, s4}` where
@@ -988,6 +990,16 @@ over their residual guards; infeasible arrivals were already pruned
 the comb's own reset branch, mirroring §5 — read as a level, since a comb
 has no edge for `veriparse_reset_kind` to matter to — and its values
 double as the `default` arm, so unreachable encodings latch nothing.
+
+**A segment holds a decoded output's value twice.** A statement that
+reads the output after its `=`, in the same segment, reads a variable of
+the output's declared type: `y = k + k;` on a `logic [7:0] y` keeps the
+carry of two 4-bit operands, and `{y, y}` is sixteen bits. The reader is
+therefore given the value as the output holds it, by §6.1's conversion.
+The arm of the comb takes the value as written — its own assignment
+converts, and the stability rule below analyses what the author wrote.
+Substituted as written into the reader, `{y, y}` became `{(k + k),
+(k + k)}`, eight bits and no carry, with no message.
 
 **Totality is the anti-latch check and the §9 gate.** Every path between
 two consecutive cut points — the init segment included — must assign every
@@ -2488,7 +2500,6 @@ Positioning, so that later choices can be argued against something.
 | A constant actual on a task `input` formal whose type gives no width to the inliner (a `real`, a bound that does not fold or a named type when the pass runs alone) | a literal substitutes as written, with no conversion (§7.4); an unbased unsized one takes the capture register | a conversion once a design passes another type to such a formal |
 | A value substituted for a name whose declaration is not in the module — the copy-out to an interface member of another width or sign | carried as written (§6.1): the member's declaration is not in sight | with the interface definitions in hand |
 | A 4-state value substituted for a 2-state (`bit`, `int`) name, read in the segment of the assignment | the reader sees the value's x and z where the source reads 0: the conversion is of width and sign only (§6.1). Later segments read the 2-state register | a cast to the declared type once a design relies on it |
-| A decoded output (§6.2) read later in the segment that assigns it, from a value of another width or sign | the reader sees the value as written, not at the output's declared type: §6.2 analyses and emits that same value, which must stay the author's literal | a second, converted value for the readers |
 | A cast around a substituted value whose type already is the name's, when it is an expression | the cast is emitted (§6.1). It is needed in general: an operator of the right width still widens with its context where the variable would not | none planned |
 | `=`-written cut-spanning task formals and locals, and author-block hoisting | refused (§6, §7.4, §9): blocking intermediate values crossing a cut need forward substitution across states; `<=`-written formals/locals hoist today (§7.4) | the forward-substitution machinery when a design asks; author-block hoisting additionally needs a naming scheme without a task name and a sharing story that survives §7.2's per-copy uniquification. **Coupled to the fork/join row**: a task writing module-level registers directly binds to one fork branch's write set (the decomposition's disjointness check catches reuse loudly) — argument-carried storage is what would make one task callable from concurrent branches |
 

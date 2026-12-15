@@ -291,6 +291,14 @@ inline std::string bit_key(const std::string &name, long bit)
     return name + k_key_separator + std::to_string(bit);
 }
 
+/// Where a segment's environment keeps the value of a decoded output as
+/// written, beside the converted one its readers take under the output's
+/// own name: a key no identifier spells, so no substitution reaches it.
+inline std::string decode_value_key(const std::string &name)
+{
+    return std::string(1, k_key_separator) + name;
+}
+
 /// The key of a select whose bits are not known.
 inline std::string unknown_bits_key(const std::string &name)
 {

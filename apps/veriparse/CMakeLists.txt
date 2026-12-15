@@ -408,6 +408,12 @@ if(NOT WIN32)
     # selects alone.
     add_verilower_sv_cosim(NAME part_line VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC)
 
+    # A decoded output read in the segment that assigns it (ADR-0014 §6.1,
+    # §6.2): the readers take the value at the output's declared width and
+    # sign, a sum that carries and a narrower signed value included.
+    add_verilower_sv_cosim(NAME decode_read VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC
+                           -Wno-UNUSEDSIGNAL)
+
     # The in-flattener slot (ADR-0014 §10.3): veriflat --fsm compiles one
     # marked module instantiated twice with different parameters — the
     # shape a per-module verilower run cannot compile (§15) — each
