@@ -136,9 +136,10 @@ Functional
 
 #. 2026-12-14: [verilower] A select of a value forwarded in the cycle it is assigned is printed as
    a select of a concatenation (``d[{unsigned'(5'(i + 1))}[2:0]]``, for ``d[i[2:0]]`` on the index
-   of a rolled ``for``), which Verilator accepts and Yosys refuses (IEEE 1800-2017 A.8.4). It needs
-   a wire, as ADR-0014 §6.1 does for a temporary. It predates select targets (ADR-0014 §6.4), which
-   reach it through the index of a target.
+   of a rolled ``for``, as a read or as the index of a select target, ADR-0014 §6.4). The form is
+   legal (IEEE 1800-2017 A.8.4) and Verilator 5.054 and Vivado 2026.2 accept it; Yosys 0.67
+   refuses it. A wire, as ADR-0014 §6.1 gives a temporary, would suit Yosys. Optional: Vivado is
+   the synthesis tool the lowered files are measured with.
 
 #. 2026-12-14: [verilower] Check again whether Verilator follows IEEE 1800-2017 §10.4.2 for two
    ``<=`` to one register in one time step when the one that executes last is written first:
