@@ -402,6 +402,12 @@ if(NOT WIN32)
     # mixes widths on purpose.
     add_verilower_sv_cosim(NAME arg_line VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC)
 
+    # A `<=` to a select of a register (ADR-0014 §6.4): bit, part and
+    # indexed part selects and an array element, with constant, unrolled
+    # and signal indexes, and a register with no reset value assigned by
+    # selects alone.
+    add_verilower_sv_cosim(NAME part_line VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC)
+
     # The in-flattener slot (ADR-0014 §10.3): veriflat --fsm compiles one
     # marked module instantiated twice with different parameters — the
     # shape a per-module verilower run cannot compile (§15) — each

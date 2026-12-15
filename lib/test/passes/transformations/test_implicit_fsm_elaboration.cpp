@@ -112,6 +112,29 @@ static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
                                                                                                    \
     ASSERT_TRUE(module_ref->is_equal(*module, false))
 
+// Same as TEST_ERROR_SV, but names are resolved first, as the tools do, so
+// that a member of an interface port is known for one (§6.3).
+#define TEST_ERROR_IFACE_SV                                                                        \
+    ENABLE_LOGGER;                                                                                 \
+                                                                                                   \
+    Parser::Verilog verilog;                                                                       \
+    verilog.set_sv_mode(true);                                                                     \
+    verilog.parse(test_helpers.get_sv_filename(test_name));                                        \
+    AST::Node::Ptr source = verilog.get_source();                                                  \
+    ASSERT_TRUE(source != nullptr);                                                                \
+                                                                                                   \
+    ASSERT_EQ(0, Passes::Transformations::NameResolution().run(source));                           \
+    Passes::Analysis::Module::InterfacesMap interfaces_map;                                        \
+    ASSERT_EQ(0, Passes::Analysis::Module::get_interface_dictionary(source, interfaces_map));      \
+    ASSERT_EQ(0, Passes::Transformations::HierCallResolution(interfaces_map).run(source));         \
+                                                                                                   \
+    Passes::Analysis::Module::ModulesMap modules_map;                                              \
+    Passes::Analysis::Module::get_module_dictionary(source, modules_map);                          \
+    ASSERT_TRUE(modules_map.count(test_name) == 1);                                                \
+    const auto &module = modules_map[test_name];                                                   \
+                                                                                                   \
+    ASSERT_NE(0, Passes::Transformations::ImplicitFsmElaboration().run(module))
+
 // Same as TEST_ERROR_SV, but the pass receives the parsed modules — how
 // an instance's output-port directions become visible (§9.2.2.4).
 #define TEST_ERROR_MAP_SV                                                                          \
@@ -836,3 +859,40 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_name2) { TEST_CORE_SV; }
 // — hint or ordinal: rejected where the prefix is assigned, naming the
 // clash (§3, §10).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_hint_err1) { TEST_ERROR_SV; }
+// A field captured a byte at a time through part selects, with no reset
+// value: the selects together assign the register (§6.4).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel0) { TEST_CORE_SV; }
+// The forms of a select target: disjoint part selects in one segment, a
+// whole commit against a bit across the arms of a branch, variable
+// indexes, an array element, and a read of the bits a select assigned
+// (§6.4).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel1) { TEST_CORE_SV; }
+// Two selects sharing a bit in one segment (§6.4, §9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err0) { TEST_ERROR_SV; }
+// A whole commit and a select in one segment (§6.4, §9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err1) { TEST_ERROR_SV; }
+// A variable-index select beside another commit to its register (§6.4,
+// §9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err2) { TEST_ERROR_SV; }
+// Bits read before any path assigns them, the others assigned by a
+// select (§6.4, §9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err3) { TEST_ERROR_SV; }
+// A concatenation as a nonblocking target (§6.4, §9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err4) { TEST_ERROR_SV; }
+// A select of a task's output formal (§6.4, §7.4, §9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err5) { TEST_ERROR_SV; }
+// A register assigned whole on one path and by covering selects on
+// another, meeting at a state and across the arms of a branch (§6.4).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel2) { TEST_CORE_SV; }
+// An `iff` enable reading one bit the init segment assigns by a select
+// (§5.3, §6.4).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel3) { TEST_CORE_SV; }
+// The index of a select target substituted under an attribute and in a
+// task called under a branch (§6.1, §6.4).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel4) { TEST_CORE_SV; }
+// A member of an interface port array read before it is assigned (§6.3,
+// §6.4, §9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err6) { TEST_ERROR_IFACE_SV; }
+// A whole commit beside a variable-index select of a member of an
+// interface port array (§6.3, §6.4, §9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err7) { TEST_ERROR_IFACE_SV; }

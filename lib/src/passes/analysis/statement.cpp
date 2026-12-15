@@ -174,10 +174,43 @@ void Statement::collect_reads(const AST::Node::Ptr &node, std::set<std::string> 
         }
         break;
     }
-    case AST::NodeType::NonblockingSubstitution:
-        collect_identifier_names(
-            AST::to_node(AST::cast_to<AST::NonblockingSubstitution>(node)->get_right()), reads);
+    case AST::NodeType::NonblockingSubstitution: {
+        const auto &nba = AST::cast_to<AST::NonblockingSubstitution>(node);
+        collect_identifier_names(AST::to_node(nba->get_right()), reads);
+        // The index expressions of a select on the left are reads; the
+        // signal selected from is not.
+        AST::Node::Ptr target = nba->get_left() ? nba->get_left()->get_var() : nullptr;
+        while(target) {
+            switch(target->get_node_type()) {
+            case AST::NodeType::Pointer: {
+                const auto &sel = AST::cast_to<AST::Pointer>(target);
+                collect_identifier_names(sel->get_ptr(), reads);
+                target = sel->get_var();
+                break;
+            }
+            case AST::NodeType::Partselect: {
+                const auto &sel = AST::cast_to<AST::Partselect>(target);
+                collect_identifier_names(sel->get_msb(), reads);
+                collect_identifier_names(sel->get_lsb(), reads);
+                target = sel->get_var();
+                break;
+            }
+            case AST::NodeType::PartselectIndexed:
+            case AST::NodeType::PartselectPlusIndexed:
+            case AST::NodeType::PartselectMinusIndexed: {
+                const auto &sel = AST::cast_to<AST::PartselectIndexed>(target);
+                collect_identifier_names(sel->get_index(), reads);
+                collect_identifier_names(sel->get_size(), reads);
+                target = sel->get_var();
+                break;
+            }
+            default:
+                target = nullptr;
+                break;
+            }
+        }
         break;
+    }
     case AST::NodeType::IfStatement: {
         const auto &ifs = AST::cast_to<AST::IfStatement>(node);
         collect_identifier_names(ifs->get_cond(), reads);
@@ -200,6 +233,19 @@ void Statement::collect_reads(const AST::Node::Ptr &node, std::set<std::string> 
                     }
                 }
                 collect_reads(arm->get_statement(), reads);
+            }
+        }
+        break;
+    }
+    case AST::NodeType::SingleStatement:
+        collect_reads(AST::cast_to<AST::SingleStatement>(node)->get_statement(), reads);
+        break;
+    case AST::NodeType::Pragmalist: {
+        // An attributed statement reads what the statement reads.
+        const auto &stmts = AST::cast_to<AST::Pragmalist>(node)->get_statements();
+        if(stmts) {
+            for(const auto &stmt : *stmts) {
+                collect_reads(stmt, reads);
             }
         }
         break;

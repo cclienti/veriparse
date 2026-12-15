@@ -280,9 +280,15 @@ int ImplicitFsmElaboration::collect_body(const AST::Node::Ptr &node,
         // A hierarchical target is a member of one of this module's
         // interface ports, or it writes another scope — no machine of
         // this module can own that register.
-        if(nba->get_left() && nba->get_left()->get_var() &&
-           nba->get_left()->get_var()->is_node_type(AST::NodeType::Identifier)) {
-            const auto &id = AST::cast_to<AST::Identifier>(nba->get_left()->get_var());
+        // The target is a signal or a bit, part or element select of one
+        // (§6): any other form names no single register to commit.
+        {
+            const auto &id = nba_base(nba);
+            if(!id) {
+                LOG_ERROR_N(node) << "'<=' to a target that is neither a signal nor a select "
+                                  << "of one (a concatenation?): assign each signal on its own";
+                return 1;
+            }
             if(id->get_hier() && !hier_is_iface_member(id, m_proc.iface_ports)) {
                 LOG_ERROR_N(node) << "'<=' to '" << nba_target(nba) << "': a hierarchical "
                                   << "target must be a member of an interface port of this "
@@ -874,7 +880,11 @@ int ImplicitFsmElaboration::walk_paths(std::size_t from, const AST::Node::Ptr &g
                 const std::string &target =
                     nba_target(AST::cast_to<AST::NonblockingSubstitution>(placed));
                 for(auto it = action->begin(); it != action->end();) {
+                    // A select supersedes nothing: it leaves the other bits
+                    // of the capture standing, and the two commits meet the
+                    // one-commit-per-path check.
                     const bool induced =
+                        !nba_is_select(AST::cast_to<AST::NonblockingSubstitution>(placed)) &&
                         m_proc.induced.count(it->get()) &&
                         (*it)->is_node_type(AST::NodeType::NonblockingSubstitution) &&
                         nba_target(AST::cast_to<AST::NonblockingSubstitution>(*it)) == target;

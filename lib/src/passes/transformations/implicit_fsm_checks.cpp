@@ -190,14 +190,16 @@ namespace
 /// Registers assigned on EVERY runtime path through the statement run: a
 /// sequence unions, a branch keeps only what all its arms agree on — an
 /// `if` with no `else`, or a `case` with no `default`, guarantees nothing.
-void must_writes(const AST::Node::Ptr &node, std::set<std::string> &writes);
-void must_writes_list(const AST::Node::ListPtr &stmts, std::set<std::string> &writes)
+void must_writes(const AST::Node::Ptr &node, std::set<std::string> &writes,
+                 const RangeOf &range_of);
+void must_writes_list(const AST::Node::ListPtr &stmts, std::set<std::string> &writes,
+                      const RangeOf &range_of)
 {
     for(const auto &stmt : *stmts) {
-        must_writes(stmt, writes);
+        must_writes(stmt, writes, range_of);
     }
 }
-void must_writes(const AST::Node::Ptr &node, std::set<std::string> &writes)
+void must_writes(const AST::Node::Ptr &node, std::set<std::string> &writes, const RangeOf &range_of)
 {
     if(!node) {
         return;
@@ -207,22 +209,37 @@ void must_writes(const AST::Node::Ptr &node, std::set<std::string> &writes)
         const auto &stmts = AST::cast_to<AST::Block>(node)->get_statements();
         if(stmts) {
             for(const auto &stmt : *stmts) {
-                must_writes(stmt, writes);
+                must_writes(stmt, writes, range_of);
             }
         }
         break;
     }
-    case AST::NodeType::NonblockingSubstitution:
-        writes.insert(nba_target(AST::cast_to<AST::NonblockingSubstitution>(node)));
+    case AST::NodeType::NonblockingSubstitution: {
+        // A whole target defines its register. A select defines the bits it
+        // names when they are known, and nothing otherwise.
+        // A whole target carries its bits too, so that a path assigning
+        // the register whole and one assigning it by selects agree where
+        // they meet.
+        const auto &nba = AST::cast_to<AST::NonblockingSubstitution>(node);
+        if(!nba_is_select(nba)) {
+            writes.insert(nba_target(nba));
+        }
+        long high = 0, low = 0;
+        if(nba_bits(nba, range_of, high, low)) {
+            for(long bit = low; bit <= high; ++bit) {
+                writes.insert(bit_key(nba_target(nba), bit));
+            }
+        }
         break;
+    }
     case AST::NodeType::IfStatement: {
         const auto &ifs = AST::cast_to<AST::IfStatement>(node);
         if(!ifs->get_false_statement()) {
             break;
         }
         std::set<std::string> true_writes, false_writes;
-        must_writes(ifs->get_true_statement(), true_writes);
-        must_writes(ifs->get_false_statement(), false_writes);
+        must_writes(ifs->get_true_statement(), true_writes, range_of);
+        must_writes(ifs->get_false_statement(), false_writes, range_of);
         for(const auto &name : true_writes) {
             if(false_writes.count(name)) {
                 writes.insert(name);
@@ -244,7 +261,7 @@ void must_writes(const AST::Node::Ptr &node, std::set<std::string> &writes)
                 has_default = true;
             }
             std::set<std::string> arm_writes;
-            must_writes(arm->get_statement(), arm_writes);
+            must_writes(arm->get_statement(), arm_writes, range_of);
             if(first) {
                 agreed = arm_writes;
                 first = false;
@@ -461,6 +478,49 @@ int ImplicitFsmElaboration::check_paths(const AST::Node::ListPtr &init_stmts,
                                         const std::vector<State> &states, std::size_t entry_next,
                                         const AST::Node::Ptr &enable)
 {
+    // The one packed range of a register declared in this module with no
+    // unpacked dimension: what lets a commit be tracked bit by bit.
+    const RangeOf range_of = [this](const std::string &name, long &msb, long &lsb) {
+        const auto &decl = find_declaration(m_proc.module, name);
+        if(!decl || !decl->get_type()) {
+            return false;
+        }
+        if(decl->get_unpacked_dims() && !decl->get_unpacked_dims()->empty()) {
+            return false;
+        }
+        const auto &dims = decl->get_type()->get_packed_dims();
+        if(!dims || dims->size() != 1 || !dims->front()->is_node_type(AST::NodeType::RangeDim)) {
+            return false;
+        }
+        const auto &range = AST::cast_to<AST::RangeDim>(dims->front());
+        mpz_class left, right;
+        if(!ExpressionEvaluation().evaluate_node(range->get_left(), left) ||
+           !ExpressionEvaluation().evaluate_node(range->get_right(), right) || left < -1000000 ||
+           left > 1000000 || right < -1000000 || right > 1000000) {
+            return false;
+        }
+        msb = left.convert_to<long>();
+        lsb = right.convert_to<long>();
+        return true;
+    };
+    // A register is defined in a set that holds its name, or every bit of
+    // its range: selects that cover it together assign it.
+    const auto defined = [&range_of](const std::set<std::string> &set, const std::string &name) {
+        if(set.count(name)) {
+            return true;
+        }
+        long msb = 0, lsb = 0;
+        if(!range_of(name, msb, lsb) || std::abs(msb - lsb) + 1 > k_max_tracked_bits) {
+            return false;
+        }
+        for(long bit = std::min(msb, lsb); bit <= std::max(msb, lsb); ++bit) {
+            if(!set.count(bit_key(name, bit))) {
+                return false;
+            }
+        }
+        return true;
+    };
+
     // Registers of the process: every nonblocking target anywhere in it,
     // the branches an action keeps verbatim included.
     std::set<std::string> process_regs;
@@ -479,37 +539,64 @@ int ImplicitFsmElaboration::check_paths(const AST::Node::ListPtr &init_stmts,
     // (§6) — a branch counts its worst arm, a sequence adds. The error is
     // anchored at the last '<=' to the offending register, the one whose
     // predecessor never takes effect.
-    auto commits_ok = [](const AST::Node::ListPtr &stmts) -> int {
+    // A select commits the bits it names: selects of one register that
+    // share no bit are one commit of each bit. When the bits are not known
+    // (a variable index, an element of an array), the select must be the
+    // only commit to its register on the path.
+    auto commits_ok = [&range_of](const AST::Node::ListPtr &stmts) -> int {
         std::map<std::string, int> counts;
-        max_commits_list(stmts, counts);
+        max_commits_list(stmts, counts, range_of);
+        std::map<std::string, std::set<std::string>> kinds;
+        std::string twice, unknown;
         for(const auto &elt : counts) {
-            if(elt.second > 1) {
-                AST::Node::Ptr anchor = stmts->front();
-                std::function<void(const AST::Node::Ptr &)> find = [&](const AST::Node::Ptr &node) {
-                    if(!node) {
-                        return;
-                    }
-                    if(node->is_node_type(AST::NodeType::NonblockingSubstitution)) {
-                        if(nba_target(AST::cast_to<AST::NonblockingSubstitution>(node)) ==
-                           elt.first) {
-                            anchor = node;
-                        }
-                        return;
-                    }
-                    for(const auto &child : *node->get_children()) {
-                        find(child);
-                    }
-                };
-                for(const auto &stmt : *stmts) {
-                    find(stmt);
-                }
-                LOG_ERROR_N(anchor)
-                    << "register '" << elt.first << "' committed twice on one path: "
-                    << "the first '<=' never takes effect";
-                return 1;
+            if(elt.second == 0) {
+                continue;
+            }
+            const std::string &reg = key_register(elt.first);
+            const bool is_bit = elt.first != reg && elt.first != unknown_bits_key(reg);
+            kinds[reg].insert(is_bit ? "bits" : elt.first);
+            if(elt.second > 1 && twice.empty()) {
+                twice = reg;
             }
         }
-        return 0;
+        for(const auto &elt : kinds) {
+            if(elt.second.size() > 1 && unknown.empty()) {
+                unknown = elt.first;
+            }
+        }
+        const std::string &offender = twice.empty() ? unknown : twice;
+        if(offender.empty()) {
+            return 0;
+        }
+        AST::Node::Ptr anchor = stmts->front();
+        std::function<void(const AST::Node::Ptr &)> find = [&](const AST::Node::Ptr &node) {
+            if(!node) {
+                return;
+            }
+            if(node->is_node_type(AST::NodeType::NonblockingSubstitution)) {
+                if(nba_target(AST::cast_to<AST::NonblockingSubstitution>(node)) == offender) {
+                    anchor = node;
+                }
+                return;
+            }
+            const auto &children = node->get_children();
+            for(const auto &child : *children) {
+                find(child);
+            }
+        };
+        for(const auto &stmt : *stmts) {
+            find(stmt);
+        }
+        if(!twice.empty()) {
+            LOG_ERROR_N(anchor) << "register '" << offender << "' committed twice on one path: "
+                                << "the first '<=' never takes effect";
+        } else {
+            LOG_ERROR_N(anchor)
+                << "register '" << offender << "' takes a '<=' to a select whose bits are "
+                << "not constant beside another '<=' in the same segment: the two cannot "
+                << "be shown to write different bits";
+        }
+        return 1;
     };
     if(!init_stmts->empty() && commits_ok(init_stmts)) {
         return 1;
@@ -551,16 +638,19 @@ int ImplicitFsmElaboration::check_paths(const AST::Node::ListPtr &init_stmts,
     // forward in source order (no loops yet), so one pass in state order
     // sees every predecessor first.
     std::set<std::string> init_defined;
-    must_writes_list(init_stmts, init_defined);
+    must_writes_list(init_stmts, init_defined, range_of);
 
     // The enable is read at every state's entry, the first out of reset
     // included, so a process register it reads must come up with a value
     // the init segment supplies (§5.1, §5.3, §6).
     if(enable) {
         std::set<std::string> reads;
-        collect_identifier_names(enable, reads);
-        for(const auto &read : reads) {
-            if(process_regs.count(read) && !init_defined.count(read)) {
+        read_keys(enable, range_of, reads);
+        for(const auto &key : reads) {
+            const std::string &read = key_register(key);
+            const bool ok = key == read ? defined(init_defined, read)
+                                        : init_defined.count(read) || init_defined.count(key);
+            if(process_regs.count(read) && !ok) {
                 LOG_ERROR_N(enable)
                     << "the `iff` enable reads register '" << read << "' which no path "
                     << "out of reset assigns: the enable gates every state including "
@@ -578,7 +668,7 @@ int ImplicitFsmElaboration::check_paths(const AST::Node::ListPtr &init_stmts,
     for(std::size_t s = 0; s < states.size(); ++s) {
         for(const auto &transition : states[s].out) {
             writes_of[s].emplace_back();
-            must_writes_list(transition.action, writes_of[s].back());
+            must_writes_list(transition.action, writes_of[s].back(), range_of);
         }
     }
     std::vector<std::set<std::string>> defined_in(states.size());
@@ -636,8 +726,14 @@ int ImplicitFsmElaboration::check_paths(const AST::Node::ListPtr &init_stmts,
             // Each error is anchored at the statement or guard that reads.
             auto check_reads = [&](const std::set<std::string> &reads,
                                    const AST::Node::Ptr &anchor) -> int {
-                for(const auto &read : reads) {
-                    if(process_regs.count(read) && !defined_in[s].count(read)) {
+                for(const auto &key : reads) {
+                    // A whole read needs the register defined; a read of
+                    // known bits needs those bits.
+                    const std::string &read = key_register(key);
+                    const bool ok = key == read
+                                        ? defined(defined_in[s], read)
+                                        : defined_in[s].count(read) || defined_in[s].count(key);
+                    if(process_regs.count(read) && !ok) {
                         LOG_ERROR_N(anchor)
                             << "register '" << read << "' is read before every path "
                             << "out of reset assigns it, and the init segment gives "
@@ -649,14 +745,14 @@ int ImplicitFsmElaboration::check_paths(const AST::Node::ListPtr &init_stmts,
             };
             if(transition.guard) {
                 std::set<std::string> reads;
-                collect_identifier_names(transition.guard, reads);
+                read_keys(transition.guard, range_of, reads);
                 if(check_reads(reads, transition.guard)) {
                     return 1;
                 }
             }
             for(const auto &stmt : *transition.action) {
                 std::set<std::string> reads;
-                collect_reads(stmt, reads);
+                read_keys(stmt, range_of, reads);
                 if(check_reads(reads, stmt)) {
                     return 1;
                 }

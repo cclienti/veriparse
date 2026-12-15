@@ -707,6 +707,7 @@ AST::Node::Ptr FsmTaskInliner::expand_call(const AST::Call::Ptr &call,
     // it, and a package task is automatic whenever it waits, since its
     // clock arrives by ref); '=' picks the temporary lowering for a formal.
     std::set<std::string> body_nba_targets;
+    std::set<std::string> body_nba_select_targets;
     std::set<std::string> body_ba_targets;
     std::set<std::string> body_induced_targets;
     {
@@ -726,7 +727,11 @@ AST::Node::Ptr FsmTaskInliner::expand_call(const AST::Call::Ptr &call,
                 return;
             }
             if(n->is_node_type(AST::NodeType::NonblockingSubstitution)) {
-                body_nba_targets.insert(nba_target(AST::cast_to<AST::NonblockingSubstitution>(n)));
+                const auto &nba = AST::cast_to<AST::NonblockingSubstitution>(n);
+                body_nba_targets.insert(nba_target(nba));
+                if(nba_is_select(nba)) {
+                    body_nba_select_targets.insert(nba_target(nba));
+                }
             } else if(n->is_node_type(AST::NodeType::BlockingSubstitution)) {
                 body_ba_targets.insert(
                     lvalue_target(AST::cast_to<AST::BlockingSubstitution>(n)->get_left()));
@@ -789,6 +794,15 @@ AST::Node::Ptr FsmTaskInliner::expand_call(const AST::Call::Ptr &call,
             const bool is_ref = formal->get_direction() == AST::Arg::DirectionEnum::REF ||
                                 formal->get_direction() == AST::Arg::DirectionEnum::CONST_REF;
             const bool ba_written = body_ba_targets.count(fname) != 0;
+            // A formal is committed whole: its capture and its copy-out are
+            // whole commits of its storage, and a select of it beside them
+            // would be a second commit of the same bits.
+            if(!is_ref && body_nba_select_targets.count(fname)) {
+                LOG_ERROR_N(call) << "task '" << name << "': '<=' to a select of formal '" << fname
+                                  << "' — a formal is committed whole; assign it "
+                                  << "whole, or assign the select of the signal itself";
+                return nullptr;
+            }
             if(!is_ref && task_automatic && body_nba_targets.count(fname)) {
                 LOG_ERROR_N(call) << "task '" << name << "': '<=' to '" << fname
                                   << "' — no nonblocking assignment to automatic storage (IEEE "

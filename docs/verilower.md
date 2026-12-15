@@ -246,7 +246,7 @@ source line and the governing rule — there is no silent approximation
 | `@(posedge clk)` | a state boundary: statements between two consecutive waits become one state's action |
 | `@(posedge clk iff en)` | the same boundary, plus a machine-wide chip enable folded around the `case` — every wait must carry the same `iff` condition |
 | statements before the first wait (the *init segment*) | the reset branch: those `<=` right-hand sides are the reset values |
-| `<=` to a module-level signal | a register, assigned in the state where the statement sits. The target is a whole signal: a bit or part select (`q[15:8] <= d`) is not lowered yet — write `q <= {d, q[7:0]}`, which reads `q` and so needs a [reset value](#reset) |
+| `<=` to a module-level signal | a register, assigned in the state where the statement sits. The target may be a bit, part or indexed part select or an array element (`q[15:8] <= d`), emitted as written ([Select targets](#select-targets)) |
 | `=` to a local variable (declared in-process) | a combinational temporary: a `wire` per assigned expression, substituted at its uses ([Blocking temporaries](#blocking-temporaries)) |
 | `=` to a module-level variable | a decoded output: one `always_comb` arm per state over the state register ([Decoded outputs](#decoded-outputs--module-level-)) |
 | `if` / `else` around waits | a control-flow fork: one transition per path, guarded by the condition's **entry value** |
@@ -299,11 +299,40 @@ init segment gives it no value
 
 The behavioural source would read `x` there, and the lowered register
 whatever the hardware powers up with. A register assigned whole before it is
-read (`q <= d;`) needs no reset value.
+read (`q <= d;`) needs no reset value, and neither does one assigned by
+[selects](#select-targets) that cover it.
 
 The reset cannot be *spelled* in the source (an `if (!rst_n)` inside the
 process would be part of the program, not a reset), which is why it is
 inferred from the init segment — ADR-0014 §5.2.
+
+## Select targets
+
+A `<=` may assign a part of a register: a bit select, a part select, an
+indexed part select, an element of an unpacked array.
+
+```systemverilog
+@(posedge clk); f[15:8] <= d;      // a field captured a byte at a time,
+@(posedge clk); f[7:0]  <= d;      // with no reset value
+@(posedge clk); q <= f;            // every bit of f is assigned by now
+```
+
+- Two selects of one register in one segment must share no bit, and a
+  whole `<=` cannot sit beside a select on the same path: a bit is
+  committed once per path, like a register.
+- A select assigns the bits it names. Reading the whole register needs all
+  of them assigned, or a reset value; reading `f[15:8]` needs those bits.
+- This bit tracking needs **constant bounds**: a literal, a parameter
+  expression, an expression of an unrolled loop's index (`word[8*k +: 8]`).
+  With a variable index (`bits[i] <= v`) or an array element
+  (`mem[a] <= d`), the select must be the only `<=` to its register in its
+  segment, and it assigns nothing for the reset rule: reading that register
+  in the process then needs a reset value.
+- The index is read like a right-hand side: a temporary, a task argument
+  or a loop index may appear in it.
+- Not accepted: a concatenation as a target (`{a, b} <= x`), and a select
+  of a task's own argument: assign the argument whole, or have the task
+  assign the select of the module-level signal itself.
 
 ## Chip enable
 
@@ -736,8 +765,9 @@ lowers exactly, and everything else names its rule. The categories
   non-pure system calls (`$random`, `$display`, `$fopen`, …);
 - **§6 violations**: a register committed twice on one path, a register
   read before assignment out of reset with no init value, a temporary read
-  before assignment or crossing a wait, a `<=` to a bit or part select, a
-  signal taking both `=` and `<=`;
+  before assignment or crossing a wait, a bit of a register committed twice
+  on one path through overlapping selects, a `<=` to a concatenation or to
+  a select of a task formal, a signal taking both `=` and `<=`;
 - **hierarchical names that leave the module**: `<=`, `=`, or a task actual
   through a path that is not a member of one of this module's interface
   ports (`u.q` into an instance) — it names storage no machine here owns;

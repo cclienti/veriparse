@@ -31,7 +31,8 @@ namespace Transformations
  * inferred from the module inputs (§5), the chip enable from a uniform
  * `iff` on the waits (§5.3).
  *
- * Actions hold nonblocking assignments to plain registers and the branches
+ * Actions hold nonblocking assignments to registers or selects of them
+ * (§6.4) and the branches
  * that fork or ride along the path cover (§4, §C.3): an if or case whose
  * arms hold cut points — or a jump — forks the state graph, arms of unequal
  * length meeting at the same merge state, while a cut-point-free branch
