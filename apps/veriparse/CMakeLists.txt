@@ -414,6 +414,12 @@ if(NOT WIN32)
     add_verilower_sv_cosim(NAME decode_read VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC
                            -Wno-UNUSEDSIGNAL)
 
+    # A constant through the formals of nested tasks (ADR-0014 §7.4): the
+    # same value at every width it crosses, with no capture register,
+    # beside a formal a nested copy-out makes a register.
+    add_verilower_sv_cosim(NAME task_const VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC
+                           -Wno-UNUSEDSIGNAL)
+
     # The in-flattener slot (ADR-0014 §10.3): veriflat --fsm compiles one
     # marked module instantiated twice with different parameters — the
     # shape a per-module verilower run cannot compile (§15) — each

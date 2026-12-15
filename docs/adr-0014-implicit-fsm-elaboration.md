@@ -1546,10 +1546,21 @@ exactly one new general mechanism and one lifetime rule:
     `output` or `inout` formal to its actual goes through the same rule.
 
   A formal something writes is storage and keeps its register whatever
-  the actual is. A constant that reaches a task through a formal of the
-  calling task still takes a capture register in the inner task: the
-  nested call is lowered before the outer formal is substituted. The
-  values are right; the register is the cost.
+  the actual is.
+
+  **A constant reaches the tasks a task calls.** Nested calls expand
+  before the calling task's formals are classified, since a nested
+  copy-out may write one. Classified then, a formal was still a name at
+  the inner call, and the inner task captured it: `outer(1'b1)` calling
+  `inner(g)` cost one register per site of `inner`, holding a constant.
+  So an input formal with a constant actual takes its constant *before*
+  the nested calls expand, when the body alone shows that nothing can
+  write it: no `=` or `<=` names it on the left, no wait reads it (the
+  §13.3 refusal below must still see the name), and no call receives it
+  as a bare name other than a task of the module taking it by value.
+  The constant is converted at each formal it crosses — `12'hABC`
+  through a 4-bit then an 8-bit formal reads `8'h0c`. Any other formal
+  waits for the classification, as before.
 
   An `output` or `inout` formal writes back with one induced
   `<=` to the actual at the block's end, executing at the return wake —

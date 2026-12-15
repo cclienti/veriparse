@@ -523,7 +523,8 @@ measured IEEE §13.3 semantics:
   dynamic actuals cost one register. A constant is anything that folds
   at the call: a literal, a parameter expression, or an expression of
   the index of an unrolled loop (`take(i == 0)` in a `for` costs
-  nothing). The actual takes the formal's width and sign, as an
+  nothing). It stays a constant through the tasks the task calls, when
+  it is passed on through an `input` formal the task only reads. The actual takes the formal's width and sign, as an
   assignment would: with a formal `logic [7:0] f`, `take(4'd3)` reads
   `8'd3`. A signal of another width or sign read before the task's first
   wait appears in the lowered text as `unsigned'(8'(x))`; the same cast
