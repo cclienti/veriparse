@@ -133,3 +133,17 @@ Functional
 #. 2026-12-13: [verilower] A constant passed to a task through a formal of the calling task takes
    a capture register in the inner task (ADR-0014 §7.4), and a decoded output read in the segment
    that assigns it is not read at its declared width (ADR-0014 §15).
+
+#. 2026-12-14: [verilower] A select of a value forwarded in the cycle it is assigned is printed as
+   a select of a concatenation (``d[{unsigned'(5'(i + 1))}[2:0]]``, for ``d[i[2:0]]`` on the index
+   of a rolled ``for``), which Verilator accepts and Yosys refuses (IEEE 1800-2017 A.8.4). It needs
+   a wire, as ADR-0014 §6.1 does for a temporary. It predates select targets (ADR-0014 §6.4), which
+   reach it through the index of a target.
+
+#. 2026-12-14: [verilower] Check again whether Verilator follows IEEE 1800-2017 §10.4.2 for two
+   ``<=`` to one register in one time step when the one that executes last is written first:
+   ``forever begin b <= 1; @(posedge clk); b <= 0; end`` leaves ``b`` at 0 on Verilator 5.054,
+   where the standard and Icarus Verilog 13.0 give 1. Two ``<=`` in source order (``a <= 0;
+   a <= 1;``, ``q[i] <= c; q[0] <= d;``) agree on both. Once Verilator agrees, the rule of one
+   commit per register and path (ADR-0014 §6, §6.4) can be relaxed to last-wins; until then it
+   could only be relaxed for commits in source order.

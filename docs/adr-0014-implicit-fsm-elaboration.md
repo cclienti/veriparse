@@ -1182,6 +1182,65 @@ resolves by splicing (`HierCallResolution`), reducing to exactly the
 shapes this section supports — the module-instance form `u.t()` stays
 refused there.
 
+### 6.4 Select targets — a `<=` to a part of a register
+
+The target of a `<=` is a signal or a select of one: a bit select, a part
+select, an indexed part select (`+:`, `-:`), an element of an unpacked
+array, and their nestings. The select is emitted as written in the state
+that holds it, which is how a hand-written machine captures a field a byte
+at a time:
+
+```systemverilog
+@(posedge clk); f[15:8] <= d;       //   __fsm_state_0: begin
+@(posedge clk); f[7:0]  <= d;       //     f[15:8] <= d; ...
+```
+
+A select **names its register** for every rule this ADR states per
+register: one discipline per signal (§6.2), one driver (§9.2.2.4), a
+decode value that may not read a register its arriving path commits
+(§6.2). A partial commit is a commit there, which is the conservative
+reading. Three rules need more than the name, and track **bits**:
+
+- **One commit per bit on a path** (§6). Two selects of one register in
+  one segment are legal when they share no bit, and a whole commit in one
+  arm of a branch against a select in the other is one commit on each
+  path. A bit committed twice is the §6 error. The bits are known when the
+  bounds are constant, at the point of the check: a literal, a parameter
+  expression, an expression of an unrolled loop's index (`word[8*k +: 8]`
+  in a `for` over `k`).
+- **Read before assigned** (§6, §9). A select assigns the bits it names.
+  A read of the whole register needs every bit assigned on every path out
+  of reset, or an init value; a read of a select with constant bounds
+  needs those bits only. So a register with no reset value may be assigned
+  by selects alone, which the whole-register rewrite `f <= {d, f[7:0]}`
+  could not express: it reads `f`.
+- **The index is a read** (§6.1). The index expressions of a select take
+  the segment's substitutions like a right-hand side: a temporary, a task
+  formal, the index of a rolled `for` in the cycle that assigns it. The
+  signal selected from is a write position and keeps its name.
+
+Bits are tracked for a register declared in the module with one packed
+range and no unpacked dimension, up to 4096 bits. Where they are not
+known, the rules fall back on what can be shown, and say so:
+
+- a select whose bounds are not constant, an element of an array, or a
+  select of a register outside the tracked class is **the only commit to
+  its register on any path of its segment**; beside another one the two
+  cannot be shown to write different bits, and the pair is refused;
+- such a select assigns nothing for the read-before-assigned rule, so a
+  register read back needs an init value. An array is therefore written
+  by the process and read outside it, or read by the process once a later
+  rule gives its elements a status.
+
+Two forms stay refused (§9): a **concatenation** as a target, which names
+no single register, and a select of a **task formal**, whose capture and
+copy-out are whole commits of its storage (§7.4). A `ref` formal is no way
+around it: §7.4 refuses any `<=` through one. A task selects the
+module-level signal itself, as it may any signal of the module. The index
+register of a rolled `for` and a formal's
+capture are whole commits too: a select beside one in a segment is the
+one-commit error above.
+
 ## 7. Decision 6 — loops
 
 ### 7.1 Loops with no cut point
@@ -1783,7 +1842,10 @@ unmarked column has already been misread once.
 | `break`/`continue` outside a loop the CFG sees | nothing to jump within: in an unrolled loop the jumps were the unroller's business (ADR §8), and stray ones have no target | ADR §8 |
 | a rolled `for` missing init, test or step, or whose init and step assign different registers | the lowering honours the construct's full contract on one index register; half a contract is a different construct | ADR §7.2 |
 | a bounded loop with a cut point the unroller left behind, **without** `veriparse_no_unroll` | rolled is opt-in: a bound that stopped folding (a `--param-map` keep, an unresolvable expression) or a jump shape the unroller refuses must not change the state count in silence — mark the loop rolled or make the bound constant (ADR §7.2, §8) | ADR §7.2, §8 |
-| a `<=` whose target is a bit or part select (`q[15:8] <= d`) | not lowered yet: the walk tracks a register by its whole name, for the commit, the forwarding and the read-before-assigned check alike; write `q <= {d, q[7:0]}`, which reads `q` and so needs an init value | ADR §6 |
+| two `<=` to selects of one register that share a bit on one path, or a whole `<=` and a select on one path | the bit is committed twice (§6): the first value never takes effect, and simulators were measured to disagree on such a source | ADR §6, §6.4 |
+| a `<=` to a select whose bits are not constant (a variable index, an array element) beside another `<=` to the same register in its segment | the two cannot be shown to write different bits; one such select per register and path is accepted | ADR §6.4 |
+| a `<=` to a concatenation (`{a, b} <= x`) | it names no single register for the per-register rules; assign each signal on its own | ADR §6.4 |
+| a `<=` to a select of a task formal | a formal's capture and copy-out are whole commits of its storage; assign the formal whole, or have the task assign the select of the signal itself | ADR §6.4, §7.4 |
 | a non-constant repeat count that is not a plain signal | the countdown takes the count signal's declared width (ADR §7.2); an arbitrary expression has none to take — bind it to a named signal first | ADR §7.2 |
 | a rolled `for` whose index is not a module-level declaration, or not a **variable** the machine can drive | the pass consumes the process, so an in-process declaration cannot survive to carry the induced register — and an input port or a net cannot take its commits (ADR §7.2) | ADR §7.2, IEEE §9.2.2.4 |
 | a constant repeat count that folds **negative**, or beyond 2^32 | a loop cannot execute a negative number of times and tools disagree on what one means — §12.7.2 gives only x/z a meaning (zero) — so it is almost always a parameterization off-by-N; and no countdown the lowering sizes holds 2^32 laps | IEEE §12.7.2, ADR §7.2 |
