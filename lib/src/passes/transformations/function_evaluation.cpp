@@ -2,6 +2,7 @@
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/function_evaluation.hpp>
 #include <veriparse/passes/transformations/unbased_unsized.hpp>
+#include <veriparse/passes/transformations/param_value.hpp>
 #include <veriparse/passes/transformations/ast_replace.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
 #include <veriparse/passes/transformations/variable_folding.hpp>
@@ -259,9 +260,10 @@ AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &functi
     // The function-name variable has the return type of the function.
     {
         DeclaredTypes::Type type{0, false};
-        if(UnbasedUnsized::type_width(it_function->second->get_return_type(), type.width,
-                                      type.is_signed) &&
-           type.width != 0) {
+        const AST::DataType::Ptr &return_type = it_function->second->get_return_type();
+        type.is_real = ParamValue::is_real(return_type);
+        if(type.is_real || (UnbasedUnsized::type_width(return_type, type.width, type.is_signed) &&
+                            type.width != 0)) {
             variable_folding.set_return_type(type);
         }
     }

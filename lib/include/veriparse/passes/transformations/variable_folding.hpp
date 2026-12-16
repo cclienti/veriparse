@@ -198,12 +198,14 @@ private:
     /**
      * @brief Fold a loop-control expression (condition or repeat count) to a
      * constant. When it does not fold, the interpreter gives up (§3.1.1) — @p what
-     * names the expression in the diagnostic.
+     * names the expression in the diagnostic. A real is a truth value in a
+     * condition (@p is_condition), and rounded in a count.
      *
      * @return the constant, or nullptr when the expression did not fold
      */
     AST::IntConstN::Ptr analyze_loop_constant(const AST::Node::Ptr &expr,
-                                              const AST::Node::Ptr &node, const char *what);
+                                              const AST::Node::Ptr &node, const char *what,
+                                              bool is_condition);
 
     /**
      * @brief Walk through a for statement.
@@ -255,6 +257,7 @@ private:
      * nullptr when it writes a part of it or the type is not known
      */
     const DeclaredTypes::Type *written_type(const AST::Lvalue::Ptr &lvalue) const;
+    bool writes_real(const AST::Lvalue::Ptr &lvalue) const;
 
     /**
      * @brief Resolve in place the indices of a pointer/part-select lvalue using

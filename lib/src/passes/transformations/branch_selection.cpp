@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/branch_selection.hpp>
+#include <veriparse/passes/transformations/param_value.hpp>
 #include <veriparse/passes/transformations/ast_replace.hpp>
 #include <veriparse/passes/transformations/annotate_declaration.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
@@ -274,8 +275,8 @@ int BranchSelection::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 
     if(node->is_node_type(AST::NodeType::IfStatement)) {
         const auto &if_node = AST::cast_to<AST::IfStatement>(node);
-        const auto &cond_node =
-            ExpressionEvaluation(m_function_map).evaluate_node(if_node->get_cond());
+        const auto &cond_node = ParamValue::as_condition(
+            ExpressionEvaluation(m_function_map).evaluate_node(if_node->get_cond()));
 
         if(cond_node) {
             if(cond_node->is_node_type(AST::NodeType::IntConstN)) {

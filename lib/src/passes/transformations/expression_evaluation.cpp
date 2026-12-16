@@ -888,8 +888,9 @@ AST::Node::Ptr ExpressionEvaluation::evaluate(const AST::Node::Ptr &node, Contex
     return evaluate_grown(node);
 }
 
-bool ExpressionEvaluation::decided_by_first(AST::NodeType operation, const AST::Node::Ptr &first)
+bool ExpressionEvaluation::decided_by_first(AST::NodeType operation, const AST::Node::Ptr &operand)
 {
+    const AST::Node::Ptr first = ParamValue::as_condition(operand);
     if(!first || !first->is_node_type(AST::NodeType::IntConstN)) {
         return false;
     }
@@ -1158,7 +1159,7 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_system_call(const std::string &cal
             LOG_WARNING << filename << ":" << line << ": too much arguments in " << call;
             return nullptr;
         }
-        return expression_operator_unary<clog2>(args->front());
+        return expression_operator_unary<clog2>(ParamValue::as_integral(args->front()));
     } else if(call == "unsigned") {
         if(args->size() != 1) {
             LOG_WARNING << filename << ":" << line << ": too much arguments in " << call;
@@ -1185,7 +1186,7 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_constant_node(const AST::NodeType 
     case AST::NodeType::Uminus:
         return expression_operator_unary<uminus>(node0);
     case AST::NodeType::Ulnot:
-        return expression_operator_unary_nofloat<ulnot>(node0);
+        return expression_operator_unary_nofloat<ulnot>(ParamValue::as_condition(node0));
     case AST::NodeType::Unot:
         return expression_operator_unary_nofloat<unot>(node0);
     case AST::NodeType::Uand:
@@ -1209,6 +1210,15 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_constant_node(const AST::NodeType 
                                                             const AST::Node::Ptr node0,
                                                             const AST::Node::Ptr node1)
 {
+    // A comparison or a logical operator gives one unsigned bit, of real
+    // operands too (IEEE 1800-2017 §11.3.1, §11.4.4, §11.4.5, §11.4.7).
+    const auto one_bit = [&node0](const AST::Node::Ptr &result) {
+        if(result && result->is_node_type(AST::NodeType::FloatConst)) {
+            result->set_filename(node0->get_filename());
+            result->set_line(node0->get_line());
+        }
+        return ParamValue::as_condition(result);
+    };
     switch(operation) {
     case AST::NodeType::Power:
         return expression_operator_binary<power>(node0, node1);
@@ -1229,17 +1239,17 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_constant_node(const AST::NodeType 
     case AST::NodeType::Sra:
         return expression_operator_binary_nofloat<sra>(node0, node1);
     case AST::NodeType::LessThan:
-        return expression_operator_binary<less_than>(node0, node1);
+        return one_bit(expression_operator_binary<less_than>(node0, node1));
     case AST::NodeType::GreaterThan:
-        return expression_operator_binary<greater_than>(node0, node1);
+        return one_bit(expression_operator_binary<greater_than>(node0, node1));
     case AST::NodeType::LessEq:
-        return expression_operator_binary<less_equal>(node0, node1);
+        return one_bit(expression_operator_binary<less_equal>(node0, node1));
     case AST::NodeType::GreaterEq:
-        return expression_operator_binary<greater_equal>(node0, node1);
+        return one_bit(expression_operator_binary<greater_equal>(node0, node1));
     case AST::NodeType::Eq:
-        return expression_operator_binary<equal>(node0, node1);
+        return one_bit(expression_operator_binary<equal>(node0, node1));
     case AST::NodeType::NotEq:
-        return expression_operator_binary<not_equal>(node0, node1);
+        return one_bit(expression_operator_binary<not_equal>(node0, node1));
     case AST::NodeType::Eql:
         return expression_operator_binary_nofloat<case_equal>(node0, node1);
     case AST::NodeType::NotEql:
@@ -1253,9 +1263,9 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_constant_node(const AST::NodeType 
     case AST::NodeType::Or:
         return expression_operator_binary_nofloat<bitwise_or>(node0, node1);
     case AST::NodeType::Land:
-        return expression_operator_binary<logical_and>(node0, node1);
+        return one_bit(expression_operator_binary<logical_and>(node0, node1));
     case AST::NodeType::Lor:
-        return expression_operator_binary<logical_or>(node0, node1);
+        return one_bit(expression_operator_binary<logical_or>(node0, node1));
     default:
         return nullptr;
     }

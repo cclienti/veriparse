@@ -18,7 +18,7 @@ namespace Transformations
 
 /**
  * The width and the sign of the variables, nets and genvars declared under
- * a node, each under its name.
+ * a node, each under its name, and the variables that are real.
  *
  * There is no scope here: a name has a type only when every declaration of
  * that name gives the same one, so that the type holds whichever
@@ -32,6 +32,8 @@ public:
     {
         std::uint64_t width;
         bool is_signed;
+        /// True for a real, which has no width and no sign.
+        bool is_real = false;
 
         /// True for the type of an integer: 32 bits, signed.
         bool is_integer() const { return width == 32 && is_signed; }
@@ -53,9 +55,15 @@ public:
     void set(const std::string &name, const Type &type);
 
     /**
-     * @return the type of @p name, or nullptr when it is not known
+     * @return the type of @p name, or nullptr when it is not known or has
+     * no width
      */
     const Type *find(const std::string &name) const;
+
+    /**
+     * @return true when @p name is known to be a real
+     */
+    bool is_real(const std::string &name) const;
 
     /**
      * The constant a variable of @p type holds once assigned @p value: a

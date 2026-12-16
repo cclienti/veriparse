@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/constant_folding.hpp>
+#include <veriparse/passes/transformations/param_value.hpp>
 #include <veriparse/passes/transformations/unbased_unsized.hpp>
 #include <veriparse/passes/transformations/ast_replace.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
@@ -96,8 +97,9 @@ bool is_position(const AST::Node::Ptr &parent, const AST::Node::Ptr &node)
 }
 
 // A position is written as a plain number: `[32'd3:0]` is `[3:0]`.
-AST::Node::Ptr as_position(const AST::Node::Ptr &value)
+AST::Node::Ptr as_position(const AST::Node::Ptr &given)
 {
+    const AST::Node::Ptr value = ParamValue::as_integral(given);
     if(value && value->is_node_type(AST::NodeType::IntConstN)) {
         const auto &number = AST::cast_to<AST::IntConstN>(value);
         const bool negative = number->get_sign() && number->get_value() < 0;

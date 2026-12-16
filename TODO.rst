@@ -121,10 +121,6 @@ Functional
    operand (``(N > 4) ? {a, 1'b0} : 5``) is not folded: a parameter or a generate condition that
    holds one is left as written (ADR-0028 §5).
 
-#. 2026-12-13: [passes] ``ExpressionEvaluation`` folds a comparison with a real operand to a real
-   ``1.0`` instead of a one-bit value (IEEE 1800-2017 §11.4.4): an integer literal passed to a
-   ``real`` task formal compared in the body lowers to a real inside a concatenation.
-
 #. 2026-12-14: [verilower] A select of a value forwarded in the cycle it is assigned is printed as
    a select of a concatenation (``d[{unsigned'(5'(i + 1))}[2:0]]``, for ``d[i[2:0]]`` on the index
    of a rolled ``for``, as a read or as the index of a select target, ADR-0014 §6.4). The form is

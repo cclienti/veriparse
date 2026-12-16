@@ -55,7 +55,9 @@ reads has been substituted (and converted) already.
 | `int`, `integer` | folds to an unsized number that fits | the plain number: an unsized decimal is already a 32-bit signed value (§5.7.1) |
 | a signing alone (`parameter signed P`) | a sized number | the same width, signed |
 | none | anything | as written: the value's own type is the parameter's (§6.20.2) |
-| `real`, `string`, a struct, an unpacked array | anything | as written |
+| a type or a range of constant width, `int`, `integer` | folds to a real | the integer it rounds to, away from zero on a tie (§6.12.1), held as above |
+| `real` | folds to an integer | the real constant of that value (§6.12.1): `parameter real P = 3` divides as `3.0` |
+| a `real` given a real, `string`, a struct, an unpacked array | anything | as written |
 
 A concatenation or a replication of sized constants folds here to one
 constant of the summed width (§11.4.12), so `{8'h11, 8'h01}` is held as
@@ -78,7 +80,7 @@ value is inlined as written and a warning names the parameter.
 Two cases keep the value as written without a warning: an `int`/`integer`
 parameter whose value does not fold (it is almost always an `int`
 expression already, such as a function returning `int`), and a literal
-that does not fold (`x`/`z` digits, a string, a real).
+that does not fold (`x`/`z` digits, a string).
 
 ## 3. Decision 2 — a kept parameter stays a name
 
@@ -163,7 +165,7 @@ It now has the lowest precedence (Table 11-2), below `||`.
 | a parameter that stays declared (§3), declared in the parameter port list and read by a port | declared after the port that reads it | keep it in the list in SystemVerilog |
 | a select written on a concatenation in the source (`{a, b}[i]`, 1800-2017 A.8.4) | parse error, as before | grammar |
 | a parameter with a range alone whose value reads a genvar, or a localparam inlined after it (`parameter [3:0] P = AW - 1`, `AW` a body localparam) | inlined as written, with a warning: the later pass that gives the name its value needs the parameter inlined | one inliner for parameters and localparams, in declaration order |
-| a typed parameter whose value is a literal that does not fold (`x`/`z` digits, a string, a real) | inlined as written, with its own width | cast it, or keep it declared |
+| a typed parameter whose value is a literal that does not fold (`x`/`z` digits, a string) | inlined as written, with its own width | cast it, or keep it declared |
 | a parameter with a range alone whose value is a function call the inliner cannot fold | inlined as written, with a warning | evaluate the function at inlining |
 | a concatenation of constants outside a parameter value | not folded | `ExpressionEvaluation` |
 
