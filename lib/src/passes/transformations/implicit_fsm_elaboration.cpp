@@ -725,9 +725,10 @@ int ImplicitFsmElaboration::walk_paths(std::size_t from, const AST::Node::Ptr &g
             if(it == env.end()) {
                 LOG_ERROR_N(elt.second)
                     << "decoded output '" << elt.first << "' is not assigned on a path "
-                    << (from == k_entry ? std::string("of the init segment")
-                                        : "leaving the state at line " +
-                                              std::to_string(states[from].wait->get_line()))
+                    << (from == k_entry
+                            ? std::string("of the init segment")
+                            : "leaving the state at line " +
+                                  std::to_string(states[from].cut_points.front().wait->get_line()))
                     << ": every path between two cut points assigns every decoded "
                     << "output";
                 return 1;
@@ -785,11 +786,12 @@ int ImplicitFsmElaboration::walk_paths(std::size_t from, const AST::Node::Ptr &g
                     LOG_WARNING_N(stmt)
                         << "label '" << label << "' sits under a fork condition: it does "
                         << "not delimit a state alone, so the name is dropped";
-                } else if(states[from].stem.empty()) {
+                } else if(states[from].cut_points.front().stem.empty()) {
                     // A cut-point-free labelled block is one state's action:
                     // the state it belongs to takes the name (§10.1).
                     const auto &outer = labels_of(frames);
-                    states[from].stem = outer.empty() ? label : outer + "_" + label;
+                    states[from].cut_points.front().stem =
+                        outer.empty() ? label : outer + "_" + label;
                 }
             }
             push_frame(frames, stmt);
@@ -1079,8 +1081,8 @@ int ImplicitFsmElaboration::walk_paths(std::size_t from, const AST::Node::Ptr &g
             const auto &event = AST::cast_to<AST::EventStatement>(stmt);
             const std::size_t idx = m_proc.wait_index.at(event.get());
             // §10.1: the labels in force name the state cut here.
-            if(states[idx].stem.empty()) {
-                states[idx].stem = labels_of(frames);
+            if(states[idx].cut_points.front().stem.empty()) {
+                states[idx].cut_points.front().stem = labels_of(frames);
             }
             if(record(idx)) {
                 return 1;
@@ -1090,10 +1092,9 @@ int ImplicitFsmElaboration::walk_paths(std::size_t from, const AST::Node::Ptr &g
             // walked once, on first arrival. The environment and the lap
             // set die with the segment: the next one reads committed
             // registers.
-            if(states[idx].walked) {
+            if(!m_proc.walked.insert(idx).second) {
                 return 0;
             }
-            states[idx].walked = true;
             std::vector<Frame> cont = frames;
             push_frame(cont, event->get_statement());
             return walk_paths(idx, nullptr, std::make_shared<AST::Node::List>(), cont, Env{}, {},
@@ -1675,15 +1676,17 @@ int ImplicitFsmElaboration::compile_process(const AST::Module::Ptr &module,
 
     // Enumerate the path cover (§C.4): each state's outgoing transitions,
     // plus the entry paths from the top of the process to its first wait.
-    std::vector<State> states;
+    FsmMachine machine;
     for(const auto &wait : waits) {
-        states.push_back(State{wait, {}, false});
+        State state;
+        state.cut_points.push_back({wait, ""});
+        machine.states.push_back(state);
     }
     std::vector<Transition> entry;
     std::vector<Frame> frames;
     push_frame(frames, initial->get_statement());
-    if(walk_paths(k_entry, nullptr, std::make_shared<AST::Node::List>(), frames, Env{}, {}, states,
-                  entry)) {
+    if(walk_paths(k_entry, nullptr, std::make_shared<AST::Node::List>(), frames, Env{}, {},
+                  machine.states, entry)) {
         return 1;
     }
 
@@ -1710,19 +1713,32 @@ int ImplicitFsmElaboration::compile_process(const AST::Module::Ptr &module,
         }
         return 1;
     }
-    const auto &init_stmts = entry.front().action;
-    const std::size_t entry_next = entry.front().next;
+    machine.init = entry.front().action;
+    machine.entry = entry.front().next;
 
-    if(check_paths(init_stmts, states, entry_next, enable)) {
+    // The hold state a one-shot parks in (§2) exists only when a path ends
+    // the process, as none does in a perpetual machine. The walk gave it
+    // the index past the last wait.
+    if(m_proc.hold_needed) {
+        State hold;
+        hold.hold = true;
+        machine.states.push_back(hold);
+    }
+    name_states(machine, prefix);
+
+    if(check_paths(machine, enable)) {
         return 1;
     }
 
-    if(build_decode(states, entry, entry_next)) {
+    if(build_decode(machine, entry)) {
         return 1;
     }
 
-    const auto &emitted =
-        emit(module, clock, enable, reset_name, active_low, init_stmts, states, entry_next, prefix);
+    if(encode(machine)) {
+        return 1;
+    }
+
+    const auto &emitted = emit(module, clock, enable, reset_name, active_low, machine, prefix);
     if(!emitted) {
         return 1;
     }

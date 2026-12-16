@@ -4,6 +4,7 @@
 #define VERIPARSE_PASSES_TRANSFORMATIONS_IMPLICIT_FSM_ELABORATION
 
 #include <veriparse/AST/nodes.hpp>
+#include <veriparse/passes/transformations/fsm_machine.hpp>
 #include <veriparse/passes/transformations/transformation_base.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/passes/analysis/unique_declaration.hpp>
@@ -120,32 +121,8 @@ private:
      */
     virtual int process(AST::Node::Ptr node, AST::Node::Ptr parent) override;
 
-    /// One path of the path cover (§C.3): the guard it is taken under —
-    /// over entry values, null meaning unconditional — the statements it
-    /// executes, and the state it enters. Cut-point-free branches stay
-    /// verbatim inside the action (§4), so the path count follows the
-    /// reachable cut points, never the conditionals between them.
-    struct Transition
-    {
-        AST::Node::Ptr guard;
-        AST::Node::ListPtr action;
-        std::size_t next;
-        /// §6.2: the decoded outputs' values at this path's end — the
-        /// arrival values of the state it enters.
-        std::map<std::string, AST::Node::Ptr> decode;
-    };
-
-    /// One state per cut point, in source order; its transitions in
-    /// enumeration order, first match wins. The hold state (§2) is the
-    /// index one past the last. The stem is the §10.1 label composition
-    /// naming the state — empty falls back to the ordinal.
-    struct State
-    {
-        AST::EventStatement::Ptr wait;
-        std::vector<Transition> out;
-        bool walked = false;
-        std::string stem;
-    };
+    using Transition = FsmMachine::Transition;
+    using State = FsmMachine::State;
 
     /// A position in the statement tree during path enumeration: the
     /// innermost list is walked first, exhausted frames pop back to the
@@ -206,15 +183,25 @@ private:
                         const AST::Pragmalist::Ptr &pragmalist, const AST::Initial::Ptr &initial,
                         const std::string &prefix);
 
+    /// §10.1: name every state after its cut point — a stem naming one
+    /// state names it outright, several take it with an ordinal, and an
+    /// unlabelled state keeps the global ordinal.
+    static void name_states(FsmMachine &machine, const std::string &prefix);
+
     /// §6.2: build the per-state decode arms from the arrivals — totality
     /// was checked at record time; this checks stability and coherency and
-    /// fills m_decode_arms / m_init_decode.
-    int build_decode(const std::vector<State> &states, const std::vector<Transition> &entry,
-                     std::size_t entry_next);
+    /// fills the machine's arms.
+    int build_decode(FsmMachine &machine, const std::vector<Transition> &entry);
+
+    /// §3: give every state its value and the state register its width.
+    int encode(FsmMachine &machine) const;
+
+    /// §6.2 output encoding: the state values composed from the decoded
+    /// outputs and a disambiguation field.
+    int encode_outputs(FsmMachine &machine) const;
 
     /// §6.2: the emitted always_comb over the state register.
-    AST::Node::Ptr emit_decode(const std::string &state_reg,
-                               const std::vector<std::string> &state_names,
+    AST::Node::Ptr emit_decode(const FsmMachine &machine, const std::string &state_reg,
                                const std::string &reset_name, bool active_low,
                                const std::string &fn, int ln) const;
 
@@ -315,14 +302,18 @@ private:
     /// path out of reset has written it — the enable included, since it is
     /// read at every state's entry (§5.3). Must-defined sets propagate over
     /// the acyclic state graph in source order.
-    int check_paths(const AST::Node::ListPtr &init_stmts, const std::vector<State> &states,
-                    std::size_t entry_next, const AST::Node::Ptr &enable);
+    int check_paths(const FsmMachine &machine, const AST::Node::Ptr &enable);
 
     AST::Node::ListPtr emit(const AST::Module::Ptr &module, const AST::Sens::Ptr &clock,
                             const AST::Node::Ptr &enable, const std::string &reset_name,
-                            bool active_low, const AST::Node::ListPtr &init_stmts,
-                            const std::vector<State> &states, std::size_t entry_next,
-                            const std::string &prefix);
+                            bool active_low, const FsmMachine &machine, const std::string &prefix);
+
+    /// §10.2: record what the source does not state, for the state map and
+    /// the graphviz view — encoding, naming, the reset contract, and the
+    /// transition structure over the resolved names.
+    void report_machine(const AST::Module::Ptr &module, const std::string &state_reg,
+                        const std::string &reset_name, bool active_low,
+                        const FsmMachine &machine) const;
 
     /// §3 hints steering the emission: the state encoding, and the reset
     /// flavour of the generated always_ff.
@@ -390,15 +381,11 @@ private:
         /// none, and then no hold state is emitted (§2).
         bool hold_needed = false;
 
+        /// The states whose outgoing paths the walk has enumerated.
+        std::set<std::size_t> walked;
+
         Encoding encoding = Encoding::BINARY;
         bool async_reset = false;
-
-        /// §6.2 output encoding: the state bits are the outputs —
-        /// per-state composed values, the register's total width, and each
-        /// decoded output's slice of it as (name, lsb, width).
-        std::vector<unsigned int> output_values;
-        unsigned int output_width = 0;
-        std::vector<std::tuple<std::string, unsigned int, unsigned int>> output_slices;
 
         /// §6 temporaries of the walked segments (name → declaration, for
         /// the materialized wire's type), and the §6.1 wires the emission
@@ -413,14 +400,6 @@ private:
         /// Targets taking '<=' anywhere in the process: the §6.2
         /// discipline check is order-independent through this set.
         std::set<std::string> nba_targets;
-        /// §6.2: the init segment's decode values (comb reset + default
-        /// arm).
-        std::map<std::string, AST::Node::Ptr> init_decode;
-        /// §6.2 per-state arms: name -> (guard, value) chain; a single
-        /// entry with a null guard is unconditional, else the last entry
-        /// is the else.
-        std::vector<std::map<std::string, std::vector<std::pair<AST::Node::Ptr, AST::Node::Ptr>>>>
-            decode_arms;
 
         /// The module under compilation, for by-name declaration lookups
         /// during collection.

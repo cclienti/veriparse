@@ -474,10 +474,11 @@ int ImplicitFsmElaboration::find_reset(const AST::Module::Ptr &module,
     return 0;
 }
 
-int ImplicitFsmElaboration::check_paths(const AST::Node::ListPtr &init_stmts,
-                                        const std::vector<State> &states, std::size_t entry_next,
-                                        const AST::Node::Ptr &enable)
+int ImplicitFsmElaboration::check_paths(const FsmMachine &machine, const AST::Node::Ptr &enable)
 {
+    const auto &init_stmts = machine.init;
+    const auto &states = machine.states;
+
     // The one packed range of a register declared in this module with no
     // unpacked dimension: what lets a commit be tracked bit by bit.
     const RangeOf range_of = [this](const std::string &name, long &msb, long &lsb) {
@@ -673,10 +674,8 @@ int ImplicitFsmElaboration::check_paths(const AST::Node::ListPtr &init_stmts,
     }
     std::vector<std::set<std::string>> defined_in(states.size());
     std::vector<bool> reached(states.size(), false);
-    if(entry_next < states.size()) {
-        defined_in[entry_next] = init_defined;
-        reached[entry_next] = true;
-    }
+    defined_in[machine.entry] = init_defined;
+    reached[machine.entry] = true;
     bool changed = true;
     while(changed) {
         changed = false;
@@ -686,9 +685,6 @@ int ImplicitFsmElaboration::check_paths(const AST::Node::ListPtr &init_stmts,
             }
             for(std::size_t t = 0; t < states[s].out.size(); ++t) {
                 const auto &transition = states[s].out[t];
-                if(transition.next >= states.size()) {
-                    continue;
-                }
                 std::set<std::string> defined_out = defined_in[s];
                 defined_out.insert(writes_of[s][t].begin(), writes_of[s][t].end());
                 if(!reached[transition.next]) {

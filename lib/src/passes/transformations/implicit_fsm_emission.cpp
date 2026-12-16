@@ -11,10 +11,34 @@ namespace Transformations
 
 using namespace FsmDetail;
 
-int ImplicitFsmElaboration::build_decode(const std::vector<State> &states,
-                                         const std::vector<Transition> &entry,
-                                         std::size_t entry_next)
+void ImplicitFsmElaboration::name_states(FsmMachine &machine, const std::string &prefix)
 {
+    std::map<std::string, std::size_t> stem_total, stem_seen;
+    for(const auto &state : machine.states) {
+        if(!state.hold && !state.cut_points.front().stem.empty()) {
+            ++stem_total[state.cut_points.front().stem];
+        }
+    }
+    for(std::size_t i = 0; i < machine.states.size(); ++i) {
+        auto &state = machine.states[i];
+        if(state.hold) {
+            state.name = prefix + "_hold";
+            continue;
+        }
+        const auto &stem = state.cut_points.front().stem;
+        if(stem.empty()) {
+            state.name = prefix + "_state_" + std::to_string(i);
+        } else if(stem_total[stem] == 1) {
+            state.name = prefix + "_" + stem;
+        } else {
+            state.name = prefix + "_" + stem + "_" + std::to_string(stem_seen[stem]++);
+        }
+    }
+}
+
+int ImplicitFsmElaboration::build_decode(FsmMachine &machine, const std::vector<Transition> &entry)
+{
+    auto &states = machine.states;
     if(m_proc.decoded.empty()) {
         if(m_proc.encoding == Encoding::OUTPUT) {
             LOG_ERROR_N(m_proc.pragmalist)
@@ -25,10 +49,8 @@ int ImplicitFsmElaboration::build_decode(const std::vector<State> &states,
         return 0;
     }
 
-    m_proc.init_decode = entry.front().decode;
-
-    const std::size_t total = states.size() + (m_proc.hold_needed ? 1 : 0);
-    m_proc.decode_arms.assign(total, {});
+    machine.init_decode = entry.front().decode;
+    const std::size_t total = states.size();
 
     // Arrivals at each state, transition order kept; the init segment is
     // the arrival into the entry state (§6.2).
@@ -40,14 +62,10 @@ int ImplicitFsmElaboration::build_decode(const std::vector<State> &states,
     std::vector<std::vector<Arrival>> arrivals(total);
     for(std::size_t i = 0; i < states.size(); ++i) {
         for(const auto &transition : states[i].out) {
-            if(transition.next < total) {
-                arrivals[transition.next].push_back({i, &transition});
-            }
+            arrivals[transition.next].push_back({i, &transition});
         }
     }
-    if(entry_next < total) {
-        arrivals[entry_next].push_back({k_entry, &entry.front()});
-    }
+    arrivals[machine.entry].push_back({k_entry, &entry.front()});
 
     // §6.2 stability: an arm re-evaluates over post-edge values what the
     // source read at the edge, so no operand may be a register the same
@@ -182,7 +200,7 @@ int ImplicitFsmElaboration::build_decode(const std::vector<State> &states,
         }
         for(const auto &elt : m_proc.decoded) {
             const std::string &name = elt.first;
-            std::vector<std::pair<AST::Node::Ptr, AST::Node::Ptr>> arm;
+            FsmMachine::DecodeArm arm;
             std::string arm_render;
             bool first_group = true;
             for(const auto &source : sources) {
@@ -290,112 +308,144 @@ int ImplicitFsmElaboration::build_decode(const std::vector<State> &states,
                     return 1;
                 }
             }
-            m_proc.decode_arms[state][name] = arm;
-        }
-    }
-
-    // §6.2 output encoding: the state bits ARE the outputs. Legal exactly
-    // when every arm is one constant per state — totality made the value
-    // a function of the state, this asks it to be a literal one — with a
-    // disambiguation field separating states that share an output vector.
-    if(m_proc.encoding == Encoding::OUTPUT) {
-        unsigned int lsb = 0;
-        for(const auto &elt : m_proc.decoded) {
-            const auto &decl = std::dynamic_pointer_cast<AST::Declaration>(elt.second);
-            unsigned int width = 0;
-            if(!decl || declared_width(decl, width) || width < 1) {
-                LOG_ERROR_N(elt.second)
-                    << "output encoding: cannot size decoded output '" << elt.first
-                    << "': its declaration or packed range is not resolvable";
-                return 1;
-            }
-            m_proc.output_slices.push_back({elt.first, lsb, width});
-            lsb += width;
-        }
-        const unsigned int out_width = lsb;
-        // Bignum composition end to end: a shift never exceeds a host
-        // integer's width, whatever the platform's long is — the one cap
-        // that matters is checked before anything converts.
-        std::vector<mpz_class> vectors(m_proc.decode_arms.size(), mpz_class(0));
-        std::vector<bool> unreachable(m_proc.decode_arms.size(), false);
-        for(std::size_t state = 0; state < m_proc.decode_arms.size(); ++state) {
-            // A state no path reaches — a constant-zero repeat's body —
-            // has no arrival values: it takes the entry vector below,
-            // like the always_comb's default arm would have served it.
-            if(m_proc.decode_arms[state].empty()) {
-                unreachable[state] = true;
-                continue;
-            }
-            for(const auto &slice : m_proc.output_slices) {
-                const auto &arm = m_proc.decode_arms[state].find(std::get<0>(slice));
-                if(arm == m_proc.decode_arms[state].end()) {
-                    LOG_ERROR_N(m_proc.pragmalist)
-                        << "output encoding: no decode value for '" << std::get<0>(slice)
-                        << "' in a state — please report this input";
-                    return 1;
-                }
-                const auto &chain = arm->second;
-                if(chain.size() != 1 || chain.front().first) {
-                    LOG_ERROR_N(chain.front().second)
-                        << "output encoding: decoded output '" << std::get<0>(slice)
-                        << "' takes different values within one state — a state bit is "
-                        << "one value per state; make the arrivals agree, or pick "
-                        << "binary/one_hot/gray";
-                    return 1;
-                }
-                // A literal, not a folded expression: the evaluator's
-                // bignum arithmetic does not follow IEEE §11.8.2's
-                // self-determined sizing, and a wrong wrap baked into a
-                // state constant would diverge silently where the other
-                // encodings emit the expression verbatim.
-                if(!chain.front().second->is_node_type(AST::NodeType::IntConstN)) {
-                    LOG_ERROR_N(chain.front().second)
-                        << "output encoding: decoded output '" << std::get<0>(slice)
-                        << "' is not a literal in every state — a state bit is a "
-                        << "literal; pick binary/one_hot/gray, or keep the output a "
-                        << "register";
-                    return 1;
-                }
-                const mpz_class folded =
-                    AST::cast_to<AST::IntConstN>(chain.front().second)->get_value();
-                const unsigned int width = std::get<2>(slice);
-                const mpz_class modulus = mpz_class(1) << width;
-                const mpz_class masked = ((folded % modulus) + modulus) % modulus;
-                vectors[state] |= masked << std::get<1>(slice);
-            }
-        }
-        if(entry_next < vectors.size()) {
-            for(std::size_t state = 0; state < vectors.size(); ++state) {
-                if(unreachable[state]) {
-                    vectors[state] = vectors[entry_next];
-                }
-            }
-        }
-        std::map<mpz_class, unsigned int> multiplicity;
-        std::vector<unsigned int> disamb(vectors.size(), 0);
-        unsigned int largest = 0;
-        for(std::size_t state = 0; state < vectors.size(); ++state) {
-            disamb[state] = multiplicity[vectors[state]]++;
-            largest = std::max(largest, multiplicity[vectors[state]]);
-        }
-        const unsigned int d_width = largest > 1 ? clog2(largest) : 0;
-        if(out_width + d_width > 32) {
-            LOG_ERROR_N(m_proc.pragmalist)
-                << "output encoding beyond 32 state bits (" << out_width << " output + " << d_width
-                << " disambiguation): pick binary or gray";
-            return 1;
-        }
-        m_proc.output_width = out_width + d_width;
-        for(std::size_t state = 0; state < vectors.size(); ++state) {
-            const mpz_class composed = vectors[state] | (mpz_class(disamb[state]) << out_width);
-            m_proc.output_values.push_back(composed.convert_to<unsigned int>());
+            states[state].decode[name] = arm;
         }
     }
     return 0;
 }
 
-AST::Node::Ptr ImplicitFsmElaboration::emit_decode(const std::string &state_reg,
-                                                   const std::vector<std::string> &state_names,
+int ImplicitFsmElaboration::encode(FsmMachine &machine) const
+{
+    // §3: the encoding shapes the constants and the register width —
+    // binary and gray pack into clog2 bits, one-hot spends one per state.
+    const std::size_t nstates = machine.states.size();
+    switch(m_proc.encoding) {
+    case Encoding::OUTPUT:
+        return encode_outputs(machine);
+    case Encoding::ONE_HOT:
+        if(nstates > 32) {
+            LOG_ERROR_N(m_proc.module)
+                << "one_hot encoding beyond 32 states (" << nstates << "): pick binary or gray";
+            return 1;
+        }
+        machine.width = static_cast<unsigned int>(nstates);
+        break;
+    case Encoding::GRAY:
+    case Encoding::BINARY:
+    default:
+        machine.width = clog2(static_cast<unsigned int>(nstates));
+        break;
+    }
+    for(std::size_t i = 0; i < nstates; ++i) {
+        const auto index = static_cast<unsigned int>(i);
+        machine.states[i].value =
+            m_proc.encoding == Encoding::ONE_HOT
+                ? 1U << index
+                : (m_proc.encoding == Encoding::GRAY ? index ^ (index >> 1) : index);
+    }
+    return 0;
+}
+
+int ImplicitFsmElaboration::encode_outputs(FsmMachine &machine) const
+{
+    auto &states = machine.states;
+    // §6.2 output encoding: the state bits ARE the outputs. Legal exactly
+    // when every arm is one constant per state — totality made the value
+    // a function of the state, this asks it to be a literal one — with a
+    // disambiguation field separating states that share an output vector.
+    unsigned int lsb = 0;
+    for(const auto &elt : m_proc.decoded) {
+        const auto &decl = std::dynamic_pointer_cast<AST::Declaration>(elt.second);
+        unsigned int width = 0;
+        if(!decl || declared_width(decl, width) || width < 1) {
+            LOG_ERROR_N(elt.second) << "output encoding: cannot size decoded output '" << elt.first
+                                    << "': its declaration or packed range is not resolvable";
+            return 1;
+        }
+        machine.output_slices.push_back({elt.first, lsb, width});
+        lsb += width;
+    }
+    const unsigned int out_width = lsb;
+    // Bignum composition end to end: a shift never exceeds a host
+    // integer's width, whatever the platform's long is — the one cap
+    // that matters is checked before anything converts.
+    std::vector<mpz_class> vectors(states.size(), mpz_class(0));
+    std::vector<bool> unreachable(states.size(), false);
+    for(std::size_t state = 0; state < states.size(); ++state) {
+        // A state no path reaches — a constant-zero repeat's body —
+        // has no arrival values: it takes the entry vector below,
+        // like the always_comb's default arm would have served it.
+        if(states[state].decode.empty()) {
+            unreachable[state] = true;
+            continue;
+        }
+        for(const auto &slice : machine.output_slices) {
+            const auto &arm = states[state].decode.find(slice.name);
+            if(arm == states[state].decode.end()) {
+                LOG_ERROR_N(m_proc.pragmalist)
+                    << "output encoding: no decode value for '" << slice.name
+                    << "' in a state — please report this input";
+                return 1;
+            }
+            const auto &chain = arm->second;
+            if(chain.size() != 1 || chain.front().first) {
+                LOG_ERROR_N(chain.front().second)
+                    << "output encoding: decoded output '" << slice.name
+                    << "' takes different values within one state — a state bit is "
+                    << "one value per state; make the arrivals agree, or pick "
+                    << "binary/one_hot/gray";
+                return 1;
+            }
+            // A literal, not a folded expression: the evaluator's
+            // bignum arithmetic does not follow IEEE §11.8.2's
+            // self-determined sizing, and a wrong wrap baked into a
+            // state constant would diverge silently where the other
+            // encodings emit the expression verbatim.
+            if(!chain.front().second->is_node_type(AST::NodeType::IntConstN)) {
+                LOG_ERROR_N(chain.front().second)
+                    << "output encoding: decoded output '" << slice.name
+                    << "' is not a literal in every state — a state bit is a "
+                    << "literal; pick binary/one_hot/gray, or keep the output a "
+                    << "register";
+                return 1;
+            }
+            const mpz_class folded =
+                AST::cast_to<AST::IntConstN>(chain.front().second)->get_value();
+            const unsigned int width = slice.width;
+            const mpz_class modulus = mpz_class(1) << width;
+            const mpz_class masked = ((folded % modulus) + modulus) % modulus;
+            vectors[state] |= masked << slice.lsb;
+        }
+    }
+    for(std::size_t state = 0; state < vectors.size(); ++state) {
+        if(unreachable[state]) {
+            vectors[state] = vectors[machine.entry];
+        }
+    }
+    std::map<mpz_class, unsigned int> multiplicity;
+    std::vector<unsigned int> disamb(vectors.size(), 0);
+    unsigned int largest = 0;
+    for(std::size_t state = 0; state < vectors.size(); ++state) {
+        disamb[state] = multiplicity[vectors[state]]++;
+        largest = std::max(largest, multiplicity[vectors[state]]);
+    }
+    const unsigned int d_width = largest > 1 ? clog2(largest) : 0;
+    if(out_width + d_width > 32) {
+        LOG_ERROR_N(m_proc.pragmalist)
+            << "output encoding beyond 32 state bits (" << out_width << " output + " << d_width
+            << " disambiguation): pick binary or gray";
+        return 1;
+    }
+    machine.width = out_width + d_width;
+    for(std::size_t state = 0; state < vectors.size(); ++state) {
+        const mpz_class composed = vectors[state] | (mpz_class(disamb[state]) << out_width);
+        states[state].value = composed.convert_to<unsigned int>();
+    }
+    return 0;
+}
+
+AST::Node::Ptr ImplicitFsmElaboration::emit_decode(const FsmMachine &machine,
+                                                   const std::string &state_reg,
                                                    const std::string &reset_name, bool active_low,
                                                    const std::string &fn, int ln) const
 {
@@ -411,12 +461,12 @@ AST::Node::Ptr ImplicitFsmElaboration::emit_decode(const std::string &state_reg,
     };
 
     const auto &caselist = std::make_shared<AST::Case::List>();
-    for(std::size_t state = 0; state < m_proc.decode_arms.size(); ++state) {
-        if(m_proc.decode_arms[state].empty()) {
+    for(const auto &state : machine.states) {
+        if(state.decode.empty()) {
             continue;
         }
         const auto &stmts = std::make_shared<AST::Node::List>();
-        for(const auto &elt : m_proc.decode_arms[state]) {
+        for(const auto &elt : state.decode) {
             const auto &chain = elt.second;
             if(chain.size() == 1 && !chain.front().first) {
                 stmts->push_back(
@@ -438,7 +488,7 @@ AST::Node::Ptr ImplicitFsmElaboration::emit_decode(const std::string &state_reg,
             stmts->push_back(tree);
         }
         const auto &conds = std::make_shared<AST::Node::List>();
-        conds->push_back(AST::to_node(make_id(state_names[state], fn, ln)));
+        conds->push_back(AST::to_node(make_id(state.name, fn, ln)));
         auto arm = std::make_shared<AST::Case>(fn, ln);
         arm->set_cond(conds);
         arm->set_statement(AST::to_node(std::make_shared<AST::Block>(stmts, "", fn, ln)));
@@ -446,7 +496,7 @@ AST::Node::Ptr ImplicitFsmElaboration::emit_decode(const std::string &state_reg,
     }
     {
         auto arm = std::make_shared<AST::Case>(fn, ln);
-        arm->set_statement(make_values(m_proc.init_decode));
+        arm->set_statement(make_values(machine.init_decode));
         caselist->push_back(arm);
     }
 
@@ -460,7 +510,7 @@ AST::Node::Ptr ImplicitFsmElaboration::emit_decode(const std::string &state_reg,
     }
     auto guard = std::make_shared<AST::IfStatement>(fn, ln);
     guard->set_cond(reset_cond);
-    guard->set_true_statement(make_values(m_proc.init_decode));
+    guard->set_true_statement(make_values(machine.init_decode));
     guard->set_false_statement(AST::to_node(case_stmt));
 
     auto comb = std::make_shared<AST::AlwaysComb>(fn, ln);
@@ -468,80 +518,25 @@ AST::Node::Ptr ImplicitFsmElaboration::emit_decode(const std::string &state_reg,
     return AST::to_node(comb);
 }
 
-AST::Node::ListPtr ImplicitFsmElaboration::emit(
-    const AST::Module::Ptr &module, const AST::Sens::Ptr &clock, const AST::Node::Ptr &enable,
-    const std::string &reset_name, bool active_low, const AST::Node::ListPtr &init_stmts,
-    const std::vector<State> &states, std::size_t entry_next, const std::string &prefix)
+AST::Node::ListPtr
+ImplicitFsmElaboration::emit(const AST::Module::Ptr &module, const AST::Sens::Ptr &clock,
+                             const AST::Node::Ptr &enable, const std::string &reset_name,
+                             bool active_low, const FsmMachine &machine, const std::string &prefix)
 {
+    const auto &states = machine.states;
+    const unsigned int width = machine.width;
     const std::string &fn = module->get_filename();
     const int ln = module->get_line();
 
-    // One state per wait, plus the hold state a one-shot parks in (§2) —
-    // omitted when no path ends the process, as none does in a perpetual
-    // machine: an unreachable state would still cost encoding width. The
-    // walk flagged it when recording a transition to the hold index.
-    const bool hold_needed = m_proc.hold_needed;
-    const std::size_t nstates = states.size() + (hold_needed ? 1 : 0);
-
-    // §3: the encoding shapes the constants and the register width —
-    // binary and gray pack into clog2 bits, one-hot spends one per state.
-    if(m_proc.encoding == Encoding::ONE_HOT && nstates > 32) {
-        LOG_ERROR_N(module) << "one_hot encoding beyond 32 states (" << nstates
-                            << "): pick binary or gray";
-        return nullptr;
-    }
-    const unsigned int width =
-        m_proc.encoding == Encoding::ONE_HOT
-            ? static_cast<unsigned int>(nstates)
-            : (m_proc.encoding == Encoding::OUTPUT ? m_proc.output_width
-                                                   : clog2(static_cast<unsigned int>(nstates)));
-    const auto encode = [&](std::size_t index) -> unsigned int {
-        switch(m_proc.encoding) {
-        case Encoding::ONE_HOT:
-            return 1U << index;
-        case Encoding::GRAY:
-            return static_cast<unsigned int>(index ^ (index >> 1));
-        case Encoding::OUTPUT:
-            // §6.2: the composed {disambiguation, outputs} value.
-            return m_proc.output_values[index];
-        case Encoding::BINARY:
-        default:
-            return static_cast<unsigned int>(index);
-        }
-    };
-
-    // §10.1: a stem naming one state names it outright, several take the
-    // stem with an ordinal, and an unlabelled state keeps the global
-    // ordinal — naming is incremental.
-    std::vector<std::string> state_names;
-    {
-        std::map<std::string, std::size_t> stem_total, stem_seen;
-        for(const auto &state : states) {
-            if(!state.stem.empty()) {
-                ++stem_total[state.stem];
-            }
-        }
-        for(std::size_t i = 0; i < states.size(); ++i) {
-            const auto &stem = states[i].stem;
-            if(stem.empty()) {
-                state_names.push_back(prefix + "_state_" + std::to_string(i));
-            } else if(stem_total[stem] == 1) {
-                state_names.push_back(prefix + "_" + stem);
-            } else {
-                state_names.push_back(prefix + "_" + stem + "_" +
-                                      std::to_string(stem_seen[stem]++));
-            }
-        }
-    }
-    if(hold_needed) {
-        state_names.push_back(prefix + "_hold");
-    }
     {
         // The ordinal scheme was collision-free by construction; label
         // stems must be checked against each other AND against the other
         // generated declarations of this machine.
-        std::set<std::string> unique(state_names.begin(), state_names.end());
-        std::size_t expected = state_names.size() + 1;
+        std::set<std::string> unique;
+        for(const auto &state : states) {
+            unique.insert(state.name);
+        }
+        std::size_t expected = states.size() + 1;
         unique.insert(prefix + "_state");
         for(const auto &wire : m_proc.wires) {
             unique.insert(wire.name);
@@ -559,9 +554,9 @@ AST::Node::ListPtr ImplicitFsmElaboration::emit(
     // §10: a collision remaining after prefixing is an error, not a rename.
     Analysis::UniqueDeclaration::IdentifierSet declared;
     Analysis::UniqueDeclaration::analyze(AST::to_node(module), declared);
-    for(const auto &name : state_names) {
-        if(Analysis::UniqueDeclaration::identifier_declaration_exists(name, declared)) {
-            LOG_ERROR_N(module) << "generated declaration '" << name
+    for(const auto &state : states) {
+        if(Analysis::UniqueDeclaration::identifier_declaration_exists(state.name, declared)) {
+            LOG_ERROR_N(module) << "generated declaration '" << state.name
                                 << "' collides with an existing one";
             return nullptr;
         }
@@ -575,14 +570,14 @@ AST::Node::ListPtr ImplicitFsmElaboration::emit(
     const auto &result = std::make_shared<AST::Node::List>();
 
     // localparam [w-1:0] <prefix>_state_<i> = <w>'d<i>;
-    for(std::size_t i = 0; i < nstates; ++i) {
+    for(const auto &state : states) {
         auto type = std::make_shared<AST::ImplicitType>(fn, ln);
         type->set_packed_dims(make_packed_range(width - 1, fn, ln));
         auto param = std::make_shared<AST::Param>(fn, ln);
-        param->set_name(state_names[i]);
+        param->set_name(state.name);
         param->set_is_local(true);
         param->set_type(type);
-        param->set_value(AST::to_node(make_const(encode(i), static_cast<int>(width), fn, ln)));
+        param->set_value(AST::to_node(make_const(state.value, static_cast<int>(width), fn, ln)));
         result->push_back(AST::to_node(param));
     }
 
@@ -666,9 +661,9 @@ AST::Node::ListPtr ImplicitFsmElaboration::emit(
     if(!m_proc.decoded.empty()) {
         if(m_proc.encoding == Encoding::OUTPUT) {
             const auto &slice_block = std::make_shared<AST::Node::List>();
-            for(const auto &slice : m_proc.output_slices) {
-                const unsigned int low = std::get<1>(slice);
-                const unsigned int w = std::get<2>(slice);
+            for(const auto &slice : machine.output_slices) {
+                const unsigned int low = slice.lsb;
+                const unsigned int w = slice.width;
                 AST::Node::Ptr select;
                 if(w == 1) {
                     select = AST::to_node(std::make_shared<AST::Pointer>(
@@ -680,26 +675,25 @@ AST::Node::ListPtr ImplicitFsmElaboration::emit(
                         AST::to_node(make_const(low, -1, fn, ln)),
                         AST::to_node(make_id(state_reg, fn, ln)), fn, ln));
                 }
-                slice_block->push_back(
-                    AST::to_node(make_blocking(std::get<0>(slice), select, fn, ln)));
+                slice_block->push_back(AST::to_node(make_blocking(slice.name, select, fn, ln)));
             }
             auto comb = std::make_shared<AST::AlwaysComb>(fn, ln);
             comb->set_statement(
                 AST::to_node(std::make_shared<AST::Block>(slice_block, "", fn, ln)));
             result->push_back(AST::to_node(comb));
         } else {
-            result->push_back(emit_decode(state_reg, state_names, reset_name, active_low, fn, ln));
+            result->push_back(emit_decode(machine, state_reg, reset_name, active_low, fn, ln));
         }
     }
 
     // Reset branch: the init segment verbatim, plus the state register
     // going to the first state (§5.1).
     const auto &reset_stmts = std::make_shared<AST::Node::List>();
-    for(const auto &stmt : *init_stmts) {
+    for(const auto &stmt : *machine.init) {
         reset_stmts->push_back(stmt->clone());
     }
     reset_stmts->push_back(
-        AST::to_node(make_state_assign(state_reg, state_names[entry_next], fn, ln)));
+        AST::to_node(make_state_assign(state_reg, states[machine.entry].name, fn, ln)));
     auto reset_block = std::make_shared<AST::Block>(reset_stmts, "", fn, ln);
 
     // case (<state>) arms: one leg per outgoing transition — action plus
@@ -707,23 +701,23 @@ AST::Node::ListPtr ImplicitFsmElaboration::emit(
     // last leg as the bare else since the guards partition by construction
     // (§C.3). The hold state carries no update and stays put.
     const auto &caselist = std::make_shared<AST::Case::List>();
-    for(std::size_t i = 0; i < states.size(); ++i) {
-        const auto &out = states[i].out;
+    for(const auto &state : states) {
+        const auto &out = state.out;
         auto make_leg = [&](const Transition &transition) {
             const auto &leg_stmts = std::make_shared<AST::Node::List>();
             for(const auto &stmt : *transition.action) {
                 leg_stmts->push_back(stmt->clone());
             }
             leg_stmts->push_back(
-                AST::to_node(make_state_assign(state_reg, state_names[transition.next], fn, ln)));
+                AST::to_node(make_state_assign(state_reg, states[transition.next].name, fn, ln)));
             return AST::to_node(std::make_shared<AST::Block>(leg_stmts, "", fn, ln));
         };
 
-        // A state no path reaches — a constant-zero repeat's body — keeps
-        // an empty arm, like the hold state.
+        // The hold state stays put: an empty arm. So does a state no path
+        // reaches, a constant-zero repeat's body.
         if(out.empty()) {
             const auto &conds = std::make_shared<AST::Node::List>();
-            conds->push_back(AST::to_node(make_id(state_names[i], fn, ln)));
+            conds->push_back(AST::to_node(make_id(state.name, fn, ln)));
             auto arm = std::make_shared<AST::Case>(fn, ln);
             arm->set_cond(conds);
             arm->set_statement(AST::to_node(
@@ -737,7 +731,7 @@ AST::Node::ListPtr ImplicitFsmElaboration::emit(
             // Guards partition by construction: every non-final transition
             // of a multi-way state carries one. Refuse to emit otherwise.
             if(!out[j].guard) {
-                LOG_ERROR_N(states[i].wait)
+                LOG_ERROR_N(state.cut_points.front().wait)
                     << "unguarded transition in a multi-way state: the path cover "
                     << "lost a fork condition — please report this input";
                 return nullptr;
@@ -750,30 +744,20 @@ AST::Node::ListPtr ImplicitFsmElaboration::emit(
         }
 
         const auto &conds = std::make_shared<AST::Node::List>();
-        conds->push_back(AST::to_node(make_id(state_names[i], fn, ln)));
+        conds->push_back(AST::to_node(make_id(state.name, fn, ln)));
         auto arm = std::make_shared<AST::Case>(fn, ln);
         arm->set_cond(conds);
         arm->set_statement(body);
         caselist->push_back(arm);
     }
-    if(hold_needed) {
-        const auto &conds = std::make_shared<AST::Node::List>();
-        conds->push_back(AST::to_node(make_id(state_names.back(), fn, ln)));
-        auto arm = std::make_shared<AST::Case>(fn, ln);
-        arm->set_cond(conds);
-        arm->set_statement(AST::to_node(
-            std::make_shared<AST::Block>(std::make_shared<AST::Node::List>(), "", fn, ln)));
-        caselist->push_back(arm);
-    }
-
     // §10: a value of the register that encodes no state returns to the
     // entry state and assigns nothing else, so the arm costs the state bits
     // alone. It exists only when the encoding leaves such a value: a case
     // that names every value keeps none.
-    if(width >= 32 || nstates < (std::size_t{1} << width)) {
+    if(width >= 32 || states.size() < (std::size_t{1} << width)) {
         const auto &recover = std::make_shared<AST::Node::List>();
         recover->push_back(
-            AST::to_node(make_state_assign(state_reg, state_names[entry_next], fn, ln)));
+            AST::to_node(make_state_assign(state_reg, states[machine.entry].name, fn, ln)));
         auto arm = std::make_shared<AST::Case>(fn, ln);
         arm->set_statement(AST::to_node(std::make_shared<AST::Block>(recover, "", fn, ln)));
         caselist->push_back(arm);
@@ -826,86 +810,90 @@ AST::Node::ListPtr ImplicitFsmElaboration::emit(
     always->set_statement(AST::to_node(guard));
     result->push_back(AST::to_node(always));
 
-    // §10.2: record what the source does not state, for the state map and
-    // the graphviz view — encoding, naming, the reset contract, and the
-    // transition structure over the resolved names.
     if(m_report) {
-        FsmReport::Process process;
-        process.module_name = module->get_name();
-        process.state_variable = state_reg;
-        process.width = width;
-        process.encoding =
-            m_proc.encoding == Encoding::ONE_HOT
-                ? "one_hot"
-                : (m_proc.encoding == Encoding::GRAY
-                       ? "gray"
-                       : (m_proc.encoding == Encoding::OUTPUT ? "output" : "binary"));
-        process.entry = state_names[entry_next];
-        process.has_hold = hold_needed;
-        process.reset_signal = reset_name;
-        process.reset_active_level = active_low ? 0 : 1;
-        process.reset_kind = m_proc.async_reset ? "async" : "sync";
-        for(const auto &stmt : *init_stmts) {
-            if(stmt->is_node_type(AST::NodeType::NonblockingSubstitution)) {
-                process.reset_registers.push_back(
-                    nba_target(AST::cast_to<AST::NonblockingSubstitution>(stmt)));
-            }
-        }
-        process.reset_registers.push_back(state_reg);
-        for(std::size_t i = 0; i < nstates; ++i) {
-            FsmReport::State entry_state;
-            entry_state.name = state_names[i];
-            entry_state.value = encode(i);
-            entry_state.line = i < states.size() ? states[i].wait->get_line() : ln;
-            process.states.push_back(entry_state);
-        }
-        Generators::VerilogGenerator renderer;
-        for(const auto &elt : m_proc.decoded) {
-            FsmReport::Decode decode;
-            decode.signal = elt.first;
-            for(std::size_t i = 0; i < m_proc.decode_arms.size(); ++i) {
-                const auto &arm = m_proc.decode_arms[i].find(elt.first);
-                if(arm == m_proc.decode_arms[i].end()) {
-                    continue;
-                }
-                std::string text;
-                const auto &chain = arm->second;
-                for(std::size_t leg = 0; leg < chain.size(); ++leg) {
-                    if(chain[leg].first && leg + 1 < chain.size()) {
-                        text += renderer.render(chain[leg].first) + " ?";
-                        text += renderer.render(chain[leg].second) + " :";
-                    } else {
-                        text += renderer.render(chain[leg].second);
-                    }
-                }
-                decode.values.push_back({state_names[i], text});
-            }
-            process.decodes.push_back(decode);
-        }
-        for(std::size_t i = 0; i < states.size(); ++i) {
-            for(const auto &transition : states[i].out) {
-                FsmReport::Transition edge;
-                edge.from = state_names[i];
-                edge.to = state_names[transition.next];
-                if(transition.guard) {
-                    edge.guard = renderer.render(transition.guard);
-                }
-                std::vector<std::string> updates;
-                for(const auto &stmt : *transition.action) {
-                    auto text = renderer.render(stmt);
-                    while(!text.empty() && (text.back() == ';' || std::isspace(text.back()))) {
-                        text.pop_back();
-                    }
-                    updates.push_back(text);
-                }
-                edge.action = Misc::StringUtils::join("; ", updates);
-                process.transitions.push_back(edge);
-            }
-        }
-        m_report->processes.push_back(process);
+        report_machine(module, state_reg, reset_name, active_low, machine);
     }
-
     return result;
+}
+
+void ImplicitFsmElaboration::report_machine(const AST::Module::Ptr &module,
+                                            const std::string &state_reg,
+                                            const std::string &reset_name, bool active_low,
+                                            const FsmMachine &machine) const
+{
+    FsmReport::Process process;
+    process.module_name = module->get_name();
+    process.state_variable = state_reg;
+    process.width = machine.width;
+    process.encoding = m_proc.encoding == Encoding::ONE_HOT
+                           ? "one_hot"
+                           : (m_proc.encoding == Encoding::GRAY
+                                  ? "gray"
+                                  : (m_proc.encoding == Encoding::OUTPUT ? "output" : "binary"));
+    process.entry = machine.states[machine.entry].name;
+    process.reset_signal = reset_name;
+    process.reset_active_level = active_low ? 0 : 1;
+    process.reset_kind = m_proc.async_reset ? "async" : "sync";
+    for(const auto &stmt : *machine.init) {
+        if(stmt->is_node_type(AST::NodeType::NonblockingSubstitution)) {
+            process.reset_registers.push_back(
+                nba_target(AST::cast_to<AST::NonblockingSubstitution>(stmt)));
+        }
+    }
+    process.reset_registers.push_back(state_reg);
+    for(const auto &state : machine.states) {
+        FsmReport::State entry_state;
+        entry_state.name = state.name;
+        entry_state.value = state.value;
+        entry_state.line = state.cut_points.empty() ? module->get_line()
+                                                    : state.cut_points.front().wait->get_line();
+        process.has_hold |= state.hold;
+        process.states.push_back(entry_state);
+    }
+    Generators::VerilogGenerator renderer;
+    for(const auto &elt : m_proc.decoded) {
+        FsmReport::Decode decode;
+        decode.signal = elt.first;
+        for(const auto &state : machine.states) {
+            const auto &arm = state.decode.find(elt.first);
+            if(arm == state.decode.end()) {
+                continue;
+            }
+            std::string text;
+            const auto &chain = arm->second;
+            for(std::size_t leg = 0; leg < chain.size(); ++leg) {
+                if(chain[leg].first && leg + 1 < chain.size()) {
+                    text += renderer.render(chain[leg].first) + " ?";
+                    text += renderer.render(chain[leg].second) + " :";
+                } else {
+                    text += renderer.render(chain[leg].second);
+                }
+            }
+            decode.values.push_back({state.name, text});
+        }
+        process.decodes.push_back(decode);
+    }
+    for(const auto &state : machine.states) {
+        for(const auto &transition : state.out) {
+            FsmReport::Transition edge;
+            edge.from = state.name;
+            edge.to = machine.states[transition.next].name;
+            if(transition.guard) {
+                edge.guard = renderer.render(transition.guard);
+            }
+            std::vector<std::string> updates;
+            for(const auto &stmt : *transition.action) {
+                auto text = renderer.render(stmt);
+                while(!text.empty() && (text.back() == ';' || std::isspace(text.back()))) {
+                    text.pop_back();
+                }
+                updates.push_back(text);
+            }
+            edge.action = Misc::StringUtils::join("; ", updates);
+            process.transitions.push_back(edge);
+        }
+    }
+    m_report->processes.push_back(process);
 }
 
 } // namespace Transformations
