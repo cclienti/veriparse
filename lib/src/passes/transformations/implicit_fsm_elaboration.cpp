@@ -9,6 +9,7 @@
 #include <veriparse/passes/transformations/loop_unrolling.hpp>
 #include <veriparse/passes/transformations/scope_resolution.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
+#include <veriparse/passes/transformations/param_value.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/misc/string_utils.hpp>
@@ -1145,9 +1146,29 @@ int ImplicitFsmElaboration::process_blocking(const AST::Var::Ptr &decl, const st
                                              const AST::Node::Ptr &rhs, Env &env,
                                              const std::string &fn, int ln)
 {
-    const auto &value = clone_subst(rhs, env);
+    AST::Node::Ptr value = clone_subst(rhs, env);
     if(check_temp_reads(value, env)) {
         return 1;
+    }
+    // A real has no width for a wire to have: its value is a constant,
+    // which stands where the temporary is read.
+    if(ParamValue::is_real(decl->get_type())) {
+        const AST::Node::Ptr constant =
+            ParamValue::as_real(ExpressionEvaluation().evaluate_node(value));
+        if(!constant || !constant->is_node_type(AST::NodeType::FloatConst)) {
+            LOG_ERROR_FL(fn, ln)
+                << "'" << target
+                << "' is a real assigned a value that is not constant: there is no hardware "
+                << "for a real computed at run time";
+            return 1;
+        }
+        env[target] = constant;
+        return 0;
+    }
+    // In any other temporary, a real constant is rounded (IEEE §6.12.1).
+    const AST::Node::Ptr real = ExpressionEvaluation().evaluate_node(value);
+    if(real && real->is_node_type(AST::NodeType::FloatConst)) {
+        value = ParamValue::as_integral(real);
     }
     // §6.1: a constant folds inline, truncated to the declared width at
     // substitution time — the one value that never earns a wire. Signed

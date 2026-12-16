@@ -84,6 +84,7 @@ private:
     };
     static AST::Node::Ptr constant_as_formal(const AST::Node::Ptr &actual,
                                              const AST::DataType::Ptr &type);
+    int refuse_real_capture(const FormalContext &ctx);
     int lower_input_formal(FormalContext &ctx);
     int lower_copyout_formal(FormalContext &ctx);
     int lower_ref_formal(FormalContext &ctx);

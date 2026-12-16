@@ -486,6 +486,19 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_types0) { TEST_CORE_SV; }
 // Another read of a local in a type has nothing to stand for it.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_types_err0) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_types_err1) { TEST_ERROR_SV; }
+
+// A real temporary or formal holds a constant, and what reads it is computed
+// on reals (IEEE 1800-2017 §6.12.1).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_real0) { TEST_CORE_SV; }
+// Such a constant is rounded by the integers it is assigned to: the formals
+// of a nested task, one of them a count, and a temporary.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_real1) { TEST_CORE_SV; }
+// A value known at run time only: in a temporary, an input formal and an
+// inout one.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_real_err0) { TEST_ERROR_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_real_err1) { TEST_ERROR_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_real_err2) { TEST_ERROR_SV; }
+
 // The wrap-around temptation: a temporary declared in a loop body whose
 // wait sits between the end-of-lap '=' and the next lap's read. The
 // declaring scope spans the cut point, so the declaration itself is the
