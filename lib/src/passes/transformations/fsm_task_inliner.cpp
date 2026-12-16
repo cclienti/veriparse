@@ -529,6 +529,19 @@ AST::Node::Ptr FsmTaskInliner::constant_as_formal(const AST::Node::Ptr &actual,
     return literal || value->is_node_category(AST::NodeType::Constant) ? value : nullptr;
 }
 
+/// A real formal captures no value at run time: the readers of the capture
+/// would take the actual at its own type, and a real has no hardware.
+int FsmTaskInliner::refuse_real_capture(const FormalContext &ctx)
+{
+    if(!ParamValue::is_real(ctx.formal->get_type())) {
+        return 0;
+    }
+    LOG_ERROR_N(ctx.call) << "task '" << ctx.task_name << "': the actual for the real '"
+                          << ctx.fname << "' must be a constant, and the task must not assign it "
+                          << "with '<=': there is no hardware for a real computed at run time";
+    return 1;
+}
+
 /// An input formal (§13.3 copy-in): a '='-written one is a §6.1
 /// temporary seeded from the actual; a constant actual substitutes
 /// unless anything — the body or a nested copy-out — writes the formal,
@@ -560,6 +573,9 @@ int FsmTaskInliner::lower_input_formal(FormalContext &ctx)
             (*ctx.subst)[ctx.fname] = value;
             return 0;
         }
+    }
+    if(refuse_real_capture(ctx)) {
+        return 1;
     }
     hoist_declaration(ctx.rname, AST::to_node(ctx.formal->get_type()), fn, ln);
     ctx.head->push_back(make_induced_marker(make_nba(ctx.rname, ctx.actual, fn, ln), true, fn, ln));
@@ -607,6 +623,9 @@ int FsmTaskInliner::lower_copyout_formal(FormalContext &ctx)
             ctx.check_read_first->push_back(ctx.rname);
         }
     } else {
+        if(is_inout && refuse_real_capture(ctx)) {
+            return 1;
+        }
         hoist_declaration(ctx.rname, AST::to_node(ctx.formal->get_type()), fn, ln);
         if(is_inout) {
             ctx.head->push_back(
