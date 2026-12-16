@@ -5,6 +5,7 @@
 
 #include <veriparse/AST/nodes.hpp>
 #include <veriparse/passes/transformations/fsm_machine.hpp>
+#include <veriparse/passes/transformations/fsm_transform.hpp>
 #include <veriparse/passes/transformations/transformation_base.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/passes/analysis/unique_declaration.hpp>
@@ -110,8 +111,9 @@ public:
 
     ImplicitFsmElaboration() = default;
     explicit ImplicitFsmElaboration(FsmReport *report,
-                                    const Analysis::Module::ModulesMap *modules = nullptr)
-        : m_report(report), m_modules(modules)
+                                    const Analysis::Module::ModulesMap *modules = nullptr,
+                                    const FsmOptions &options = {})
+        : m_report(report), m_modules(modules), m_options(options)
     {
     }
 
@@ -424,6 +426,9 @@ private:
     /// check. Null — or an instantiated module missing from the map, a
     /// black box — skips that instance.
     const Analysis::Module::ModulesMap *m_modules = nullptr;
+
+    /// Which of the optional machine transformations run (§10.4).
+    FsmOptions m_options;
 };
 
 } // namespace Transformations

@@ -908,3 +908,6 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_decode_read0) { TEST_CORE_
 // An assignment pattern as that value: the readers take a wire of the
 // output's type (IEEE 1800-2017 §10.9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_decode_read1) { TEST_CORE_SV; }
+
+// The waits after a forever nothing breaks out of give no state (§10.4).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_unreachable0) { TEST_CORE_SV; }

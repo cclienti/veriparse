@@ -48,18 +48,20 @@ struct FsmMachine
     /// entry is the else.
     using DecodeArm = std::vector<std::pair<AST::Node::Ptr, AST::Node::Ptr>>;
 
-    /// A wait of the process, and the §10.1 label composition in force
-    /// there — empty when no label names it.
+    /// A wait of the process, its rank in source order, and the §10.1
+    /// label composition in force there — empty when no label names it.
     struct CutPoint
     {
+        std::size_t index = 0;
         AST::EventStatement::Ptr wait;
         std::string stem;
     };
 
     struct State
     {
-        /// In enumeration order, first match wins. A state with none stays
-        /// put: the hold state, or a state no path reaches.
+        /// In enumeration order, first match wins. Only the hold state has
+        /// none, and stays put — and, until the first transformation, a
+        /// state no path reaches.
         std::vector<Transition> out;
         /// The cut points this state stands for, in source order. Empty
         /// for the hold state, which no wait opens.
@@ -93,6 +95,37 @@ struct FsmMachine
     /// output encoding: known once the encoding is assigned.
     unsigned int width = 0;
     std::vector<OutputSlice> output_slices;
+
+    /// How many cut points the process has, and the ones of the removed
+    /// states.
+    std::size_t cut_point_count = 0;
+    std::vector<CutPoint> removed;
+
+    /// The primitives a transformation changes the states with. A state
+    /// index names a position: removing a state renumbers the ones after
+    /// it, so a step removing several goes from the last to the first.
+
+    /// Every transition entering @p from, the reset branch included,
+    /// enters @p to.
+    void redirect(std::size_t from, std::size_t to);
+
+    /// Fold state @p gone into @p kept: what entered it enters @p kept,
+    /// which now stands for its cut points too.
+    void merge(std::size_t kept, std::size_t gone);
+
+    /// Remove a state nothing enters.
+    void remove(std::size_t gone);
+
+    /// Whether the reset branch leads to each state.
+    std::vector<bool> reachable() const;
+
+    /// What every transformation must leave true: every target exists,
+    /// every state is reachable, only the hold state has no transition,
+    /// all transitions of a state but the last are guarded, every state
+    /// has an arm for every decoded output, and each of the process's
+    /// cut points is in one place.
+    /// @return the first violation, empty when there is none
+    std::string check() const;
 };
 
 } // namespace Transformations

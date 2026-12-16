@@ -370,24 +370,9 @@ int ImplicitFsmElaboration::encode_outputs(FsmMachine &machine) const
     // integer's width, whatever the platform's long is — the one cap
     // that matters is checked before anything converts.
     std::vector<mpz_class> vectors(states.size(), mpz_class(0));
-    std::vector<bool> unreachable(states.size(), false);
     for(std::size_t state = 0; state < states.size(); ++state) {
-        // A state no path reaches — a constant-zero repeat's body —
-        // has no arrival values: it takes the entry vector below,
-        // like the always_comb's default arm would have served it.
-        if(states[state].decode.empty()) {
-            unreachable[state] = true;
-            continue;
-        }
         for(const auto &slice : machine.output_slices) {
-            const auto &arm = states[state].decode.find(slice.name);
-            if(arm == states[state].decode.end()) {
-                LOG_ERROR_N(m_proc.pragmalist)
-                    << "output encoding: no decode value for '" << slice.name
-                    << "' in a state — please report this input";
-                return 1;
-            }
-            const auto &chain = arm->second;
+            const auto &chain = states[state].decode.at(slice.name);
             if(chain.size() != 1 || chain.front().first) {
                 LOG_ERROR_N(chain.front().second)
                     << "output encoding: decoded output '" << slice.name
@@ -415,11 +400,6 @@ int ImplicitFsmElaboration::encode_outputs(FsmMachine &machine) const
             const mpz_class modulus = mpz_class(1) << width;
             const mpz_class masked = ((folded % modulus) + modulus) % modulus;
             vectors[state] |= masked << slice.lsb;
-        }
-    }
-    for(std::size_t state = 0; state < vectors.size(); ++state) {
-        if(unreachable[state]) {
-            vectors[state] = vectors[machine.entry];
         }
     }
     std::map<mpz_class, unsigned int> multiplicity;
@@ -462,9 +442,6 @@ AST::Node::Ptr ImplicitFsmElaboration::emit_decode(const FsmMachine &machine,
 
     const auto &caselist = std::make_shared<AST::Case::List>();
     for(const auto &state : machine.states) {
-        if(state.decode.empty()) {
-            continue;
-        }
         const auto &stmts = std::make_shared<AST::Node::List>();
         for(const auto &elt : state.decode) {
             const auto &chain = elt.second;
@@ -713,8 +690,7 @@ ImplicitFsmElaboration::emit(const AST::Module::Ptr &module, const AST::Sens::Pt
             return AST::to_node(std::make_shared<AST::Block>(leg_stmts, "", fn, ln));
         };
 
-        // The hold state stays put: an empty arm. So does a state no path
-        // reaches, a constant-zero repeat's body.
+        // The hold state stays put: an empty arm.
         if(out.empty()) {
             const auto &conds = std::make_shared<AST::Node::List>();
             conds->push_back(AST::to_node(make_id(state.name, fn, ln)));

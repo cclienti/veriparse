@@ -1679,7 +1679,7 @@ int ImplicitFsmElaboration::compile_process(const AST::Module::Ptr &module,
     FsmMachine machine;
     for(const auto &wait : waits) {
         State state;
-        state.cut_points.push_back({wait, ""});
+        state.cut_points.push_back({machine.cut_point_count++, wait, ""});
         machine.states.push_back(state);
     }
     std::vector<Transition> entry;
@@ -1731,6 +1731,10 @@ int ImplicitFsmElaboration::compile_process(const AST::Module::Ptr &module,
     }
 
     if(build_decode(machine, entry)) {
+        return 1;
+    }
+
+    if(run_fsm_pipeline(make_fsm_pipeline(m_options), machine, AST::to_node(initial))) {
         return 1;
     }
 
