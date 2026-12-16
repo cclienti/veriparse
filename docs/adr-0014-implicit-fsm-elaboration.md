@@ -2234,6 +2234,147 @@ Two further interactions to **verify in phase 2 rather than assume**:
 If either mishandles a body containing an `EventStatement`, the fix belongs
 in that pass with its own test.
 
+### 10.4 Machine transformations
+
+§4 gives one state per cut point, and until here the pass emitted exactly
+that machine. The cut points are the author's, but the *states* need not
+be: `@(posedge clk); while (!beat) @(posedge clk);` — wait at least one
+edge, then until a condition — cuts twice and yields two states that do
+the same thing, each leaving on `beat` and waiting otherwise. Measured on
+a TCP header parser with 28 such waits: 56 states, 1,564 lowered lines and
+373 LUT, against 28 states, 926 lines and 359 LUT for the `forever … if
+(beat) break;` spelling of the same behaviour. The author should not have
+to pick a spelling for the tool's sake.
+
+**Decision: the pass transforms the machine between the path cover and the
+emission, through one interface.** Merging those two states is the first
+transformation; §15's selector specialization is a second one already
+named. Each written inline between the walk and the emitter would redo
+the same bookkeeping — which source lines a state stands for, what its
+decoded outputs show, which states still exist — so that bookkeeping is
+built once.
+
+**The machine is a value of its own** (`FsmMachine`), produced by the walk
+and consumed by the emitter, the state map and the graphviz view alike.
+It holds what §C.3 describes and what the emitter used to derive on the
+way out:
+
+| Part | Content |
+|---|---|
+| states | per state: its transitions in first-match order (guard, actions, target), the value of each decoded output in the state (§6.2), and its **provenance** |
+| provenance | the cut points the state stands for — source lines and §10.1 label stems, in source order. One entry out of the walk; a transformation that folds states concatenates them |
+| entry | the state the reset branch enters, and the init segment |
+| hold | the state a one-shot parks in (§2): a state of the table like the others, the only one with no transition — it stays put — and no cut point, present only when a path reaches it |
+| names | each state's name (§10.1), given before the first transformation: a state that remains is called the same whatever the steps did |
+| encoding | filled last: each state's value and the register's width (§3, §6.2's `"output"` composition included) |
+
+**A transformation is a named step from a machine to a machine**
+(`FsmTransform`: a name and `run(FsmMachine &)`). The steps run in a fixed
+order, written in one place. A step never edits states by hand: it uses
+the machine's primitives, which keep the parts consistent —
+
+- `merge(a, b)`: `b`'s arrivals are redirected to `a`, `b`'s provenance
+  is appended to `a`'s, `b` is removed;
+- `remove(s)`: for a state nothing targets;
+- `redirect(from, to)`: every transition targeting `from` targets `to`.
+
+**The machine is validated after every step**, and a failure is an
+internal error naming the step, never an emitted file: every target
+exists; every state is reachable from the entry; a state with several
+transitions has a guard on all but the last (§C.3's partition); every
+state carries a value for every decoded output; no cut point appears in
+the provenance of two states, and none is lost.
+
+**What runs where.** The order is: path cover → §9's checks → §6.2's
+decode analysis → transformations → encoding → emission and reports.
+
+- *The checks run on the machine as the walk built it*, one state per cut
+  point, so every message names the author's line and nothing a
+  transformation did.
+- *§6.2's analysis runs before the transformations*: it decides the value
+  each decoded output shows in each state, which the merge below must
+  read, and its refusals — totality, stability, coherency — are about the
+  source. Its last part, composing the `"output"` encoding, moves to the
+  encoding stage: the state count is not known before.
+- *Values are assigned last*, on the states that remain.
+
+**Existing behaviour that moves under the interface**, so that it is
+stated once and no longer special-cased in the emitter:
+
+| Was | Becomes |
+|---|---|
+| a state no path reaches — a wait after a `forever` nothing breaks out of — kept as an empty `case` arm, costing encoding width | removed by the first step, `unreachable` |
+| the hold state as an index one past the table, with its own branch in the decode analysis, the naming, the emitter and the report | an ordinary state of the machine |
+| naming (§10.1) inside the emitter | done on the machine, before the transformations |
+| encoding (§3) and the `"output"` composition (§6.2) inside the emitter and the decode analysis | the encoding stage |
+| the state map and the graphviz view filled by the emitter as it goes | read from the finished machine |
+
+What does **not** move: the statement-level lowerings that run before the
+walk (`FsmTaskInliner`, `FsmLoopLowering`, `FsmAlphaRename`, §7) — they
+rewrite the process, not the machine; §9's checks; and the pruning of
+unreachable *legs* inside a decode arm, which is part of building the arm.
+
+**Step 1 — `unreachable`.** Removes every state the entry does not reach.
+
+**Step 2 — `merge-equivalent`.** Two states are **equivalent** when the
+machine cannot tell which of the two it is in:
+
+1. every decoded output has the same arm in both (§6.2): one value, or
+   the same guarded tree of values;
+2. they have the same number of transitions, and position by position
+   the same guard and the same actions;
+3. position by position, their targets are equivalent.
+
+The relation is the coarsest one satisfying the three — computed by
+partition refinement: split by (1) and by the guards and actions of (2),
+then split any class whose members disagree on the class of a target,
+until nothing splits. Each class becomes its first state in source order.
+In the example above the two states differ only in that the first targets
+the second where the second targets itself, and (3) says that is no
+difference. The waits themselves need no comparing: one process has one
+clock and one enable (§5.3).
+
+Outputs, guards and actions are compared as the text they are emitted as,
+by position, so two states found equal are the same code. This is sound
+and not complete: two states whose guards are equal as functions and written
+differently, or whose transitions come in another order, stay apart. That
+costs states, never correctness.
+
+**Why this is safe.** A state is not observable: the registers the
+process commits and its decoded outputs are, and (1)–(3) are the
+definition of two states producing the same ones forever from the same
+inputs. §11's differential cosimulation compares exactly those signals,
+against the same bench, and is unchanged. §11.1 restates the argument.
+
+**Off by default; `--fsm-merge` enables it**, on `verilower` and on
+`veriflat --fsm`, for every process of the run. Without it the machine
+keeps one state per reachable cut point: a waveform follows the source
+wait by wait, the state map names each wait, and an existing design
+lowers as it did. Merging is an optimization the user asks for, as a
+synthesizer's is. It is an option and not an attribute because it says
+nothing about the design — the same source is compared, or debugged, with
+and without it. `unreachable` always runs: it removes only what no run
+can enter.
+
+**What the author sees change under `--fsm-merge`.**
+
+- §10.1: a merged state takes the name its first cut point would have
+  had. A label whose states all merged into a state named otherwise names
+  nothing, and the state map does not list it — the case §10.1 already
+  settles for a label that folds away.
+- §10.2: the state map lists, per state, every source line it stands for
+  (`lines`), `line` staying the first.
+- A machine with mergeable states has fewer states, hence other state
+  values, than without the option.
+
+**Not covered.**
+
+| Case | Behaviour |
+|---|---|
+| States equal up to a reordering of their transitions, or up to guards equal as functions but written differently | kept apart |
+| States that differ only in a register no later state reads | kept apart: this needs liveness over the datapath, which no step computes |
+| A state merged across two labels | named by the first; the second label is absent from the state map |
+
 ## 11. Validation — differential cosimulation against the same testbench
 
 The property motivating the design is that **the input is simulable**, so
@@ -2298,6 +2439,15 @@ design.** The author writes the cut points; the pass never moves an
 operation across one. Source and generated FSMD therefore have *the same
 control structure*, and the bisimulation relation is the **identity on
 states** — by construction, not by proof.
+
+That holds for the machine the walk builds. §10.4's transformations then
+change it, and each owes its own argument, which is small because it is
+between two machines and no longer between a program and a machine:
+removing a state the entry does not reach changes no run, and
+`merge-equivalent` folds states by the very relation a bisimulation is —
+same outputs, same guards and actions, targets related. The obligation
+stays one page: identity up to the walk, then one stated relation per
+step, checked on the machine after each.
 
 **One honest gap, found by reading the sources rather than summarising
 them.** That literature defines a *computation* as a finite walk from the
@@ -2493,9 +2643,9 @@ Positioning, so that later choices can be argued against something.
 | Three-process emission (state register / next state / output decode) | one `always_ff` with a `case` (§10), plus the §6.2 `always_comb` for decoded outputs — the output-decode third, landed | v2 for the remaining split. The preferred style for synthesis and for reading, but the segment model puts the transition and the registered outputs in the same process, so the split is not the mechanical one it looks like — it needs its own decision; §6.2's stability analysis says where a self-advancing value must land when it comes |
 | `typedef enum` state emission | `localparam` only (§10) — the one form safe in-process, in any front end, and in both output modes | v2 opt-in emission style, SV output only, for the chained workflow: sound because a consumer re-parses and the ADR-0009 machinery re-resolves, and it buys native symbolic state display in any simulator. An in-process integration keeps `localparam` |
 | Call-site argument forms | positional actuals, trailing omission with defaults (§13.5.3) | the blank placeholder `t(, x)` (measured working in vsim and Verilator) and named binding `t(.n(x))` — call-grammar features |
-| `do…while` | — | unparsed; needs its own AST node and the §7 body-first rotation |
+| `do…while` | — | unparsed; needs its own AST node and the §7 body-first rotation. The spelling it would replace, `@(posedge clk); while (!c) @(posedge clk);`, costs a second state that §10.4 merges under `--fsm-merge` |
 | Counter splitting | one shared countdown per repeat-nesting **depth**, re-initialised on entry: sequential rolled `repeat` timers share their depth's register, nested ones each own their depth's (`cnt`, `cnt2`, ...), and a rolled `for` keeps its own index | further splitting (one per site) is a post-v1 optimisation, if routing says so |
-| Dispatch-idiom machine (§4) carrying two state registers — the control position plus the author's selector | correct by construction, not minimal; nothing merges them | v2 **selector specialization**: a register assigned only constant labels and read only in guards against constants (Yosys `fsm_detect`'s criterion) folds into the control state by reachable-pair splitting — statechart flattening, done reachability-driven to avoid the product blowup. Restructures control, so §11.1's identity no longer holds across it: ships off by default with a §C.6-style path-by-path check under the recorded (position, selector) → flat-state relation |
+| Dispatch-idiom machine (§4) carrying two state registers — the control position plus the author's selector | correct by construction, not minimal; nothing merges them | v2 **selector specialization**: a register assigned only constant labels and read only in guards against constants (Yosys `fsm_detect`'s criterion) folds into the control state by reachable-pair splitting — statechart flattening, done reachability-driven to avoid the product blowup. A §10.4 transformation. Restructures control, so §11.1's identity no longer holds across it: ships off by default with a §C.6-style path-by-path check under the recorded (position, selector) → flat-state relation |
 | Cross-state expression sharing (CSE over the whole process, `wire` per distinct subexpression) | §6.1's emitter materializes a `wire` only where the language forces it — unprintable selects, width-bearing declarations — and folds a value away when the machinery can; sharing and cosmetic naming are not attempted | v2, behind a process-level `veriparse_share` hint (§3: implementation-only, states are mutually exclusive so nothing contends). Shares *identical* expressions only — naming, not binding; one operator with state-muxed operands is the HLS allocation the row below refuses. Evidence first, per §3: measured cell counts, §5.3-style, before it may ever become a default |
 | Multiple clocks or mixed edges | hard error (§9) | needs a CDC model, own ADR |
 | `casex`/`casez` holding cut points, and x/z case items in a forking `case` | hard error (§9) — the fork guards are exact `==` | v2, if a design asks: wildcard-match guard expressions (`casez` semantics per item), the same if-conversion with a different comparison |
