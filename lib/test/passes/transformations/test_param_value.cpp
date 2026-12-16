@@ -288,3 +288,98 @@ TEST(PassesTransformation_ParamValue, size_cast_keeps_sign)
     EXPECT_NE(r.verilog.find("assign c = a < 8'sd5;"), std::string::npos) << r.verilog;
     EXPECT_NE(r.verilog.find("assign d = a < 8'd5;"), std::string::npos) << r.verilog;
 }
+
+// An integer value becomes a real in a parameter, a variable, a formal or a
+// function result declared real (IEEE 1800-2017 §6.12.1): what reads it
+// divides reals.
+TEST(PassesTransformation_ParamValue, integer_value_of_a_real)
+{
+    const auto r =
+        resolve("module top #(parameter real P = 3)\n"
+                "           (output logic [6:0] o, output logic [7:0] n);\n"
+                "  localparam real B = 1.5 > 1.0;\n"
+                "  localparam real C = 7 / 2;\n"
+                "  function automatic real half(input real a); half = a / 2; endfunction\n"
+                "  function automatic real local_var(input int a);\n"
+                "    shortreal t;\n"
+                "    t = a;\n"
+                "    return t / 2;\n"
+                "  endfunction\n"
+                "  function automatic real result(input int a); return a; endfunction\n"
+                "  assign o = {P / 2 == 1.5, B / 2 == 0.5, C / 2 == 1.5, half(1) == 0.5,\n"
+                "              half(1.5 > 1.0) == 0.5, local_var(1) == 0.5,\n"
+                "              result(1) / 2 == 0.5};\n"
+                "  real x;\n"
+                "  always_comb begin\n"
+                "    n = 0;\n"
+                "    for(x = 0; x < 2; x = x + 1) n = n + (x / 2 == 0.5);\n"
+                "  end\n"
+                "endmodule\n",
+                "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign o = { 1'b1, 1'b1, 1'b1, 1'b1, 1'b1, 1'b1, 1'b1 };"),
+              std::string::npos)
+        << r.verilog;
+    EXPECT_NE(r.verilog.find("n = n + 1'b0;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("n = n + 1'b1;"), std::string::npos) << r.verilog;
+}
+
+// A real read where an integer is needed is rounded (IEEE 1800-2017
+// §6.12.1): by a parameter or a system call.
+TEST(PassesTransformation_ParamValue, real_value_of_an_integer)
+{
+    const auto r = resolve("module top #(parameter real W = 4)\n"
+                           "           (input logic [7:0] a, output logic [31:0] o, p, m, s);\n"
+                           "  localparam int M = W;\n"
+                           "  localparam int N = -2.5;\n"
+                           "  localparam logic [3:0] K = W / 8 + 2;\n"
+                           "  localparam int C = $clog2(W);\n"
+                           "  assign o = {K, 4'd0};\n"
+                           "  assign p = N;\n"
+                           "  assign m = C;\n"
+                           "  assign s = a[M-1:0];\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign s = a[3:0];"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign o = { 4'd3, 4'd0 };"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign p = 32'shfffffffd;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign m = 2;"), std::string::npos) << r.verilog;
+    EXPECT_EQ(r.verilog.find(".0"), std::string::npos) << r.verilog;
+}
+
+// A real is a truth value in a condition and after `!` (IEEE 1800-2017
+// §11.4.7, §12.4), and a rounded number in a repeat count.
+TEST(PassesTransformation_ParamValue, real_condition_and_count)
+{
+    const auto r = resolve(
+        "module top #(parameter real W = 4, parameter real H = 0.4)\n"
+        "           (output logic a, b, output logic [7:0] i, w, n, s, output logic [7:0] u);\n"
+        "  function automatic int sel(input real k); if(k) sel = 1; else sel = 2; endfunction\n"
+        "  function automatic int loops(input real k);\n"
+        "    loops = 0;\n"
+        "    while(k) begin loops = loops + 1; k = k - 1; end\n"
+        "  endfunction\n"
+        "  function automatic int times(input real k);\n"
+        "    times = 0;\n"
+        "    repeat(k) times = times + 1;\n"
+        "  endfunction\n"
+        "  generate if(!W) assign a = 1; else assign a = 0; endgenerate\n"
+        "  generate if(H) assign b = 1; else assign b = 0; endgenerate\n"
+        "  assign i = sel(3);\n"
+        "  assign w = loops(3);\n"
+        "  assign n = times(2.5);\n"
+        "  assign s = H && 1'b1 ? 8'd7 : 8'd8;\n"
+        "  always_comb begin u = 0; repeat(W / 2) u = u + 1; end\n"
+        "endmodule\n",
+        "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign a = 0;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign b = 1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign i = 1;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign w = 3;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign n = 3;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign s = 8'd7;"), std::string::npos) << r.verilog;
+    EXPECT_EQ(r.verilog.find("generate"), std::string::npos) << r.verilog;
+    EXPECT_EQ(r.verilog.find("repeat(2"), std::string::npos) << r.verilog;
+}

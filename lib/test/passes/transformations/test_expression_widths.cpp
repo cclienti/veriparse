@@ -701,3 +701,22 @@ TEST(PassesTransformation_ExpressionWidths, recursive_function_fails_once)
                            "top");
     EXPECT_NE(r.verilog.find("f(40)"), std::string::npos) << r.verilog;
 }
+
+// A comparison or a logical operator gives one bit, of real operands too
+// (IEEE 1800-2017 §11.3.1): its place in a concatenation is one bit wide.
+TEST(PassesTransformation_ExpressionWidths, real_operands_give_one_bit)
+{
+    const auto r = resolve("module top(output logic [9:0] c, output logic [3:0] d);\n"
+                           "  localparam real R = 1.5;\n"
+                           "  localparam logic [3:0] L = {R > 1, 1 > R, R == 1.5, R != 1.5};\n"
+                           "  assign c = {R < 2.0, R > 2.0, R <= 1.5, R >= 1.6, R == 1.5,\n"
+                           "              R != 1.5, R && 1'b1, R && 0.0, 0.0 || R, 0.0 || 1'b0};\n"
+                           "  assign d = L;\n"
+                           "endmodule\n",
+                           "top");
+    EXPECT_NE(r.verilog.find("assign c = { 1'b1, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b1, "
+                             "1'b0 };"),
+              std::string::npos)
+        << r.verilog;
+    EXPECT_NE(r.verilog.find("assign d = 4'ha;"), std::string::npos) << r.verilog;
+}

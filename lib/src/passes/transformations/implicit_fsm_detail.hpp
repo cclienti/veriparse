@@ -5,6 +5,7 @@
 #include <veriparse/passes/transformations/implicit_fsm_elaboration.hpp>
 #include <veriparse/passes/transformations/loop_unrolling.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
+#include <veriparse/passes/transformations/param_value.hpp>
 #include <veriparse/passes/transformations/unbased_unsized.hpp>
 #include <veriparse/misc/math.hpp>
 #include <veriparse/passes/analysis/module.hpp>
@@ -497,6 +498,15 @@ inline AST::Node::Ptr converted_to(const AST::Node::Ptr &expr, std::uint64_t wid
 {
     const std::string &fn = expr->get_filename();
     const int ln = expr->get_line();
+
+    // No cast takes a real: a constant one is rounded (§6.12.1).
+    const AST::Node::Ptr real = ExpressionEvaluation().evaluate_node(expr);
+    if(real && real->is_node_type(AST::NodeType::FloatConst)) {
+        const AST::Node::Ptr rounded = ParamValue::as_integral(real);
+        if(rounded != real) {
+            return converted_to(rounded, width, is_signed, type_of);
+        }
+    }
 
     // A literal with x or z digits is kept as its text and does not fold.
     if(expr->is_node_type(AST::NodeType::IntConst)) {

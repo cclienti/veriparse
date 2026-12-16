@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/loop_unrolling.hpp>
+#include <veriparse/passes/transformations/param_value.hpp>
 #include <veriparse/passes/transformations/ast_replace.hpp>
 #include <veriparse/passes/transformations/jump_helpers.hpp>
 #include <veriparse/passes/transformations/annotate_declaration.hpp>
@@ -1004,8 +1005,8 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
 
         const std::string scope = loop_scope(repeat_node->get_statement(), repeat_node);
 
-        AST::Node::Ptr times_node =
-            ExpressionEvaluation(m_function_map).evaluate_node(repeat_node->get_times());
+        AST::Node::Ptr times_node = ParamValue::as_integral(
+            ExpressionEvaluation(m_function_map).evaluate_node(repeat_node->get_times()));
         const unsigned long cap = VariableFolding::max_unroll_iterations();
         if(times_node && times_node->is_node_type(AST::NodeType::IntConstN) &&
            AST::cast_to<AST::IntConstN>(times_node)->get_value() > mpz_class(cap)) {
@@ -1372,11 +1373,16 @@ LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Pt
     const DeclaredTypes::Type *type = (loop_identifier->get_hier() || loop_identifier->get_scope())
                                           ? nullptr
                                           : m_types.find(loop_pre_lvalue);
-    const auto assigned = [this, type](const ExpressionEvaluation::ReplaceMap &replace_map,
-                                       const AST::Node::Ptr &rvalue) {
+    const bool real = !loop_identifier->get_hier() && !loop_identifier->get_scope() &&
+                      m_types.is_real(loop_pre_lvalue);
+    const auto assigned = [this, type, real](const ExpressionEvaluation::ReplaceMap &replace_map,
+                                             const AST::Node::Ptr &rvalue) {
         ExpressionEvaluation evaluation(replace_map, m_function_map);
-        return type ? DeclaredTypes::held(evaluation.evaluate_node_at(rvalue, type->width), *type)
-                    : evaluation.evaluate_assigned(rvalue);
+        if(type) {
+            return DeclaredTypes::held(evaluation.evaluate_node_at(rvalue, type->width), *type);
+        }
+        const AST::Node::Ptr value = evaluation.evaluate_assigned(rvalue);
+        return real ? ParamValue::as_real(value) : value;
     };
 
     // `i = '0` starts at zero whatever the width of i (IEEE 1800-2017

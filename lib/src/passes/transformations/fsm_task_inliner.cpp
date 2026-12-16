@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/fsm_task_inliner.hpp>
+#include <veriparse/passes/transformations/param_value.hpp>
 #include <veriparse/passes/transformations/subroutine_port_normalizer.hpp>
 #include <veriparse/passes/transformations/unbased_unsized.hpp>
 #include "implicit_fsm_detail.hpp"
@@ -507,6 +508,12 @@ AST::Node::Ptr FsmTaskInliner::constant_as_formal(const AST::Node::Ptr &actual,
         const auto sized =
             UnbasedUnsized::sized_to(AST::cast_to<AST::UnbasedUnsizedConst>(actual), type);
         return sized && sized->is_node_category(AST::NodeType::Constant) ? sized : nullptr;
+    }
+    if(ParamValue::is_real(type)) {
+        const AST::Node::Ptr folded = ExpressionEvaluation().evaluate_node(actual);
+        const AST::Node::Ptr value = folded ? folded : actual;
+        return value->is_node_category(AST::NodeType::Constant) ? ParamValue::as_real(value)
+                                                                : nullptr;
     }
     const bool literal = actual->is_node_category(AST::NodeType::Constant);
     std::uint64_t width = 0;

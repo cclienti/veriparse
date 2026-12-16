@@ -51,17 +51,50 @@ AST::IntConstN::Ptr to_width(const mpz_class &value, std::uint64_t width, bool i
 AST::IntConstN::Ptr as_integer(const AST::IntConstN::Ptr &number, const AST::Node::Ptr &where);
 
 /**
+ * True for `real`, `shortreal` and `realtime`.
+ */
+bool is_real(const AST::DataType::Ptr &type);
+
+/**
+ * What a real variable holds once assigned @p value: an integer constant is
+ * converted to a real (IEEE 1800-2017 §6.12.1), so that an expression that
+ * reads it is computed on reals.
+ *
+ * @return @p value itself when it is no integer constant
+ */
+AST::Node::Ptr as_real(const AST::Node::Ptr &value);
+
+/**
+ * What an integer holds once assigned @p value: a real constant is rounded
+ * to the nearest integer, away from zero on a tie (IEEE 1800-2017 §6.12.1).
+ *
+ * @return @p value itself when it is no real constant or has no integer
+ * value (infinite, not a number)
+ */
+AST::Node::Ptr as_integral(const AST::Node::Ptr &value);
+
+/**
+ * What a condition or a logical operator reads of @p value: a real constant
+ * is one bit, 0 when it is 0.0 and 1 otherwise (IEEE 1800-2017 §11.4.7,
+ * §12.4).
+ *
+ * @return @p value itself when it is no real constant
+ */
+AST::Node::Ptr as_condition(const AST::Node::Ptr &value);
+
+/**
  * Give the value of @p param the type of the parameter, so that it keeps
  * that width and sign wherever the parameter is inlined:
- *  - a value that folds becomes the sized constant;
+ *  - a value that folds becomes the sized constant, or the real one for a
+ *    real parameter;
  *  - a value that does not fold yet is cast to the type, when the type is
  *    written with a SystemVerilog keyword (the cast is SystemVerilog too);
  *  - a value or a range that reads a kept parameter, with no cast to write,
  *    is left to the declaration: the parameter must stay declared;
  *  - otherwise the value is left as written, with a warning.
  *
- * An untyped parameter, an `int`/`integer` one given an unsized value, and a
- * non-integral one keep their value: it already has the type.
+ * An untyped parameter, an `int`/`integer` one given an unsized value, and one
+ * of any other type keep their value: it already has the type.
  *
  * @param kept the names of the parameters that stay declared in the module
  * @return true when the parameter must stay declared and not be inlined

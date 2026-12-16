@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/variable_folding.hpp>
+#include <veriparse/passes/transformations/param_value.hpp>
 #include <functional>
 #include <veriparse/passes/transformations/ast_replace.hpp>
 #include <veriparse/passes/transformations/jump_helpers.hpp>
@@ -108,7 +109,8 @@ bool fold_calls(const AST::Node::Ptr &node, const AST::Node::Ptr &parent,
         if(!fold_calls(cond->get_cond(), node, evaluation)) {
             return false;
         }
-        const AST::Node::Ptr selector = evaluation.evaluate_node(cond->get_cond());
+        const AST::Node::Ptr selector =
+            ParamValue::as_condition(evaluation.evaluate_node(cond->get_cond()));
         if(selector && selector->is_node_type(AST::NodeType::IntConstN)) {
             const bool first = AST::cast_to<AST::IntConstN>(selector)->get_value() != 0;
             return fold_calls(first ? cond->get_left() : cond->get_right(), node, evaluation);
@@ -196,23 +198,36 @@ int VariableFolding::run(AST::Node::Ptr node)
 {
     m_types.clear();
     m_types.collect(node);
-    if(!m_return_target.empty() && m_return_type.width != 0) {
+    if(!m_return_target.empty() && (m_return_type.width != 0 || m_return_type.is_real)) {
         m_types.set(m_return_target, m_return_type);
     }
     return process(node, nullptr);
 }
 
-const DeclaredTypes::Type *VariableFolding::written_type(const AST::Lvalue::Ptr &lvalue) const
+namespace
+{
+/// The variable of this scope an assignment writes whole, if any.
+AST::Identifier::Ptr written_variable(const AST::Lvalue::Ptr &lvalue)
 {
     const AST::Node::Ptr var = lvalue ? lvalue->get_var() : nullptr;
     if(!var || !var->is_node_type(AST::NodeType::Identifier)) {
         return nullptr;
     }
     const auto &identifier = AST::cast_to<AST::Identifier>(var);
-    if(identifier->get_hier() || identifier->get_scope()) {
-        return nullptr;
-    }
-    return m_types.find(identifier->get_name());
+    return identifier->get_hier() || identifier->get_scope() ? nullptr : identifier;
+}
+} // namespace
+
+const DeclaredTypes::Type *VariableFolding::written_type(const AST::Lvalue::Ptr &lvalue) const
+{
+    const AST::Identifier::Ptr identifier = written_variable(lvalue);
+    return identifier ? m_types.find(identifier->get_name()) : nullptr;
+}
+
+bool VariableFolding::writes_real(const AST::Lvalue::Ptr &lvalue) const
+{
+    const AST::Identifier::Ptr identifier = written_variable(lvalue);
+    return identifier && m_types.is_real(identifier->get_name());
 }
 
 int VariableFolding::process(AST::Node::Ptr node, AST::Node::Ptr parent)
@@ -358,8 +373,12 @@ int VariableFolding::execute_blocking_substitution(AST::BlockingSubstitution::Pt
 
     const std::string lvalue_str = fold_lvalue_indices(subst->get_left());
     AST::Node::Ptr written;
-    const AST::Node::Ptr const_node =
+    AST::Node::Ptr const_node =
         analyze_rvalue(subst->get_right(), written_type(subst->get_left()), &written);
+    // The statement keeps the integer constant, which its variable converts.
+    if(writes_real(subst->get_left())) {
+        const_node = ParamValue::as_real(const_node);
+    }
 
     if(const_node) {
         LOG_DEBUG_N(subst) << "evaluated to [" << lvalue_str << " = "
@@ -409,7 +428,7 @@ int VariableFolding::execute_if(AST::IfStatement::Ptr ifstmt, AST::Node::Ptr par
 {
     int ret = 0;
 
-    auto expr = analyze_expression(ifstmt->get_cond());
+    auto expr = ParamValue::as_condition(analyze_expression(ifstmt->get_cond()));
 
     if(expr && expr->is_node_type(AST::NodeType::IntConstN)) {
         ifstmt->set_cond(expr);
@@ -572,9 +591,11 @@ bool VariableFolding::loop_state_repeats(std::set<std::size_t> &seen, const AST:
 
 AST::IntConstN::Ptr VariableFolding::analyze_loop_constant(const AST::Node::Ptr &expr,
                                                            const AST::Node::Ptr &node,
-                                                           const char *what)
+                                                           const char *what, bool is_condition)
 {
-    const auto &folded = expr ? analyze_expression(expr) : nullptr;
+    const AST::Node::Ptr value = expr ? analyze_expression(expr) : nullptr;
+    const AST::Node::Ptr folded =
+        is_condition ? ParamValue::as_condition(value) : ParamValue::as_integral(value);
     if(folded && folded->is_node_type(AST::NodeType::IntConstN)) {
         return AST::cast_to<AST::IntConstN>(folded);
     }
@@ -602,8 +623,9 @@ int VariableFolding::execute_for(AST::ForStatement::Ptr node, AST::Node::Ptr par
     for(unsigned long iteration = 0;; ++iteration) {
         // The condition is tested before every iteration, including the first: a
         // zero-trip loop executes nothing.
-        const auto &cond = analyze_loop_constant(
-            node->get_cond() ? node->get_cond()->clone() : nullptr, node, "for loop condition");
+        const auto &cond =
+            analyze_loop_constant(node->get_cond() ? node->get_cond()->clone() : nullptr, node,
+                                  "for loop condition", true);
         if(!cond) {
             return ret;
         }
@@ -645,8 +667,9 @@ int VariableFolding::execute_while(AST::WhileStatement::Ptr node, AST::Node::Ptr
 
     for(unsigned long iteration = 0;; ++iteration) {
         // The condition is tested before every iteration, including the first.
-        const auto &cond = analyze_loop_constant(
-            node->get_cond() ? node->get_cond()->clone() : nullptr, node, "while loop condition");
+        const auto &cond =
+            analyze_loop_constant(node->get_cond() ? node->get_cond()->clone() : nullptr, node,
+                                  "while loop condition", true);
         if(!cond) {
             return ret;
         }
@@ -679,7 +702,7 @@ int VariableFolding::execute_repeat(AST::RepeatStatement::Ptr node, AST::Node::P
 
     // The count is folded in place, so a repeat left intact keeps the folded
     // expression.
-    const auto &times = analyze_loop_constant(node->get_times(), node, "repeat count");
+    const auto &times = analyze_loop_constant(node->get_times(), node, "repeat count", false);
     if(!times) {
         return ret;
     }

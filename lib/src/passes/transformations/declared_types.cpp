@@ -26,7 +26,8 @@ void DeclaredTypes::record(const std::string &name, const Type &type)
     const auto known = m_types.find(name);
     if(known == m_types.end()) {
         m_types.emplace(name, type);
-    } else if(known->second.width != type.width || known->second.is_signed != type.is_signed) {
+    } else if(known->second.width != type.width || known->second.is_signed != type.is_signed ||
+              known->second.is_real != type.is_real) {
         // Two declarations of one name are in two scopes: which one a
         // reference binds to is not known here.
         exclude(name);
@@ -47,12 +48,14 @@ void DeclaredTypes::collect(const AST::Node::Ptr &node)
     if(node->is_node_category(AST::NodeType::Declaration)) {
         const auto &decl = AST::cast_to<AST::Declaration>(node);
         Type type{0, false};
+        type.is_real = ParamValue::is_real(decl->get_type());
         const bool unpacked = decl->get_unpacked_dims() && !decl->get_unpacked_dims()->empty();
         if((node->is_node_category(AST::NodeType::Var) ||
             node->is_node_category(AST::NodeType::Net)) &&
            !unpacked && decl->get_type() &&
-           UnbasedUnsized::type_width(decl->get_type(), type.width, type.is_signed) &&
-           type.width != 0) {
+           (type.is_real ||
+            (UnbasedUnsized::type_width(decl->get_type(), type.width, type.is_signed) &&
+             type.width != 0))) {
             record(decl->get_name(), type);
         } else {
             exclude(decl->get_name());
@@ -91,7 +94,13 @@ void DeclaredTypes::set(const std::string &name, const Type &type)
 const DeclaredTypes::Type *DeclaredTypes::find(const std::string &name) const
 {
     const auto known = m_types.find(name);
-    return known == m_types.end() ? nullptr : &known->second;
+    return known == m_types.end() || known->second.is_real ? nullptr : &known->second;
+}
+
+bool DeclaredTypes::is_real(const std::string &name) const
+{
+    const auto known = m_types.find(name);
+    return known != m_types.end() && known->second.is_real;
 }
 
 AST::Node::Ptr DeclaredTypes::held(const AST::Node::Ptr &value, const Type &type)

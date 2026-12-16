@@ -6,6 +6,7 @@
 #include <veriparse/passes/analysis/dimensions.hpp>
 #include <veriparse/logger/logger.hpp>
 
+#include <cmath>
 #include <cstdint>
 #include <set>
 #include <string>
@@ -170,6 +171,47 @@ AST::IntConstN::Ptr as_integer(const AST::IntConstN::Ptr &number, const AST::Nod
                                             where->get_filename(), where->get_line());
 }
 
+bool is_real(const AST::DataType::Ptr &type)
+{
+    return type && (type->is_node_type(AST::NodeType::RealType) ||
+                    type->is_node_type(AST::NodeType::ShortrealType) ||
+                    type->is_node_type(AST::NodeType::RealtimeType));
+}
+
+AST::Node::Ptr as_real(const AST::Node::Ptr &value)
+{
+    if(!value || !value->is_node_type(AST::NodeType::IntConstN)) {
+        return value;
+    }
+    return std::make_shared<AST::FloatConst>(
+        AST::cast_to<AST::IntConstN>(value)->get_value().convert_to<double>(),
+        value->get_filename(), value->get_line());
+}
+
+AST::Node::Ptr as_integral(const AST::Node::Ptr &value)
+{
+    if(!value || !value->is_node_type(AST::NodeType::FloatConst)) {
+        return value;
+    }
+    const double real = AST::cast_to<AST::FloatConst>(value)->get_value();
+    if(!std::isfinite(real)) {
+        return value;
+    }
+    return as_integer(std::make_shared<AST::IntConstN>(10, -1, false, mpz_class(std::round(real)),
+                                                       value->get_filename(), value->get_line()),
+                      value);
+}
+
+AST::Node::Ptr as_condition(const AST::Node::Ptr &value)
+{
+    if(!value || !value->is_node_type(AST::NodeType::FloatConst)) {
+        return value;
+    }
+    const bool is_true = AST::cast_to<AST::FloatConst>(value)->get_value() != 0.0;
+    return std::make_shared<AST::IntConstN>(2, 1, false, mpz_class(is_true ? 1 : 0),
+                                            value->get_filename(), value->get_line());
+}
+
 bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept)
 {
     if(!param || !param->get_value() || !param->get_value()->is_node_type(AST::NodeType::Rvalue)) {
@@ -209,6 +251,15 @@ bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept)
         return false;
     }
 
+    // The value of a real parameter is self-determined, then converted.
+    if(is_real(type)) {
+        const AST::IntConstN::Ptr value = fold(var);
+        if(value) {
+            rvalue->set_var(as_real(value));
+        }
+        return false;
+    }
+
     std::uint64_t width = 0;
     std::uint64_t base_width = 0;
     bool is_signed = false;
@@ -219,7 +270,13 @@ bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept)
     // The value is assigned to the parameter: it is evaluated at the wider
     // of its own width and the parameter's.
     const bool has_width = UnbasedUnsized::type_width(type, width, is_signed);
-    const AST::IntConstN::Ptr number = fold(var, has_width ? width : 0);
+    AST::IntConstN::Ptr number = fold(var, has_width ? width : 0);
+    if(!number) {
+        const AST::Node::Ptr rounded = as_integral(ExpressionEvaluation().evaluate_node(var));
+        if(rounded && rounded->is_node_type(AST::NodeType::IntConstN)) {
+            number = AST::cast_to<AST::IntConstN>(rounded);
+        }
+    }
 
     if(number && has_width) {
         if(is_int(type) && number->get_size() < 0 && fits_int(number->get_value())) {
@@ -235,7 +292,7 @@ bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept)
 
     // The value or the range does not fold here: one of them reads a
     // parameter that is kept, or calls a function evaluated later. A
-    // literal that does not fold (x, z, a string, a real) is left to the
+    // literal that does not fold (x, z, a string) is left to the
     // declaration's own conversion rules.
     if((!number && var->is_node_category(AST::NodeType::Constant)) || is_int(type)) {
         return false;
