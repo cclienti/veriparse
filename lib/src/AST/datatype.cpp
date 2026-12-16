@@ -144,6 +144,18 @@ DataType::ListPtr DataType::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> DataType::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(0);
+    if(get_packed_dims()) {
+        for(const Dimension::Ptr &node : *get_packed_dims()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    return layout;
+}
+
 Node::ListPtr DataType::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

@@ -139,6 +139,18 @@ HierName::ListPtr HierName::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> HierName::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(0);
+    if(get_labellist()) {
+        for(const HierLabel::Ptr &node : *get_labellist()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    return layout;
+}
+
 Node::ListPtr HierName::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

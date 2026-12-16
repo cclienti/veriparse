@@ -153,6 +153,14 @@ public:
 	 * pointers.
 	 */
 	virtual Node::ListPtr get_children(void) const override;
+	{%- if flatten_inherited(inherited)['children'] or children_dict %}
+
+	/**
+	 * Return how many children each child member holds, in the order
+	 * get_children() lists them.
+	 */
+	virtual std::vector<std::size_t> get_children_layout(void) const override;
+	{%- endif %}
 
 	/**
 	 * Return a clone of the current List and of all children (recursive).

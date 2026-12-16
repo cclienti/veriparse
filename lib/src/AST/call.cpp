@@ -212,6 +212,25 @@ Call::ListPtr Call::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> Call::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(0);
+    if(get_args()) {
+        for(const Node::Ptr &node : *get_args()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    layout.push_back(0);
+    if(get_scope()) {
+        for(const ScopeName::Ptr &node : *get_scope()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    layout.push_back(get_hier() ? 1 : 0);
+    return layout;
+}
+
 Node::ListPtr Call::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

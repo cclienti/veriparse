@@ -275,6 +275,30 @@ Module::ListPtr Module::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> Module::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(0);
+    if(get_params()) {
+        for(const Declaration::Ptr &node : *get_params()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    layout.push_back(0);
+    if(get_ports()) {
+        for(const Port::Ptr &node : *get_ports()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    layout.push_back(0);
+    if(get_items()) {
+        for(const Node::Ptr &node : *get_items()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    return layout;
+}
+
 Node::ListPtr Module::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

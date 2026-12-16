@@ -107,6 +107,12 @@ public:
     virtual Node::ListPtr get_children(void) const override;
 
     /**
+     * Return how many children each child member holds, in the order
+     * get_children() lists them.
+     */
+    virtual std::vector<std::size_t> get_children_layout(void) const override;
+
+    /**
      * Return a clone of the current List and of all children (recursive).
      */
     static ListPtr clone_list(const ListPtr nodes);

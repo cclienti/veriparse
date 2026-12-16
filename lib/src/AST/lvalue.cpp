@@ -89,6 +89,13 @@ Lvalue::ListPtr Lvalue::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> Lvalue::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(get_var() ? 1 : 0);
+    return layout;
+}
+
 Node::ListPtr Lvalue::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

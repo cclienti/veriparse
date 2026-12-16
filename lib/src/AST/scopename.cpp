@@ -144,6 +144,18 @@ ScopeName::ListPtr ScopeName::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> ScopeName::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(0);
+    if(get_params()) {
+        for(const ParamArg::Ptr &node : *get_params()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    return layout;
+}
+
 Node::ListPtr ScopeName::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

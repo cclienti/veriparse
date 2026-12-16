@@ -148,6 +148,19 @@ Case::ListPtr Case::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> Case::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(0);
+    if(get_cond()) {
+        for(const Node::Ptr &node : *get_cond()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    layout.push_back(get_statement() ? 1 : 0);
+    return layout;
+}
+
 Node::ListPtr Case::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

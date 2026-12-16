@@ -204,6 +204,24 @@ Instancelist::ListPtr Instancelist::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> Instancelist::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(0);
+    if(get_parameterlist()) {
+        for(const ParamArg::Ptr &node : *get_parameterlist()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    layout.push_back(0);
+    if(get_instances()) {
+        for(const Instance::Ptr &node : *get_instances()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    return layout;
+}
+
 Node::ListPtr Instancelist::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

@@ -216,6 +216,25 @@ bool {{ class_name }}::replace(Node::Ptr node, Node::ListPtr new_nodes) {
 	return list;
 }
 
+{% if children_dict_full|length > 0 -%}
+std::vector<std::size_t> {{ class_name }}::get_children_layout(void) const {
+	std::vector<std::size_t> layout;
+	{%- for cname, ctype in children_dict_full.items() %}
+	{%- if is_type_list(ctype) %}
+	layout.push_back(0);
+	if (get_{{ cname }}()) {
+		for (const {{ get_type(get_underlying_type(ctype)) }} &node : *get_{{ cname }}()) {
+			layout.back() += node ? 1 : 0;
+		}
+	}
+	{%- else %}
+	layout.push_back(get_{{ cname }}() ? 1 : 0);
+	{%- endif %}
+	{%- endfor %}
+	return layout;
+}
+
+{% endif -%}
 Node::ListPtr {{ class_name }}::get_children(void) const {
 	Node::ListPtr list = std::make_shared<Node::List>();
 	{%- for cname, ctype in children_dict_full.items() %}

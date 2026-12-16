@@ -94,6 +94,13 @@ SigningCast::ListPtr SigningCast::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> SigningCast::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(get_expr() ? 1 : 0);
+    return layout;
+}
+
 Node::ListPtr SigningCast::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

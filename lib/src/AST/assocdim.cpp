@@ -89,6 +89,13 @@ AssocDim::ListPtr AssocDim::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> AssocDim::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(get_index_type() ? 1 : 0);
+    return layout;
+}
+
 Node::ListPtr AssocDim::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

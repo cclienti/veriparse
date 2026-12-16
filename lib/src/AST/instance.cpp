@@ -220,6 +220,25 @@ Instance::ListPtr Instance::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> Instance::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(get_array() ? 1 : 0);
+    layout.push_back(0);
+    if(get_parameterlist()) {
+        for(const ParamArg::Ptr &node : *get_parameterlist()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    layout.push_back(0);
+    if(get_portlist()) {
+        for(const PortArg::Ptr &node : *get_portlist()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    return layout;
+}
+
 Node::ListPtr Instance::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

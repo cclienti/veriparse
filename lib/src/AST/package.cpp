@@ -148,6 +148,18 @@ Package::ListPtr Package::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> Package::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(0);
+    if(get_items()) {
+        for(const Node::Ptr &node : *get_items()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    return layout;
+}
+
 Node::ListPtr Package::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

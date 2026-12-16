@@ -209,6 +209,24 @@ StructType::ListPtr StructType::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> StructType::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(0);
+    if(get_members()) {
+        for(const Member::Ptr &node : *get_members()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    layout.push_back(0);
+    if(get_packed_dims()) {
+        for(const Dimension::Ptr &node : *get_packed_dims()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    return layout;
+}
+
 Node::ListPtr StructType::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

@@ -100,6 +100,14 @@ Times::ListPtr Times::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> Times::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(get_left() ? 1 : 0);
+    layout.push_back(get_right() ? 1 : 0);
+    return layout;
+}
+
 Node::ListPtr Times::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

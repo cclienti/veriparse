@@ -108,6 +108,14 @@ Port::ListPtr Port::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> Port::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(get_decl() ? 1 : 0);
+    layout.push_back(get_expr() ? 1 : 0);
+    return layout;
+}
+
 Node::ListPtr Port::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

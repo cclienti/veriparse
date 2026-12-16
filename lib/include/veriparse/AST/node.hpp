@@ -4,6 +4,7 @@
 #define VERIPARSE_AST_NODE
 
 #include <string>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <list>
@@ -133,6 +134,13 @@ public:
      * Return a list of all children nodes.
      */
     virtual ListPtr get_children(void) const;
+
+    /**
+     * Return how many children each child member holds, in the order
+     * get_children() lists them. That list leaves out the absent ones, so
+     * it alone does not tell `if(c) s;` from `if(c) ; else s;`.
+     */
+    virtual std::vector<std::size_t> get_children_layout(void) const;
 
     /**
      * Return true if the current node or its children (and

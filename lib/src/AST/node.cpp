@@ -107,6 +107,13 @@ bool Node::is_equal(const Node &node, bool full_check) const
         }
     }
 
+    // The children below are compared as one list, which does not say what
+    // each of them is to its parent.
+    if(node.get_children_layout() != get_children_layout()) {
+        LOG_DEBUG << "Node::is_equal: the children are not held by the same members";
+        return false;
+    }
+
     // Check list content
     Node::ListPtr node_children1 = node.get_children();
     Node::ListPtr node_children2 = get_children();
@@ -177,6 +184,8 @@ bool Node::is_not_equal(const Ptr node, bool full_check) const
 }
 
 Node::ListPtr Node::get_children(void) const { return std::make_shared<Node::List>(); }
+
+std::vector<std::size_t> Node::get_children_layout(void) const { return {}; }
 
 Node::ListPtr Node::clone_list(const ListPtr nodes)
 {

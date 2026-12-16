@@ -119,6 +119,15 @@ ImmediateCover::ListPtr ImmediateCover::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> ImmediateCover::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(get_cond() ? 1 : 0);
+    layout.push_back(get_pass_statement() ? 1 : 0);
+    layout.push_back(get_fail_statement() ? 1 : 0);
+    return layout;
+}
+
 Node::ListPtr ImmediateCover::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

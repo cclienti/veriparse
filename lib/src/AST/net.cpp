@@ -207,6 +207,23 @@ Net::ListPtr Net::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> Net::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(get_cont_assign() ? 1 : 0);
+    layout.push_back(get_strength() ? 1 : 0);
+    layout.push_back(get_ldelay() ? 1 : 0);
+    layout.push_back(get_rdelay() ? 1 : 0);
+    layout.push_back(get_type() ? 1 : 0);
+    layout.push_back(0);
+    if(get_unpacked_dims()) {
+        for(const Dimension::Ptr &node : *get_unpacked_dims()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    return layout;
+}
+
 Node::ListPtr Net::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

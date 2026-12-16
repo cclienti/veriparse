@@ -133,6 +133,16 @@ NonblockingSubstitution::ListPtr NonblockingSubstitution::clone_list(const ListP
     return list;
 }
 
+std::vector<std::size_t> NonblockingSubstitution::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(get_left() ? 1 : 0);
+    layout.push_back(get_right() ? 1 : 0);
+    layout.push_back(get_ldelay() ? 1 : 0);
+    layout.push_back(get_rdelay() ? 1 : 0);
+    return layout;
+}
+
 Node::ListPtr NonblockingSubstitution::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

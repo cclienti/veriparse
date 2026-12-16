@@ -89,6 +89,13 @@ Initial::ListPtr Initial::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> Initial::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(get_statement() ? 1 : 0);
+    return layout;
+}
+
 Node::ListPtr Initial::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

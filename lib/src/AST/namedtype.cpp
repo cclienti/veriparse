@@ -209,6 +209,24 @@ NamedType::ListPtr NamedType::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> NamedType::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(0);
+    if(get_scope()) {
+        for(const ScopeName::Ptr &node : *get_scope()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    layout.push_back(0);
+    if(get_packed_dims()) {
+        for(const Dimension::Ptr &node : *get_packed_dims()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    return layout;
+}
+
 Node::ListPtr NamedType::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

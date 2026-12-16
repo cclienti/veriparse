@@ -151,6 +151,19 @@ CasezStatement::ListPtr CasezStatement::clone_list(const ListPtr nodes)
     return list;
 }
 
+std::vector<std::size_t> CasezStatement::get_children_layout(void) const
+{
+    std::vector<std::size_t> layout;
+    layout.push_back(get_comp() ? 1 : 0);
+    layout.push_back(0);
+    if(get_caselist()) {
+        for(const Case::Ptr &node : *get_caselist()) {
+            layout.back() += node ? 1 : 0;
+        }
+    }
+    return layout;
+}
+
 Node::ListPtr CasezStatement::get_children(void) const
 {
     Node::ListPtr list = std::make_shared<Node::List>();

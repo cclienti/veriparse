@@ -48,3 +48,43 @@ TEST(NodeTest, OperatorEqualOrNot)
     ASSERT_FALSE(node1 != node2);
     ASSERT_FALSE(node1.is_not_equal(node2));
 }
+
+// The children of a node are compared with what they are to it: the same
+// statement in the other arm of an if, or the same items shared out
+// differently between two lists, is another node.
+TEST(NodeTest, EqualChildrenInOtherMembers)
+{
+    Logger::remove_all_sinks();
+    Logger::add_text_sink("NodeTest.EqualChildrenInOtherMembers.log");
+    Logger::add_stderr_sink();
+
+    const auto name_of = [](const std::string &name) {
+        auto id = std::make_shared<AST::Identifier>("test", 1);
+        id->set_name(name);
+        return AST::to_node(id);
+    };
+
+    AST::IfStatement on_true, on_false, same;
+    for(AST::IfStatement *node : {&on_true, &on_false, &same}) {
+        node->set_cond(name_of("c"));
+    }
+    on_true.set_true_statement(name_of("s"));
+    on_false.set_false_statement(name_of("s"));
+    same.set_true_statement(name_of("s"));
+    ASSERT_TRUE(on_true.is_equal(same));
+    ASSERT_FALSE(on_true.is_equal(on_false));
+    ASSERT_TRUE(on_true.is_not_equal(on_false));
+
+    const auto list_of = [&](const std::vector<std::string> &names) {
+        auto list = std::make_shared<AST::Node::List>();
+        for(const auto &name : names) {
+            list->push_back(name_of(name));
+        }
+        return list;
+    };
+    AST::Case one_label, two_labels;
+    one_label.set_cond(list_of({"a"}));
+    one_label.set_statement(name_of("b"));
+    two_labels.set_cond(list_of({"a", "b"}));
+    ASSERT_FALSE(one_label.is_equal(two_labels));
+}
