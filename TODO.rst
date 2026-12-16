@@ -121,10 +121,18 @@ Functional
    operand (``(N > 4) ? {a, 1'b0} : 5``) is not folded: a parameter or a generate condition that
    holds one is left as written (ADR-0028 §5).
 
-#. 2026-12-13: [passes] ``FsmTaskInliner`` binds the names of a default argument value in the scope
-   of the call, where IEEE 1800-2017 §13.5.3 evaluates it in the scope that declares the task:
-   ``task t(input logic [7:0] f = data)`` called from a task with a formal named ``data`` reads
-   that formal (ADR-0014 §7.4).
+#. 2026-12-16: [verilower] A ``real`` local of a marked process (``real t; t = a;``) is lowered to
+   a one-bit ``wire``, with no message, and the actual of a ``real`` formal that is not constant is
+   read at its own type (``f / 2`` divides integers). A ``real`` written at run time is not
+   synthesizable: a clear error would do (ADR-0014 §6.1, §7.4).
+
+#. 2026-12-16: [passes] ``LoopUnrolling`` and ``BranchSelection`` put the statements of an
+   iteration or of a constant branch in the block around them, and the scope of their variables is
+   lost. After ``if (1) begin logic [7:0] t; t = v; end``, a read of an outer ``t`` takes the inner
+   one, with no message in a block of a marked process. Directly in the body of a task, and
+   outside the marked processes, two such blocks, or two ``for (int i ...)``
+   loops, that declare ``t`` are refused, or leave a declaration after a statement
+   in the output, which is not legal (IEEE 1800-2017 A.6.3).
 
 #. 2026-12-13: [passes] ``ExpressionEvaluation`` folds a comparison with a real operand to a real
    ``1.0`` instead of a one-bit value (IEEE 1800-2017 §11.4.4): an integer literal passed to a

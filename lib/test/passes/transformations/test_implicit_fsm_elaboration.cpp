@@ -460,6 +460,20 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha1) { TEST_CORE_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha2) { TEST_CORE_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha3) { TEST_CORE_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha4) { TEST_CORE_SV; }
+// A task reads the module's signals, in its body and in a default argument
+// value (IEEE 1800-2017 §13.5.3), when the tasks around it have a formal or
+// a local of the same name.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha5) { TEST_CORE_SV; }
+
+// The renamed formal is followed into the types that read it, and its new
+// name is clear of the other formals.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha6) { TEST_CORE_SV; }
+
+// A local under the name of a formal or of another local of its scope is no
+// shadowing: it is refused, not renamed.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha_err2) { TEST_ERROR_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha_err3) { TEST_ERROR_SV; }
+
 // The wrap-around temptation: a temporary declared in a loop body whose
 // wait sits between the end-of-lap '=' and the next lap's read. The
 // declaring scope spans the cut point, so the declaration itself is the

@@ -851,8 +851,9 @@ AST::Node::Ptr FsmTaskInliner::expand_call(const AST::Call::Ptr &call,
         std::size_t position = 0;
         for(const auto &formal : *formals) {
             // §13.5.3: an omitted trailing actual takes the formal's default,
-            // evaluated in the declaring scope — which inlining preserves,
-            // the task's names being the module's after the splice. (A blank
+            // evaluated in the declaring scope — which inlining preserves:
+            // its names are the module's, and FsmAlphaRename clears them
+            // from the formals and locals of the tasks around. (A blank
             // mid-list placeholder is call-site grammar, not admitted yet.)
             AST::Node::Ptr actual;
             if(position < given.size()) {
@@ -896,7 +897,13 @@ AST::Node::Ptr FsmTaskInliner::expand_call(const AST::Call::Ptr &call,
             FormalContext ctx;
             ctx.call = call;
             ctx.task_name = name;
-            ctx.formal = formal;
+            // Its type may read the formals before it (`[$bits(a)-1:0] b`),
+            // as the body does.
+            ctx.formal = AST::cast_to<AST::Arg>(formal->clone());
+            if(ctx.formal->get_type() && !subst.empty()) {
+                ASTReplace::replace_identifier(AST::to_node(ctx.formal->get_type()), subst,
+                                               AST::to_node(ctx.formal));
+            }
             ctx.actual = actual;
             ctx.fname = fname;
             ctx.rname = rname;

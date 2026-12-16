@@ -420,6 +420,12 @@ if(NOT WIN32)
     add_verilower_sv_cosim(NAME task_const VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC
                            -Wno-UNUSEDSIGNAL)
 
+    # The names a task takes from the module, in its body and in a default
+    # argument value, under a formal, a local and a loop index of the
+    # calling task (ADR-0014 §7.4, IEEE 1800-2017 §13.5.3).
+    add_verilower_sv_cosim(NAME task_scope VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC
+                           -Wno-UNUSEDSIGNAL -Wno-VARHIDDEN)
+
     # The in-flattener slot (ADR-0014 §10.3): veriflat --fsm compiles one
     # marked module instantiated twice with different parameters — the
     # shape a per-module verilower run cannot compile (§15) — each

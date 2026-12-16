@@ -31,7 +31,9 @@ namespace Transformations
  * reference before the declaration keeps the outer name. In a called
  * task the locals uniquify against the formals and each other, so two
  * sibling cut-spanning statics keep two storages and a local can no
- * longer capture a formal's binding. Renaming happens only on conflict:
+ * longer capture a formal's binding; a formal or a local also gives up a
+ * name that a task called from there takes from the module, in its body
+ * or in a default argument value. Renaming happens only on conflict:
  * a conflict-free process is untouched. Alpha-conversion preserves
  * semantics by construction; unmarked processes and uncalled tasks are
  * left alone.
@@ -51,7 +53,10 @@ private:
     /// One lexical frame: original name -> the name now in force.
     using Frame = std::map<std::string, std::string>;
 
+    /// The statements of a scope of their own.
     int rename_list(const AST::Node::ListPtr &stmts, std::vector<Frame> &frames);
+    /// The statements of the innermost scope of @p frames.
+    int rename_statements(const AST::Node::ListPtr &stmts, std::vector<Frame> &frames);
     int rename_refs(const AST::Node::Ptr &node, std::vector<Frame> &frames);
     std::string fresh_name(const std::string &base);
     bool bound_in_frames(const std::string &name, const std::vector<Frame> &frames) const;
@@ -60,9 +65,11 @@ private:
     /// declarations, the outermost frame for a process's conflicts — and
     /// the deep declaration set plus every name this pass minted, for
     /// freshness. `m_module_wide` is false inside a task, whose locals
-    /// conflict only with its formals and each other (the inliner's site
-    /// prefixes keep them clear of the module).
+    /// conflict with its formals, with each other and with the names the
+    /// tasks it calls take from the module, and no other name of the
+    /// module (the inliner's site prefixes keep them clear of it).
     std::set<std::string> m_module_names;
+    std::set<std::string> m_callee_names;
     Analysis::UniqueDeclaration::IdentifierSet m_declared;
     std::set<std::string> m_used;
     /// Every declaration of the current process or task, siblings
