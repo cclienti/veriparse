@@ -434,6 +434,39 @@ if(NOT WIN32)
                            EXTRA_SOURCES
                            ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/rmii_mac_rx/cosim/rmii_mac_rx_ref.sv)
 
+    # --fsm-merge (ADR-0014 §10.4): a machine with equivalent states folded
+    # must not be told from its source. One design made of handshake waits,
+    # then benches above run again on the merged machine — forks, rolled
+    # loops, decoded outputs and the output encoding, interface calls, the
+    # protocols, and the flattener's slot.
+    add_verilower_sv_cosim(NAME merge_line TOOL_ARGS --fsm-merge)
+    foreach(_design branch_line count_line decode_line decode_enc iface_call i2c_line rs232_rx)
+        add_verilower_sv_cosim(NAME ${_design} VARIANT merge TOOL_ARGS --fsm-merge)
+    endforeach()
+    add_verilower_sv_cosim(NAME rmii_mac_rx VARIANT merge TOOL_ARGS --fsm-merge
+                           EXTRA_SOURCES
+                           ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/rmii_mac_rx/cosim/rmii_mac_rx_ref.sv)
+    add_verilower_sv_cosim(NAME fsm_flat VARIANT merge TOOL veriflat TOOL_ARGS --fsm --fsm-merge)
+
+    # The state map of a merged machine: fewer states, each listing every
+    # source line it stands for. Off by default, and refused by veriflat
+    # without --fsm, where no machine would be compiled.
+    add_test(NAME test_fsm_merge_state_map
+             COMMAND sh -c "$<TARGET_FILE:verilower> --sv -t merge_line \
+                     -o ${CMAKE_CURRENT_BINARY_DIR}/merge_off.v ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/merge_line/src/merge_line.sv \
+                     && test \"$(grep -c '\"lines\"' ${CMAKE_CURRENT_BINARY_DIR}/merge_off.v.fsm.json)\" = 15 \
+                     && $<TARGET_FILE:verilower> --sv --fsm-merge -t merge_line \
+                     -o ${CMAKE_CURRENT_BINARY_DIR}/merge_on.v ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/merge_line/src/merge_line.sv \
+                     && test \"$(grep -c '\"lines\"' ${CMAKE_CURRENT_BINARY_DIR}/merge_on.v.fsm.json)\" = 8 \
+                     && grep -q '\"line\": 23, \"lines\": \\[23, 39\\]' ${CMAKE_CURRENT_BINARY_DIR}/merge_on.v.fsm.json")
+    set_tests_properties(test_fsm_merge_state_map PROPERTIES LABELS unittest)
+    add_test(NAME test_veriflat_fsm_merge_needs_fsm
+             COMMAND sh -c "! $<TARGET_FILE:veriflat> --sv --fsm-merge -t merge_line \
+                     -o ${CMAKE_CURRENT_BINARY_DIR}/merge_flat.v --log ${CMAKE_CURRENT_BINARY_DIR}/merge_flat.log \
+                     ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/merge_line/src/merge_line.sv \
+                     && grep -q -- '--fsm-merge needs --fsm' ${CMAKE_CURRENT_BINARY_DIR}/merge_flat.log")
+    set_tests_properties(test_veriflat_fsm_merge_needs_fsm PROPERTIES LABELS unittest)
+
     # The §10.2 state map and its graphviz view on the ADR's own example:
     # the JSON carries the labelled names and the reset contract, the dot
     # marks the entry with a double circle — and keeps the edges bare of

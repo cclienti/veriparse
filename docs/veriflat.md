@@ -32,6 +32,8 @@ options:
   --fsm                      Compile (* veriparse_fsm *) processes into explicit
                              machines, each instance at its own parameters
                              (ADR-0014)
+  --fsm-merge                With --fsm, merge the equivalent states of each
+                             machine
   --suffix arg               Append to the emitted module's name, so the output
                              can sit beside its source in one testbench
   --sv                       Enable SystemVerilog mode
@@ -143,7 +145,10 @@ other declaration. The synthesizable-subset check keeps its input verdict under
 process's edge waits pass it) and runs again on the flattened output,
 as in `verilower` — so what the lowering emitted is vetted too. A
 marked module the top never instantiates is not compiled, and a
-warning names the run that would compile it.
+warning names the run that would compile it. `--fsm-merge` folds the
+equivalent states of each machine, as in
+[`verilower`](verilower.md#merging-equivalent-states----fsm-merge); it is
+an error without `--fsm`.
 
 Without `--fsm`, a marked design still flattens: the processes pass
 through as-is with their attributes intact — so a downstream `verilower`

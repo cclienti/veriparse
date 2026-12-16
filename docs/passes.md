@@ -534,6 +534,10 @@ explicit synthesizable FSM (ADR-0014). The user-facing reference is
 - Everything outside the supported subset is a hard error citing the
   governing rule (ADR-0014 §9): impure calls, multi-driver registers,
   zero-delay loops, multiple clocks, `fork`/`join`, `disable`, …
+- Between the walk and the emission the machine is a value, `FsmMachine`,
+  changed by `FsmTransform` steps and checked after each (ADR-0014 §10.4):
+  `unreachable` always, `merge-equivalent` when `FsmOptions::merge` asks
+  for it (`--fsm-merge`). A new optimization of the machine is a new step.
 - Fills an `FsmReport` (states, transitions, reset, per-process) that
   `verilower` serializes as JSON and graphviz.
 - Opt-in: only runs when enabled in `ResolveModule` — the `verilower`

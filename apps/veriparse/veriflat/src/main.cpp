@@ -70,6 +70,8 @@ static int veriflat(int argc, char *argv[])
         "fsm", boost::program_options::bool_switch(&config.fsm_elaboration),
         "Compile (* veriparse_fsm *) processes into explicit machines, each "
         "instance at its own parameters")(
+        "fsm-merge", boost::program_options::bool_switch(&config.fsm_merge),
+        "With --fsm, merge the equivalent states of each machine")(
         "suffix", boost::program_options::value<std::string>(&config.suffix)->default_value(""),
         "Append to the emitted module's name, so the output can sit beside "
         "its source in one testbench")("sv", boost::program_options::bool_switch(&config.sv_mode),
@@ -297,6 +299,11 @@ static int veriflat(int argc, char *argv[])
     // compiles it here.
     //---------------------------------------------------------
 
+    if(config.fsm_merge && !config.fsm_elaboration) {
+        LOG_ERROR << "--fsm-merge needs --fsm: no machine is compiled without it";
+        return 1;
+    }
+
     if(!config.fsm_elaboration) {
         for(const auto &elt : modules_map) {
             if(Veriparse::Passes::Analysis::Module::has_veriparse_fsm_mark(elt.second)) {
@@ -325,9 +332,11 @@ static int veriflat(int argc, char *argv[])
     // Flatten the selected module
     //---------------------------------------------------------
 
+    Veriparse::Passes::Transformations::FsmOptions fsm_options;
+    fsm_options.merge = config.fsm_merge;
     Veriparse::Passes::Transformations::ModuleFlattener flattener(
         param_args, modules_map, config.deadcode_during_flatten, interfaces_map,
-        config.fsm_elaboration);
+        config.fsm_elaboration, nullptr, fsm_options);
     if(flattener.run(module) != 0) {
         LOG_ERROR << "flattening failed";
         return 1;

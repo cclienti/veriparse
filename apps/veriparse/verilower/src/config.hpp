@@ -23,6 +23,7 @@ struct Config
     std::string state_map;      ///< §10.2 JSON path; empty: <output>.fsm.json
     std::string fsm_dot;        ///< graphviz view of the machines; empty: not written
     bool fsm_dot_values{false}; ///< label dot edges with the register updates too
+    bool fsm_merge{false};      ///< fold the equivalent states of each machine (ADR-0014 §10.4)
     bool sv_mode{false};
     std::uint64_t seed;
     std::int64_t max_unroll_iterations; ///< cap on the iterations of an unrolled loop

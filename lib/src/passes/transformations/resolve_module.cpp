@@ -44,10 +44,11 @@ ResolveModule::ResolveModule(const AST::ParamArg::ListPtr &paramlist_inst,
                              const Analysis::Module::ModulesMap &modules_map,
                              bool deadcode_elimination, bool fsm_elaboration,
                              ImplicitFsmElaboration::FsmReport *fsm_report,
-                             const Analysis::Module::InterfacesMap &interfaces_map)
+                             const Analysis::Module::InterfacesMap &interfaces_map,
+                             const FsmOptions &fsm_options)
     : m_paramlist_inst(paramlist_inst), m_modules_map(modules_map),
       m_interfaces_map(interfaces_map), m_deadcode_elimination(deadcode_elimination),
-      m_fsm_elaboration(fsm_elaboration), m_fsm_report(fsm_report)
+      m_fsm_elaboration(fsm_elaboration), m_fsm_report(fsm_report), m_fsm_options(fsm_options)
 {
 }
 
@@ -184,7 +185,7 @@ int ResolveModule::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     // declarations and flatten loops, and before the folding that cleans the
     // generated machine. Per-tool opt-in, like SynthesizableCheck.
     if(m_fsm_elaboration) {
-        if(ImplicitFsmElaboration(m_fsm_report, &m_modules_map).run(node)) {
+        if(ImplicitFsmElaboration(m_fsm_report, &m_modules_map, m_fsm_options).run(node)) {
             LOG_ERROR_N(node) << "Failed to elaborate the marked FSM processes";
             return 1;
         }

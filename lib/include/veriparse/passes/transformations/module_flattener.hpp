@@ -38,7 +38,8 @@ public:
                     bool deadcode_elimination = true,
                     const Analysis::Module::InterfacesMap &interfaces_map = {},
                     bool fsm_elaboration = false,
-                    ImplicitFsmElaboration::FsmReport *fsm_report = nullptr);
+                    ImplicitFsmElaboration::FsmReport *fsm_report = nullptr,
+                    const FsmOptions &fsm_options = {});
 
     virtual ~ModuleFlattener();
 
@@ -61,7 +62,7 @@ private:
                     std::shared_ptr<const InterfaceElaboration::Design> iface_design,
                     const Analysis::Module::InterfacesMap &interfaces_map,
                     bool deadcode_elimination, bool fsm_elaboration,
-                    ImplicitFsmElaboration::FsmReport *fsm_report);
+                    ImplicitFsmElaboration::FsmReport *fsm_report, const FsmOptions &fsm_options);
 
     /**
      * @return zero on success
@@ -129,6 +130,7 @@ private:
     const bool m_deadcode_elimination;
     const bool m_fsm_elaboration{false};
     ImplicitFsmElaboration::FsmReport *m_fsm_report{nullptr};
+    const FsmOptions m_fsm_options;
     std::map<std::string, AST::Declaration::Ptr> m_var_type_map;
     Analysis::UniqueDeclaration::IdentifierSet m_declared;
 

@@ -23,6 +23,7 @@ struct Config
     bool deadcode_at_end{false};
     bool deadcode_during_flatten{false};
     bool fsm_elaboration{false}; ///< compile (* veriparse_fsm *) processes (ADR-0014)
+    bool fsm_merge{false};       ///< fold the equivalent states of each machine (ADR-0014 §10.4)
     bool sv_mode{false};
     std::uint64_t seed;
     std::int64_t max_unroll_iterations; ///< cap on the iterations of an unrolled loop

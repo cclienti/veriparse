@@ -7,11 +7,13 @@
 #include <veriparse/logger/logger.hpp>
 
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
 using namespace Veriparse;
 using Passes::Transformations::FsmMachine;
+using Passes::Transformations::FsmMergeEquivalent;
 using Passes::Transformations::FsmOptions;
 using Passes::Transformations::FsmPipeline;
 using Passes::Transformations::FsmTransform;
@@ -139,6 +141,76 @@ TEST(PassesTransformation_FsmMachine, unreachable)
     EXPECT_EQ(2U, machine.states[1].out[1].next);
     EXPECT_EQ(2U, machine.removed.size());
     EXPECT_EQ("", machine.check());
+}
+
+// The partition is the coarsest one: two rings doing the same fold into
+// one though no state of them shares a target with its twin, and one
+// commit that differs keeps both whole.
+TEST(PassesTransformation_FsmMachine, merge_equivalent)
+{
+    // s0 forks into the rings s1-s2 and s3-s4.
+    auto rings = machine_of({{1, 3}, {2}, {1}, {4}, {3}});
+    for(const std::size_t odd : {1U, 3U}) {
+        rings.states[odd].out[0].action->push_back(name_of("act"));
+    }
+    auto different = rings;
+    FsmMergeEquivalent().run(rings);
+    EXPECT_EQ((Names{"s0", "s1", "s2"}), names_of(rings));
+    EXPECT_EQ(1U, rings.states[0].out[0].next);
+    EXPECT_EQ(1U, rings.states[0].out[1].next);
+    EXPECT_EQ(2U, rings.states[1].cut_points.size());
+    EXPECT_EQ("", rings.check());
+
+    // One commit more in s4, and s3 differs from s1 by its target alone.
+    different.states[4].out[0].action = std::make_shared<AST::Node::List>();
+    different.states[4].out[0].action->push_back(name_of("other"));
+    FsmMergeEquivalent().run(different);
+    EXPECT_EQ(5U, different.states.size());
+
+    // Two forks alike but for the guard.
+    auto guarded = machine_of({{1, 2}, {0, 3}, {0, 3}, {}});
+    auto other_guard = guarded;
+    FsmMergeEquivalent().run(guarded);
+    EXPECT_EQ(3U, guarded.states.size());
+    other_guard.states[2].out[0].guard = name_of("h");
+    FsmMergeEquivalent().run(other_guard);
+    EXPECT_EQ(4U, other_guard.states.size());
+
+    // The same texts in the same order, shared out differently between
+    // the two transitions: g0: a; b: c; and g0: a, b; c: nothing.
+    auto shared_out = machine_of({{1, 2}, {0, 3}, {0, 3}, {}});
+    auto &first = shared_out.states[1].out;
+    auto &second = shared_out.states[2].out;
+    first[0].action->push_back(name_of("a"));
+    first[1].guard = name_of("b");
+    first[1].action->push_back(name_of("c"));
+    second[0].action->push_back(name_of("a"));
+    second[0].action->push_back(name_of("b"));
+    second[1].guard = name_of("c");
+    FsmMergeEquivalent().run(shared_out);
+    EXPECT_EQ(4U, shared_out.states.size());
+}
+
+// States doing different things are told apart without comparing their
+// trees, which logs every difference: the log would grow with the square
+// of the machine.
+TEST(PassesTransformation_FsmMachine, merge_equivalent_stays_quiet)
+{
+    std::vector<std::vector<std::size_t>> ring;
+    for(std::size_t i = 0; i < 50; ++i) {
+        ring.push_back({(i + 1) % 50});
+    }
+    auto machine = machine_of(ring);
+    for(std::size_t i = 0; i < 50; ++i) {
+        machine.states[i].out[0].action->push_back(name_of("act" + std::to_string(i)));
+    }
+    auto log = std::make_shared<std::ostringstream>();
+    Logger::remove_all_sinks();
+    Logger::add_stream_sink(log);
+    FsmMergeEquivalent().run(machine);
+    Logger::remove_all_sinks();
+    EXPECT_EQ(50U, machine.states.size());
+    EXPECT_EQ("", log->str());
 }
 
 // A step that breaks the machine stops the pipeline: nothing is emitted

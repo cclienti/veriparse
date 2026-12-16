@@ -72,7 +72,12 @@ static inline std::string render_state_map(
         for(std::size_t i = 0; i < process.states.size(); ++i) {
             const auto &state = process.states[i];
             json << (i ? "," : "") << "\n        {\"name\": \"" << json_escape(state.name)
-                 << "\", \"value\": " << state.value << ", \"line\": " << state.line << "}";
+                 << "\", \"value\": " << state.value << ", \"line\": " << state.line
+                 << ", \"lines\": [";
+            for(std::size_t l = 0; l < state.lines.size(); ++l) {
+                json << (l ? ", " : "") << state.lines[l];
+            }
+            json << "]}";
         }
         json << "\n      ],\n";
         json << "      \"transitions\": [";

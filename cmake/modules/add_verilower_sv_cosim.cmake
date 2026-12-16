@@ -1,4 +1,5 @@
-# add_verilower_sv_cosim(NAME <design> [TOOL <target>] [TOOL_ARGS <arg> ...]
+# add_verilower_sv_cosim(NAME <design> [VARIANT <name>]
+#                        [TOOL <target>] [TOOL_ARGS <arg> ...]
 #                        [VERILATOR_ARGS <arg> ...] [EXTRA_SOURCES <src> ...])
 #
 # The verilower differential-bench convention: the behavioural source at
@@ -9,12 +10,15 @@
 # machine side by side. Registers test_cosim_<design>_svbench and exports
 # the lowered netlist path as <design>_LOWERED_V in the parent scope.
 #
+# VARIANT benches the same design and bench again under other TOOL_ARGS:
+# <design>_<variant> then names the test, the files and the variable.
+#
 # Requires add_sv_cosim_test.cmake and the selected tool's target.
 
 include_guard(GLOBAL)
 
 function(add_verilower_sv_cosim)
-    set(one_value_args NAME TOOL)
+    set(one_value_args NAME VARIANT TOOL)
     set(multi_value_args TOOL_ARGS VERILATOR_ARGS EXTRA_SOURCES)
     cmake_parse_arguments(AVSC "" "${one_value_args}" "${multi_value_args}" ${ARGN})
 
@@ -25,9 +29,14 @@ function(add_verilower_sv_cosim)
         set(AVSC_TOOL verilower)
     endif()
 
+    set(_id ${AVSC_NAME})
+    if(AVSC_VARIANT)
+        set(_id ${AVSC_NAME}_${AVSC_VARIANT})
+    endif()
+
     set(_src ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/${AVSC_NAME}/src/${AVSC_NAME}.sv)
     set(_tb ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/${AVSC_NAME}/cosim/tb_${AVSC_NAME}.sv)
-    set(_lowered ${CMAKE_CURRENT_BINARY_DIR}/${AVSC_NAME}_suffixed.v)
+    set(_lowered ${CMAKE_CURRENT_BINARY_DIR}/${_id}_suffixed.v)
 
     add_custom_command(
         OUTPUT ${_lowered}
@@ -36,18 +45,18 @@ function(add_verilower_sv_cosim)
                 --top-module ${AVSC_NAME}
                 --suffix _lowered
                 --output ${_lowered}
-                --log ${CMAKE_CURRENT_BINARY_DIR}/${AVSC_NAME}_suffixed.log
+                --log ${CMAKE_CURRENT_BINARY_DIR}/${_id}_suffixed.log
                 ${AVSC_TOOL_ARGS}
                 ${_src}
         DEPENDS ${AVSC_TOOL} ${_src}
-        COMMENT "${AVSC_TOOL} ${AVSC_NAME} (renamed _lowered)"
+        COMMENT "${AVSC_TOOL} ${_id} (renamed _lowered)"
         VERBATIM)
 
     add_sv_cosim_test(
-        NAME test_cosim_${AVSC_NAME}_svbench
+        NAME test_cosim_${_id}_svbench
         TOP_MODULE tb_${AVSC_NAME}
         VERILOG_SOURCES ${_src} ${_lowered} ${AVSC_EXTRA_SOURCES} ${_tb}
         VERILATOR_ARGS ${AVSC_VERILATOR_ARGS})
 
-    set(${AVSC_NAME}_LOWERED_V ${_lowered} PARENT_SCOPE)
+    set(${_id}_LOWERED_V ${_lowered} PARENT_SCOPE)
 endfunction()

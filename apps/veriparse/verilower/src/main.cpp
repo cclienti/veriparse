@@ -84,7 +84,9 @@ static int verilower(int argc, char *argv[])
         "fsm-dot", boost::program_options::value<std::string>(&config.fsm_dot),
         "Write a graphviz view of the compiled machines to FILE")(
         "fsm-dot-values", boost::program_options::bool_switch(&config.fsm_dot_values),
-        "Label the graphviz edges with the register updates too");
+        "Label the graphviz edges with the register updates too")(
+        "fsm-merge", boost::program_options::bool_switch(&config.fsm_merge),
+        "Merge the equivalent states of each machine");
 
     boost::program_options::options_description hidden("positional");
     hidden.add_options()("verilog-file",
@@ -298,8 +300,10 @@ static int verilower(int argc, char *argv[])
     //---------------------------------------------------------
 
     Veriparse::Passes::Transformations::ImplicitFsmElaboration::FsmReport fsm_report;
-    Veriparse::Passes::Transformations::ResolveModule resolver(param_args, modules_map, true, true,
-                                                               &fsm_report, interfaces_map);
+    Veriparse::Passes::Transformations::FsmOptions fsm_options;
+    fsm_options.merge = config.fsm_merge;
+    Veriparse::Passes::Transformations::ResolveModule resolver(
+        param_args, modules_map, true, true, &fsm_report, interfaces_map, fsm_options);
     if(resolver.run(module) != 0) {
         LOG_ERROR << "FSM elaboration failed";
         return 1;

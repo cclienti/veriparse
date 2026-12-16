@@ -16,7 +16,7 @@ using namespace Veriparse;
 
 static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
 
-#define TEST_CORE_SV                                                                               \
+#define TEST_CORE_SV_WITH(OPTIONS)                                                                 \
     ENABLE_LOGGER;                                                                                 \
                                                                                                    \
     Parser::Verilog verilog;                                                                       \
@@ -31,7 +31,9 @@ static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
     const auto &module = modules_map[test_name];                                                   \
                                                                                                    \
     test_helpers.render_node_to_verilog_file(module, test_string + "_before.v");                   \
-    ASSERT_EQ(0, Passes::Transformations::ImplicitFsmElaboration().run(module));                   \
+    ASSERT_EQ(                                                                                     \
+        0,                                                                                         \
+        Passes::Transformations::ImplicitFsmElaboration(nullptr, nullptr, OPTIONS).run(module));   \
     ASSERT_AST_IS_TREE(module); /* pass output must stay a proper tree */                          \
     test_helpers.render_node_to_verilog_file(module, test_string + ".v");                          \
     test_helpers.render_node_to_yaml_file(module, test_string + ".yaml");                          \
@@ -43,6 +45,11 @@ static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
     ASSERT_TRUE(module_ref != nullptr);                                                            \
                                                                                                    \
     ASSERT_TRUE(module_ref->is_equal(*module, false))
+
+#define TEST_CORE_SV TEST_CORE_SV_WITH(Passes::Transformations::FsmOptions())
+
+// The same under --fsm-merge.
+#define TEST_CORE_MERGE_SV TEST_CORE_SV_WITH(Passes::Transformations::FsmOptions{true})
 
 // Same as TEST_CORE_SV, but the source holds a package beside the module and
 // PackageInliner resolves it first — how the tools feed the pass (§26.3).
@@ -911,3 +918,11 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_decode_read1) { TEST_CORE_
 
 // The waits after a forever nothing breaks out of give no state (§10.4).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_unreachable0) { TEST_CORE_SV; }
+
+// The leading wait of a handshake and the wait of its while are one state
+// (§10.4).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_merge0) { TEST_CORE_MERGE_SV; }
+
+// States differing in a decoded output, a commit or where they lead stay
+// apart.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_merge1) { TEST_CORE_MERGE_SV; }

@@ -823,6 +823,14 @@ void ImplicitFsmElaboration::report_machine(const AST::Module::Ptr &module,
         entry_state.value = state.value;
         entry_state.line = state.cut_points.empty() ? module->get_line()
                                                     : state.cut_points.front().wait->get_line();
+        // The waits an unrolled loop replicates share one line.
+        for(const auto &cut : state.cut_points) {
+            const int line = cut.wait->get_line();
+            auto &lines = entry_state.lines;
+            if(std::find(lines.begin(), lines.end(), line) == lines.end()) {
+                lines.push_back(line);
+            }
+        }
         process.has_hold |= state.hold;
         process.states.push_back(entry_state);
     }

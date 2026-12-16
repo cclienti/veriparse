@@ -55,7 +55,7 @@ public:
  * Two states are equivalent when every decoded output has the same arm in
  * both, and their transitions agree position by position on the guard, the
  * actions and the class of the target. The partition is the coarsest such
- * one. Guards and actions compare as trees, so two states written
+ * one. All are compared as emitted, so two states written
  * differently stay apart: that costs a state, never correctness.
  */
 class FsmMergeEquivalent : public FsmTransform

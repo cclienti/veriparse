@@ -28,7 +28,8 @@ public:
                   const Analysis::Module::ModulesMap &modules_map, bool deadcode_elimination = true,
                   bool fsm_elaboration = false,
                   ImplicitFsmElaboration::FsmReport *fsm_report = nullptr,
-                  const Analysis::Module::InterfacesMap &interfaces_map = {});
+                  const Analysis::Module::InterfacesMap &interfaces_map = {},
+                  const FsmOptions &fsm_options = {});
 
     /**
      * @return the named generate blocks the last run dissolved, each with
@@ -66,6 +67,9 @@ private:
     /// §10.2: where the lowering records its state maps, null when nobody
     /// asked.
     ImplicitFsmElaboration::FsmReport *const m_fsm_report = nullptr;
+
+    /// §10.4: the optional transformations of the lowered machines.
+    const FsmOptions m_fsm_options;
 };
 
 } // namespace Transformations

@@ -76,6 +76,9 @@ public:
             std::string name;
             unsigned long value = 0;
             int line = 0;
+            /// Every source line the state stands for, the waits folded
+            /// into it included (§10.4). Empty for the hold state.
+            std::vector<int> lines;
         };
         struct Transition
         {

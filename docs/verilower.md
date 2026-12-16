@@ -144,6 +144,7 @@ options:
                             default <output>.fsm.json
   --fsm-dot arg             Write a graphviz view of the compiled machines to FILE
   --fsm-dot-values          Label the graphviz edges with the register updates too
+  --fsm-merge               Merge the equivalent states of each machine
 ```
 
 `verilower` runs the same design preamble as `veriflat` (preprocessing,
@@ -422,6 +423,9 @@ one state is a `forever` with the test after the wait:
 ```systemverilog
 forever begin @(posedge clk); if (beat) break; end  // one state
 ```
+
+Or keep the `while` and lower with `--fsm-merge`, which folds the two
+([Merging equivalent states](#merging-equivalent-states----fsm-merge)).
 
 A loop with a cut point on **every** path through its body advances the
 clock each lap. A lap that can complete with no wait (e.g. `break` skipping
@@ -706,6 +710,35 @@ warning — an inert attribute in the source would misdocument the design.
 
 ---
 
+## Merging equivalent states — `--fsm-merge`
+
+By default the machine has one state per wait a run can reach, so a
+waveform follows the source wait by wait. A wait no run reaches, after a
+`forever` nothing breaks out of, gives no state.
+
+`--fsm-merge` folds the states that do the same thing: the same decoded
+outputs, and the same guards, commits and destinations — destinations
+being the same once folded. The two waits of the handshake idiom are the
+common case:
+
+```systemverilog
+@(posedge clk); while (!beat) @(posedge clk);   // one state under --fsm-merge
+```
+
+The registers and the decoded outputs behave the same on every cycle, so
+the same testbench validates both forms. What changes is the machine:
+
+- a merged state takes the name and the place of its first wait; the other
+  states keep the names they have without the option, though not their
+  encoded values;
+- the state map lists, in `lines`, every source line the state stands for.
+
+States are compared as written: two guards equal in effect and spelled
+differently keep their states apart. The option applies to every marked
+process of the run; `veriflat` takes it too, beside `--fsm`.
+
+---
+
 ## Machine reports: state map, graphviz, waveforms
 
 Alongside the lowered RTL, `verilower` documents what it built:
@@ -713,8 +746,9 @@ Alongside the lowered RTL, `verilower` documents what it built:
 - **State map (JSON)** — always written to `<output>.fsm.json` (or
   `--state-map FILE`): per process, the state variable, width, encoding,
   entry state, the inferred reset (signal, level, kind, reset registers),
-  every state with its value and source line, and every transition with its
-  guard and action. This is the machine in machine-readable form — for
+  every state with its value and source line (`lines` when several waits
+  share it, under `--fsm-merge`), and every transition with its guard and
+  action. This is the machine in machine-readable form — for
   scripting, debug overlays, or documentation.
 
 ```json
@@ -729,7 +763,7 @@ Alongside the lowered RTL, `verilower` documents what it built:
       "reset": {"signal": "rst_n", "active_level": 0, "kind": "sync",
                 "registers": ["done", "acc", "__fsm_state"]},
       "states": [
-        {"name": "__fsm_state_0", "value": 0, "line": 8},
+        {"name": "__fsm_state_0", "value": 0, "line": 8, "lines": [8]},
         ...
       ],
       "transitions": [
