@@ -46,6 +46,15 @@ bool is_comparison(AST::NodeType type);
 bool type_width(const AST::DataType::Ptr &type, std::uint64_t &width, bool &is_signed);
 
 /**
+ * The same width as a tree: a number when it folds, an expression over the
+ * packed dimensions otherwise (`W` for `logic [W-1:0]`). The node @p where
+ * gives its location.
+ *
+ * @return nullptr for a type that has no such width
+ */
+AST::Node::Ptr width_expression(const AST::DataType::Ptr &type, const AST::Node::Ptr &where);
+
+/**
  * The sized literal of @p width bits, every bit set to the value of @p lit:
  * '0 -> W'd0, '1 -> W ones (hex when W is a multiple of 4, binary otherwise;
  * the value -1 when signed), 'x/'z -> W'bx / W'bz (a leading x or z pads to

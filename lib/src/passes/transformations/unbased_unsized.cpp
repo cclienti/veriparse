@@ -98,6 +98,35 @@ AST::Node::Ptr cast_to_width(const AST::Node::Ptr &width, const AST::Node::Ptr &
 
 } // namespace
 
+AST::Node::Ptr width_expression(const AST::DataType::Ptr &type, const AST::Node::Ptr &where)
+{
+    std::uint64_t width = 1;
+    bool is_signed = false;
+    if(type_width(type, width, is_signed)) {
+        return unsized_number(width, where);
+    }
+    if(!Analysis::Dimensions::integral_base(type, width, is_signed)) {
+        return nullptr;
+    }
+    // [W-1:0] has W bits.
+    const auto &dims = type->get_packed_dims();
+    if(width == 1 && dims && dims->size() == 1 && dims->front() &&
+       dims->front()->is_node_type(AST::NodeType::RangeDim)) {
+        const auto range = AST::cast_to<AST::RangeDim>(dims->front());
+        mpz_class right;
+        mpz_class one;
+        if(range->get_left() && range->get_left()->is_node_type(AST::NodeType::Minus) &&
+           range->get_right() && ExpressionEvaluation().evaluate_node(range->get_right(), right) &&
+           right == 0) {
+            const auto left = AST::cast_to<AST::Minus>(range->get_left());
+            if(ExpressionEvaluation().evaluate_node(left->get_right(), one) && one == 1) {
+                return left->get_left()->clone();
+            }
+        }
+    }
+    return width_expr(type, width);
+}
+
 bool contains(const AST::Node::Ptr &node)
 {
     if(!node) {

@@ -535,8 +535,8 @@ explicit synthesizable FSM (ADR-0014). The user-facing reference is
   uniform `iff` conditions → a single chip enable.
 - A structural pre-lowering runs per marked process before the walk, each
   stage its own runnable pass: `SubroutinePortNormalizer` (arguments
-  declared in a task body join its argument list), `FsmAlphaRename` (shadowed/sibling block
-  locals uniquify), `FsmTaskInliner` (a task call expands to one labelled
+  declared in a task body join its argument list), `FsmLocalTypes` (a size query
+  of a local in a type becomes the size of its declared type — ADR-0030 §5), `FsmTaskInliner` (a task call expands to one labelled
   block per call site, formals lowered per kind, cut-spanning static locals
   hoisted — ADR-0014 §7.4), `FsmLoopLowering` (rolled-loop countdowns).
 - Bounded loops arrive unrolled (`LoopUnrolling`); `(* veriparse_no_unroll *)`

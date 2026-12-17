@@ -512,6 +512,11 @@ if(NOT WIN32)
     add_verilower_sv_cosim(NAME task_scope VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC
                            -Wno-UNUSEDSIGNAL -Wno-VARHIDDEN)
 
+    # The type of a local of a task that reads an argument of the task
+    # (ADR-0030 §5, IEEE 1800-2017 §20.6.2, §20.7).
+    add_verilower_sv_cosim(NAME task_types VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC
+                           -Wno-UNUSEDSIGNAL -Wno-VARHIDDEN)
+
     # The in-flattener slot (ADR-0014 §10.3): veriflat --fsm compiles one
     # marked module instantiated twice with different parameters — the
     # shape a per-module verilower run cannot compile (§15) — each

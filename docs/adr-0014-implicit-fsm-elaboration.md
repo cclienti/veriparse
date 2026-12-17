@@ -1166,7 +1166,7 @@ Two consequences follow, and both are checks rather than conventions:
 - **What binds by identity, and what binds by spelling.** Value
   substitution — the §6.1 environment, the §13.3 copy-out forwarding —
   binds by key, so a value held for `bus.sum` reaches that member and
-  reaches no local `sum`. Renaming (`FsmAlphaRename`) stays lexical and
+  reaches no local `sum`. Renaming (`ScopeResolution`, ADR-0030) stays lexical and
   leaf-only: it must never touch a name that belongs to another scope.
 - **A hierarchical target must be a member of an interface port of this
   module.** Any other path — `u.q` into an instance, a generate scope —
@@ -1452,7 +1452,7 @@ already hold the module's task definitions.
 
 **Arguments declared in the body.** A task states its arguments in the
 list after its name or as declarations in its body (IEEE 1800-2017
-§13.3; IEEE 1364-2005 §10.2.1). The checks, `FsmAlphaRename` and the
+§13.3; IEEE 1364-2005 §10.2.1). The checks, `FsmLocalTypes` and the
 inliner read the formals from the argument list, so
 `SubroutinePortNormalizer` first moves the body declarations there, in
 their order, on every module that holds a marked process. The argument is
@@ -1619,8 +1619,8 @@ canonicalizes it after the inlining, and a genuinely non-constant
 bound keeps §8's refusal.
 
 **The rolled loops lower in their own pass, `FsmLoopLowering`** — a
-stage of the structural pre-lowering, which runs `FsmAlphaRename`
-(shadowed locals uniquify, §6.1), then `FsmTaskInliner`, then this
+stage of the structural pre-lowering, which runs `FsmLocalTypes`
+(the types of the locals read no other local, ADR-0030 §5), then `FsmTaskInliner`, then this
 pass, before the walk. A rolled `repeat (count)` becomes a countdown while
 loop: the count loads into the depth's shared register (a marked
 induced commit, captured at entry per §12.7.3), the head tests
@@ -1897,7 +1897,7 @@ unmarked column has already been misread once.
 | `casex`/`casez` in a marked process | wildcard matching is not lowered in v1 (ADR §15): the fork guard would need wildcard-match semantics, and exact `==` would silently change which arm runs | IEEE §12.5.1, ADR §15 |
 | a `case` with more than one `default` arm | the grammar admits it, IEEE allows at most one, and the guard construction has no condition to give a second one | IEEE §12.5 |
 | a case item with x/z bits, in a `case` holding cut points | plain-`case` item matching is case equality, but the fork guard is built with logical `==`, which such an item never satisfies. A cut-point-free `case` stays verbatim in its action and keeps its semantics | IEEE §12.5 |
-| a `=` temporary shadowing a module-level declaration or an enclosing temporary | `FsmAlphaRename` uniquifies it before anything binds by name — the shadowed forms compile as written; the walk's shadow check survives as an internal guard | ADR §6 |
+| a `=` temporary shadowing a module-level declaration or an enclosing temporary | `ScopeResolution` (ADR-0030 §2) uniquifies it before anything binds by name — the shadowed forms compile as written; the walk's shadow check survives as an internal guard | ADR §6 |
 | one signal taking both `=` and `<=` in the process | one signal, one discipline (§6.2): a target cannot be a register and a decoded output at once | ADR §6.2 |
 | a path between two cut points that skips a decoded output | totality (§6.2): the skip is where the source *holds* and the comb *tracks* — a rolled lap cannot re-assert, §7.3's `while` spells the per-lap form | ADR §6.2 |
 | a decoded output's value or arrival guard reading a register committed by its own arriving path | stability (§6.2): the arm re-evaluates over post-edge values where the source read entry values — the emitted decode would be off by one commit | ADR §6.2 |
@@ -2311,7 +2311,7 @@ stated once and no longer special-cased in the emitter:
 | the state map and the graphviz view filled by the emitter as it goes | read from the finished machine |
 
 What does **not** move: the statement-level lowerings that run before the
-walk (`FsmTaskInliner`, `FsmLoopLowering`, `FsmAlphaRename`, §7) — they
+walk (`FsmTaskInliner`, `FsmLoopLowering`, `FsmLocalTypes`, §7) — they
 rewrite the process, not the machine; §9's checks; and the pruning of
 unreachable *legs* inside a decode arm, which is part of building the arm.
 
@@ -2650,7 +2650,7 @@ Positioning, so that later choices can be argued against something.
 | Cross-state expression sharing (CSE over the whole process, `wire` per distinct subexpression) | §6.1's emitter materializes a `wire` only where the language forces it — unprintable selects, width-bearing declarations — and folds a value away when the machinery can; sharing and cosmetic naming are not attempted | v2, behind a process-level `veriparse_share` hint (§3: implementation-only, states are mutually exclusive so nothing contends). Shares *identical* expressions only — naming, not binding; one operator with state-muxed operands is the HLS allocation the row below refuses. Evidence first, per §3: measured cell counts, §5.3-style, before it may ever become a default |
 | Multiple clocks or mixed edges | hard error (§9) | needs a CDC model, own ADR |
 | `casex`/`casez` holding cut points, and x/z case items in a forking `case` | hard error (§9) — the fork guards are exact `==` | v2, if a design asks: wildcard-match guard expressions (`casez` semantics per item), the same if-conversion with a different comparison |
-| Temporary **shadowing** | **implemented** — `FsmAlphaRename`, the first structural pre-lowering stage: shadowed and sibling same-named block locals uniquify (`x` → `x_0`) in the marked processes and the tasks they reach, order-aware within their lexical scope, and only on conflict. The shadowed forms — module-declaration, enclosing-temporary, for-index, decoded-output, task-formal shadows, and sibling cut-spanning statics keeping two storages — compile as written (the `fsm_alpha0`–`fsm_alpha4` goldens) | — |
+| Temporary **shadowing** | **implemented** — `ScopeResolution` (ADR-0030 §2), which runs on every module before its names are replaced: shadowed and sibling same-named block locals uniquify (`x` → `x_0`), and only on conflict. The shadowed forms — module-declaration, enclosing-temporary, for-index, decoded-output, task-formal shadows, and sibling cut-spanning statics keeping two storages — compile as written (the `fsm_alpha0`–`fsm_alpha4` goldens) | — |
 | `ref` actuals that are interface **members declared as nets** | §13.5.2's net refusal is enforced for module-level actuals but cannot be decided for a member: an interface may declare either kind (§25.3) and its definition is not in this pass's hands. A net member passes through and reaches the output as a procedural assignment to a net, which the consumer refuses | the same knowledge modport direction needs — the interface definition, `InterfaceElaboration`'s (ADR-0008) — would settle both at once |
 | Virtual interfaces and modport **direction** enforcement (calling a subroutine **through** an interface port, §25.7, sat in this row until ADR-0015 closed it) | interface **ports** are supported and passed through (§6.3): members read, committed, and carried through task formals, the port kept as written. A `virtual` interface port is refused by the parser. `bus.ping()` now parses and resolves by splicing (`HierCallResolution`, ADR-0015) before this pass — its own §8 keeps `u.t()` on a module instance, local interface instances, and body closure parked. Writing a member a modport declares `input` is passed through, and the consumer refuses it with its own message (measured: Verilator, *Attempt to drive input-only modport*) | direction enforcement is a §9 row the day the modport is resolved here — it needs the interface definition in hand, which is `InterfaceElaboration`'s (ADR-0008) knowledge, not this pass's. Virtual interfaces need a dynamic-binding model and belong with that ADR |
 | `fork`/`join` — concurrent control flow inside one marked process | hard error (§9): the model rests on **one control position** — a single state register over one sequential CFG — and `fork` creates several at once. The supported spelling today is the decomposition the language already has: **two marked processes in one module**, each its own machine, rendezvousing through registers (`while (!other_done) @(posedge clk);`), the §9.2.2.4 check keeping their write sets disjoint | **parked** (2026-08-14): the cooperating-processes spelling covers the known designs, and the mechanized decomposition — one sub-machine per branch, generated done flags, the `join` as the rendezvous wait — earned no convincing motivating design. Revisit when one appears; the pre-lowering pipeline (`FsmAlphaRename` → `FsmTaskInliner` → `FsmLoopLowering`) is where it would slot |

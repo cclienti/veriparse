@@ -1,6 +1,6 @@
 # ADR-0030 — Resolve the local names before any code moves
 
-- **Status**: Accepted (2026-12-16). Steps 1 to 3 of §9 are implemented.
+- **Status**: Accepted (2026-12-16). Implemented.
 - **Date**: 2026-12-16
 - **Scope**: SystemVerilog and Verilog; every tool that runs `ResolveModule`
   (`veriflat`, `verilower`).
@@ -76,7 +76,7 @@ name is right.
   refer to them.
 - A declaration of an inner scope keeps its name when nothing else in the
   module has it. Otherwise it takes the first free one of `t_0`, `t_1`, …,
-  as `FsmAlphaRename` does today. This holds for the variables and
+  as `FsmAlphaRename` did. This holds for the variables and
   localparams of a block, the arguments and locals of a subroutine, the
   index of a `for` header and the declarations of a generate block.
 - Every reference follows: in expressions, in types and dimensions, in the
@@ -196,6 +196,14 @@ when the type is constant, and the expression of the type otherwise (`W` for
 `logic [W-1:0] a`). It is never the size of the value passed, nor the name of
 the storage. Any other read is refused with an error that names both.
 
+**As built.** `FsmLocalTypes` runs at the head of the lowering, before any
+task is expanded, on the locals of the marked processes and on the arguments
+and locals of the tasks they reach. It takes `$bits`, `$size`, `$left` and
+`$right` of a name with at most one packed dimension (`$bits` with any number
+of constant ones), and `type(a)`. In a larger operand of `$bits`, such as
+`$bits({a[1:0], b})`, each name or select is replaced by a zero of its width:
+the operand is never evaluated (§20.6.2), only its width counts.
+
 ## 6. What goes away
 
 - `FsmAlphaRename`: §2 covers shadowing, the names of two sibling blocks and
@@ -270,5 +278,6 @@ the name of the storage of a task.
 | a path into a copy of a `repeat` body | it has no name in the source, so nothing can write it |
 | a path from another module into a block inside a block (`u.o1.blk.t`) | refused, as today: `ScopeElevator` removes the inner block without a record |
 | the key of an array pattern that is a constant named as a member of some structure of the module | taken for the member: the key is not renamed with the constant |
+| another read of an argument or of a local in the type of a local of a marked process: `$high`, `$low`, `$increment`, a query with a dimension number, a name with unpacked dimensions | refused, naming both |
 | upward and `$root` references | unchanged (ADR-0025 §6) |
 | the limits of ADR-0025 §6 on a path into a generate loop | unchanged; the record of §2 is what they need |

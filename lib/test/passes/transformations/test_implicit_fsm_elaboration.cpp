@@ -6,6 +6,7 @@
 #include <veriparse/passes/transformations/hier_call_resolution.hpp>
 #include <veriparse/passes/transformations/name_resolution.hpp>
 #include <veriparse/passes/transformations/package_inliner.hpp>
+#include <veriparse/passes/transformations/scope_resolution.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/importers/yaml_importer.hpp>
 #include <veriparse/parser/verilog.hpp>
@@ -31,6 +32,7 @@ static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
     const auto &module = modules_map[test_name];                                                   \
                                                                                                    \
     test_helpers.render_node_to_verilog_file(module, test_string + "_before.v");                   \
+    ASSERT_EQ(0, Passes::Transformations::ScopeResolution().run(module));                          \
     ASSERT_EQ(                                                                                     \
         0,                                                                                         \
         Passes::Transformations::ImplicitFsmElaboration(nullptr, nullptr, OPTIONS).run(module));   \
@@ -70,6 +72,7 @@ static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
     const auto &module = modules_map[test_name];                                                   \
                                                                                                    \
     test_helpers.render_node_to_verilog_file(module, test_string + "_before.v");                   \
+    ASSERT_EQ(0, Passes::Transformations::ScopeResolution().run(module));                          \
     ASSERT_EQ(0, Passes::Transformations::ImplicitFsmElaboration().run(module));                   \
     ASSERT_AST_IS_TREE(module); /* pass output must stay a proper tree */                          \
     test_helpers.render_node_to_verilog_file(module, test_string + ".v");                          \
@@ -106,6 +109,7 @@ static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
     const auto &module = modules_map[test_name];                                                   \
                                                                                                    \
     test_helpers.render_node_to_verilog_file(module, test_string + "_before.v");                   \
+    ASSERT_EQ(0, Passes::Transformations::ScopeResolution().run(module));                          \
     ASSERT_EQ(0, Passes::Transformations::ImplicitFsmElaboration().run(module));                   \
     ASSERT_AST_IS_TREE(module); /* pass output must stay a proper tree */                          \
     test_helpers.render_node_to_verilog_file(module, test_string + ".v");                          \
@@ -140,7 +144,8 @@ static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
     ASSERT_TRUE(modules_map.count(test_name) == 1);                                                \
     const auto &module = modules_map[test_name];                                                   \
                                                                                                    \
-    ASSERT_NE(0, Passes::Transformations::ImplicitFsmElaboration().run(module))
+    ASSERT_TRUE(Passes::Transformations::ScopeResolution().run(module) != 0 ||                     \
+                Passes::Transformations::ImplicitFsmElaboration().run(module) != 0)
 
 // Same as TEST_ERROR_SV, but the pass receives the parsed modules — how
 // an instance's output-port directions become visible (§9.2.2.4).
@@ -158,6 +163,7 @@ static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
     ASSERT_TRUE(modules_map.count(test_name) == 1);                                                \
     const auto &module = modules_map[test_name];                                                   \
                                                                                                    \
+    ASSERT_EQ(0, Passes::Transformations::ScopeResolution().run(module));                          \
     ASSERT_NE(0, Passes::Transformations::ImplicitFsmElaboration(nullptr, &modules_map).run(module))
 
 #define TEST_ERROR_SV                                                                              \
@@ -174,7 +180,8 @@ static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
     ASSERT_TRUE(modules_map.count(test_name) == 1);                                                \
     const auto &module = modules_map[test_name];                                                   \
                                                                                                    \
-    ASSERT_NE(0, Passes::Transformations::ImplicitFsmElaboration().run(module))
+    ASSERT_TRUE(Passes::Transformations::ScopeResolution().run(module) != 0 ||                     \
+                Passes::Transformations::ImplicitFsmElaboration().run(module) != 0)
 
 // A straight-line one-shot: three waits become three states plus the hold
 // state a one-shot parks in; the preamble is the reset branch with the state
@@ -448,7 +455,7 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_temp_err3) { TEST_ERROR_SV
 // '=' under a branch to a temporary declared outside it: the value would
 // be conditional, which v1 does not if-convert (§6.1, §9, §C.3).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_temp_err4) { TEST_ERROR_SV; }
-// Shadowed and sibling same-named locals uniquify in FsmAlphaRename —
+// Shadowed and sibling same-named locals uniquify in ScopeResolution —
 // substitution binds by name, and renaming beats refusing legal
 // SystemVerilog (§6.1): a temporary under an enclosing temporary's name
 // (alpha0), under a module declaration's (alpha1), under a rolled for's
@@ -460,6 +467,22 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha1) { TEST_CORE_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha2) { TEST_CORE_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha3) { TEST_CORE_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha4) { TEST_CORE_SV; }
+// A formal or a local of a task under the name of a signal that a task it
+// calls reads, at any depth and in a default value (alpha5), also when the
+// new name is the one of another formal (alpha6).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha5) { TEST_CORE_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha6) { TEST_CORE_SV; }
+// A name declared twice in the body of a task, by an argument and a local or
+// by two locals (IEEE 1800-2017 §23.9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha_err2) { TEST_ERROR_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha_err3) { TEST_ERROR_SV; }
+// A type that reads the size of an argument or of a local (ADR-0030 §5): the
+// register, the temporary and the wire in the module have the number, or the
+// parameter that is kept.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_types0) { TEST_CORE_SV; }
+// Another read of a local in a type has nothing to stand for it.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_types_err0) { TEST_ERROR_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_types_err1) { TEST_ERROR_SV; }
 // The wrap-around temptation: a temporary declared in a loop body whose
 // wait sits between the end-of-lap '=' and the next lap's read. The
 // declaring scope spans the cut point, so the declaration itself is the
@@ -671,7 +694,7 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_br0) { TEST_CORE_SV; 
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_names0) { TEST_CORE_SV; }
 // A path into a task the machine took in has nothing left to read.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err21) { TEST_ERROR_SV; }
-// The alpha rename separates the task local from the const-ref formal
+// The resolution of the scopes separates the task local from the const-ref formal
 // it shadowed; the residue is this testcase's genuine §6 double commit
 // (the clean shape is the fsm_alpha4 golden).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err22) { TEST_ERROR_SV; }
