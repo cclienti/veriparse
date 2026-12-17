@@ -77,8 +77,8 @@ private:
     std::set<AST::Node::Ptr> m_localized;
 
     /// The named generate blocks dissolved so far: block name → the new
-    /// name of each declaration it held. A name dissolved more than once is
-    /// ambiguous and maps to nothing.
+    /// name of each declaration it held. The blocks of one name
+    /// share an entry, and the name is ambiguous for the other modules.
     Dissolved m_dissolved;
     std::set<std::string> m_ambiguous;
 

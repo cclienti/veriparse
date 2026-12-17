@@ -1511,7 +1511,8 @@ exactly one new general mechanism and one lifetime rule:
   locals within one segment (§6.1 temporaries) or takes none. (An
   earlier draft hoisted automatic locals per call site; the vsim
   measurement retired it — the shape it lowered does not compile in a
-  conforming simulator.) Formals follow the same law: `<=` through an
+  conforming simulator.) When the module has one of these names, the
+  storage takes the next free one (`<task>_<local>_0`, ADR-0030 §3). Formals follow the same law: `<=` through an
   `input`/`output`/`inout` formal needs a **static task**, and those
   hoist per call site as `<task>_<ordinal>_<formal>` — copy-in
   overwrites at entry before any read could tell the difference — with

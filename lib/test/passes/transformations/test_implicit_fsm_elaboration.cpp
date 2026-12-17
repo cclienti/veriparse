@@ -666,8 +666,10 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_repeat10) { TEST_CORE_SV; 
 // A capture inside a cut-point-free branch still forward-substitutes:
 // the branch's reader sees the actual, per §13.3 blocking copy-in.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_br0) { TEST_CORE_SV; }
-// An author signal colliding with a static local's hoist name is an
-// error, not a silent alias (§7.4).
+// A signal has the name the register of a static local would take: the
+// register takes the next free one (§7.4, ADR-0030 §3).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_names0) { TEST_CORE_SV; }
+// A path into a task the machine took in has nothing left to read.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err21) { TEST_ERROR_SV; }
 // The alpha rename separates the task local from the const-ref formal
 // it shadowed; the residue is this testcase's genuine §6 double commit

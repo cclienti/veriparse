@@ -115,7 +115,6 @@ legal first label (§23.8) and is followed like a block.
 | a hierarchical *call* through a block (`g.f(x)`) | unchanged (ADR-0015, ADR-0018 §3) | with generate-block subroutines |
 | a reference to a sibling block of an unrolled generate loop (`scope3.v`) | unchanged, rejected (ADR-0021 §6) | `LoopUnrolling` scope map |
 | a path through an instance into a block of its generate loop (`u.gl[1].v`) | error in `ModuleFlattener`: the name `LoopUnrolling` gave the declaration is not recorded | record the unrolled names like the instance's |
-| a named block inside an unrolled loop (`for … begin : gl always_comb begin : pb`) | the block is copied under the same name by each iteration; rejected by `OutputCheck` (ADR-0021: `block 'pb' is declared twice`), and so is a reference into it (`gl[0].pb.q`) | `LoopUnrolling`: rename the blocks of an iteration with its declarations |
 | a path from the module name into a dissolved generate block (`m.g.w`) | not rewritten by `BranchSelection`; rejected by `OutputCheck` | skip the module's own name before matching the block |
 | a path through an unnamed generate block of an instance (`u.genblk1.w`) | error in `ModuleFlattener`: the §27.6 numbering is not kept | number the unnamed blocks as §27.6 does |
 | upward and `$root` references | unchanged (ADR-0006) | — |

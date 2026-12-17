@@ -43,8 +43,9 @@ public:
     UniqueDeclaration() = delete;
 
     /**
-     * @brief collect in the identifier set all identifiers of I/O,
-     * variables, instances, tasks, funtcions, ...
+     * @brief Collect in the identifier set every name under the node,
+     * declared or only read, in all the scopes: a new declaration whose name
+     * is not in the set collides with nothing and hides nothing.
      *
      * @return zero on success
      */
@@ -66,6 +67,20 @@ public:
      */
     static std::string get_unique_identifier(const std::string &identifier_basename,
                                              IdentifierSet &id_set, std::size_t digits = 6);
+
+    /**
+     * @brief The given name when it is free, otherwise the first free one of
+     * `name_0`, `name_1`, … The set is updated with it. This is the name of a
+     * declaration that a pass copies or makes (ADR-0030 §3).
+     */
+    static std::string get_numbered_identifier(const std::string &identifier_basename,
+                                               IdentifierSet &id_set);
+
+    /**
+     * @brief The same for a declaration that cannot keep its name.
+     */
+    static std::string get_next_identifier(const std::string &identifier_basename,
+                                           IdentifierSet &id_set);
 
     /**
      * @brief Reset the random generator seed.

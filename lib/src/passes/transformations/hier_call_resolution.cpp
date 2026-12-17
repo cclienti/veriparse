@@ -7,6 +7,9 @@
 #include <veriparse/passes/transformations/splice_utils.hpp>
 #include <veriparse/logger/logger.hpp>
 
+#include <algorithm>
+#include <iterator>
+
 namespace Veriparse
 {
 namespace Passes
@@ -363,6 +366,9 @@ int HierCallResolution::splice(const AST::Module::Ptr &module, const std::string
     } else {
         AST::cast_to<AST::Function>(clone)->set_name(spliced_name);
     }
+    for(const AST::Identifier::Ptr &id : ctx.results) {
+        id->set_name(spliced_name);
+    }
 
     auto items = module->get_items();
     if(!items) {
@@ -410,6 +416,13 @@ int HierCallResolution::rewrite_body(const AST::Node::Ptr &node, RewriteScope &c
 
         const std::string &name = id->get_name();
         if(ctx.is_bound(name)) {
+            // The variable a function returns has the name of the function.
+            const bool local =
+                std::any_of(std::next(ctx.scopes.begin()), ctx.scopes.end(),
+                            [&name](const auto &scope) { return scope.count(name) != 0; });
+            if(name == ctx.sub_name && !local) {
+                ctx.results.push_back(id);
+            }
             return 0;
         }
         if(ctx.members->count(name) != 0) {
@@ -477,15 +490,31 @@ int HierCallResolution::rewrite_body(const AST::Node::Ptr &node, RewriteScope &c
         return ret;
     }
 
+    // A loop header may declare its index (IEEE 1800-2017 §12.7.1).
+    bool opened = false;
+    if(node->is_node_type(AST::NodeType::ForStatement)) {
+        const auto &loop = AST::cast_to<AST::ForStatement>(node);
+        const AST::Lvalue::Ptr index = loop->get_pre() ? loop->get_pre()->get_left() : nullptr;
+        if(loop->get_var_decl() != AST::ForStatement::Var_declEnum::NONE && index &&
+           index->get_var() && index->get_var()->is_node_type(AST::NodeType::Identifier)) {
+            ctx.scopes.push_back({AST::cast_to<AST::Identifier>(index->get_var())->get_name()});
+            opened = true;
+        }
+    }
+    int ret = 0;
     const auto &children = node->get_children();
     if(children) {
         for(const AST::Node::Ptr &child : *children) {
             if(rewrite_body(child, ctx)) {
-                return 1;
+                ret = 1;
+                break;
             }
         }
     }
-    return 0;
+    if(opened) {
+        ctx.scopes.pop_back();
+    }
+    return ret;
 }
 
 } // namespace Transformations

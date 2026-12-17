@@ -159,6 +159,12 @@ public:
     static int get_function_dictionary(const AST::Node::Ptr &node, FunctionMap &function_map);
 
     /**
+     * @brief True when the node is the attribute list that holds a
+     * `(* veriparse_fsm *)` process (ADR-0014).
+     */
+    static bool is_fsm_mark(const AST::Node::Ptr &node);
+
+    /**
      * @brief Return all functions nodes.
      */
     static AST::Function::ListPtr get_function_nodes(AST::Node::Ptr node);

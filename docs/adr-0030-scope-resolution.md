@@ -1,6 +1,6 @@
 # ADR-0030 — Resolve the local names before any code moves
 
-- **Status**: Accepted (2026-12-16), not implemented yet.
+- **Status**: Accepted (2026-12-16). Steps 1 and 2 of §9 are implemented.
 - **Date**: 2026-12-16
 - **Scope**: SystemVerilog and Verilog; every tool that runs `ResolveModule`
   (`veriflat`, `verilower`).
@@ -120,16 +120,45 @@ then `blk__x_0`.
 
 ## 3. Decision 2 — a copy gets names of its own
 
-Unique names stay so only if the passes that copy code keep them so.
-`LoopUnrolling` (`for`, and `repeat`, which renames nothing today) and
-`HierCallResolution` rename the declarations of each copy.
+Unique names stay so only if the passes that copy code keep them so. One
+function gives every fresh name, `UniqueDeclaration::get_numbered_identifier`:
+the name when the module does not have it, or the first free one of `t_0`,
+`t_1`, … A pass asks it against all the names of the module, collected when
+the pass starts. Before, each pass had its own set or none: a signal of the
+module called `t_i_0` was enough to fail.
 
-The fresh names come from one place, a set of the names used in the module,
-shared by these passes and by the lowering. `LoopUnrolling` keeps its suffix
-(`t_i_0`) when the name is free, and takes the next free one otherwise. Today
-each pass builds its own set or none: a signal of the module called `t_i_0`
-is enough to fail. The same goes for the names the lowering makes for the
-storage of a task (`outer_0_data`): a signal of that name is an error today.
+**`LoopUnrolling`.** The declarations of an iteration take its suffix
+(`t_i_0`), for a `for` and for a `repeat`, which renamed nothing. The new
+names are recorded by the path of the iteration, and a path written in the
+source (`g[0].t`, `s.g[0].t`) reads that record.
+
+A loop body is a scope, but a static variable declared in it is one variable
+for all the iterations (§6.21). It keeps one declaration when an iteration
+may read it before writing it, or when it has an initial value. Otherwise
+each iteration has its own, which nothing can tell apart.
+
+**Labels.** The label of a block is a name too (§3.13). The copies of a block
+in a loop take the suffix, except the first. A block inside a process can
+also meet another one when the scope around it goes away: `ScopeResolution`
+gives the second one a new label, with the paths and the `disable`
+statements that name it. The labels of the module's own processes never
+change, nor those of a marked process, which name the states of the machine
+(ADR-0014 §10.1). A generate block keeps its label until `BranchSelection`
+gives it to the declarations (ADR-0018).
+
+**A path that starts inside a copy** (`s.t` beside the block `s`, in a
+generate loop) does not say which copy it reads: `LoopUnrolling` first
+completes it from the top of the module.
+
+**`HierCallResolution`** copies a subroutine of an interface into the module.
+Its arguments and locals are in the scopes of another text, so
+`ScopeResolution` runs again once something was copied.
+
+**The storage of a task** (`put_0_data`, `put_count`) that `FsmTaskInliner`
+declares in the module takes its name the same way. A signal of that name was
+an error. Each call has its own storage, so a path into a task that was
+inlined away (`put.data`) has nothing to read: it is refused, where the
+output named a block that does not exist.
 
 ## 4. Decision 3 — a removed block leaves its declarations at the head
 
@@ -201,7 +230,7 @@ through `veriflat` from `master`, unchanged:
 Each step is a commit that passes all the tests:
 
 1. `ScopeResolution` with its own tests, then run in `ResolveModule`.
-2. The shared set of names, and the copies of §3.
+2. The names of the copies (§3).
 3. The declarations at the head (§4).
 4. The types that move (§5), then `FsmAlphaRename` removed.
 
@@ -231,6 +260,8 @@ the name of the storage of a task.
 |---|---|
 | a variable without an initial value, read before it is written | in an automatic scope it is new at each entry (§6.21); once its block is removed it keeps its former value, as today |
 | a typedef in a block | refused by the parser, as today |
+| a static variable declared in a block inside the body of a loop, which an iteration reads as the one before left it | each iteration has its own variable, as today: only the variables of the body itself are looked at |
+| a path into a copy of a `repeat` body | it has no name in the source, so nothing can write it |
 | a path from another module into a block inside a block (`u.o1.blk.t`) | refused, as today: `ScopeElevator` removes the inner block without a record |
 | the key of an array pattern that is a constant named as a member of some structure of the module | taken for the member: the key is not renamed with the constant |
 | upward and `$root` references | unchanged (ADR-0025 §6) |

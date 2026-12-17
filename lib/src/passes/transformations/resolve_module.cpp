@@ -179,6 +179,12 @@ int ResolveModule::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     // exactly as local text did, and rebuild the function dictionary so a
     // spliced function folds like a local one.
     if(hier_calls.spliced()) {
+        // The names of the clone are those of the interface's scopes: they
+        // are made unique among those of the module (ADR-0030 §3).
+        if(ScopeResolution().run(node)) {
+            LOG_ERROR_N(node) << "Failed to resolve the names of a spliced subroutine";
+            return 1;
+        }
         if(EnumElaboration().run(node)) {
             LOG_ERROR_N(node) << "Failed to elaborate enums";
             return 1;

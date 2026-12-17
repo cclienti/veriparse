@@ -129,23 +129,6 @@ void rename_references(const AST::Node::Ptr &node, const RenameMap &renames)
     }
 }
 
-// Every declaration name under `node`, those local to a subroutine or a
-// block included: a renamed declaration must not take any of them.
-void collect_all_declared(const AST::Node::Ptr &node,
-                          Analysis::UniqueDeclaration::IdentifierSet &out)
-{
-    if(!node) {
-        return;
-    }
-    if(node->is_node_category(AST::NodeType::Declaration)) {
-        out.insert(AST::cast_to<AST::Declaration>(node)->get_name());
-    }
-    const AST::Node::ListPtr children = node->get_children();
-    for(const AST::Node::Ptr &child : *children) {
-        collect_all_declared(child, out);
-    }
-}
-
 // A process or a subroutine: the conditionals inside it are procedural.
 bool is_procedural_context(const AST::Node::Ptr &node)
 {
@@ -174,7 +157,6 @@ int BranchSelection::run(AST::Node::Ptr node)
     if(Analysis::UniqueDeclaration::analyze(node, m_declared)) {
         return 1;
     }
-    collect_all_declared(node, m_declared);
     m_dissolved.clear();
     m_ambiguous.clear();
     const int ret = process(node, nullptr);
@@ -208,8 +190,7 @@ void BranchSelection::rename_block_references(const AST::Node::Ptr &node) const
         while(labels && !labels->empty()) {
             const auto &label = labels->front();
             const auto block = m_dissolved.find(label->get_name());
-            if(block == m_dissolved.end() || label->get_loop() ||
-               m_ambiguous.count(label->get_name())) {
+            if(block == m_dissolved.end() || label->get_loop()) {
                 break;
             }
             if(labels->size() == 1) {
@@ -255,18 +236,16 @@ void BranchSelection::localize_declarations(const AST::Node::Ptr &branch)
     RenameMap renames;
     for(const auto &decl : decls) {
         const std::string name = decl->get_name();
-        std::string renamed = prefix + "__" + name;
-        if(Analysis::UniqueDeclaration::identifier_declaration_exists(renamed, m_declared)) {
-            renamed = Analysis::UniqueDeclaration::get_unique_identifier(renamed, m_declared);
-        } else {
-            m_declared.emplace(renamed);
-        }
+        const std::string renamed =
+            Analysis::UniqueDeclaration::get_numbered_identifier(prefix + "__" + name, m_declared);
         LOG_DEBUG_N(decl) << "dissolving block '" << prefix << "': " << name << " -> " << renamed;
         decl->set_name(renamed);
         renames.emplace(name, renamed);
     }
     if(!block->get_scope().empty()) {
-        m_dissolved[block->get_scope()] = renames;
+        // The copies of a block in a loop have one label, and declarations
+        // with names of their own.
+        m_dissolved[block->get_scope()].insert(renames.begin(), renames.end());
     }
     const AST::Node::ListPtr children = block->get_children();
     for(const AST::Node::Ptr &child : *children) {

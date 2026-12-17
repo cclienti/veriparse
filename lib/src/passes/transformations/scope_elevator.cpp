@@ -3,6 +3,7 @@
 #include "veriparse/AST/hierlabel.hpp"
 #include <veriparse/passes/transformations/scope_elevator.hpp>
 #include <veriparse/passes/transformations/ast_replace.hpp>
+#include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/logger/logger.hpp>
 #include <veriparse/misc/utils.hpp>
 #include <veriparse/AST/nodes.hpp>
@@ -30,26 +31,6 @@ std::string render_scope_stack(const ScopeElevator::ScopeStack &stack, bool drop
     }
 
     return scope_value;
-}
-
-/// True if the process under @p parent carries (* veriparse_fsm *): the parser
-/// binds item attributes structurally, so the process's parent is the
-/// Pragmalist holding them.
-bool is_fsm_marked(const AST::Node::Ptr &parent)
-{
-    if(!parent || !parent->is_node_type(AST::NodeType::Pragmalist)) {
-        return false;
-    }
-    const auto &pragmas = AST::cast_to<AST::Pragmalist>(parent)->get_pragmas();
-    if(!pragmas) {
-        return false;
-    }
-    for(const auto &pragma : *pragmas) {
-        if(pragma && pragma->get_name() == "veriparse_fsm") {
-            return true;
-        }
-    }
-    return false;
 }
 
 // We basically render scoped identifier without taking into account
@@ -123,7 +104,7 @@ int ScopeElevator::process_variables(const AST::Node::Ptr &node, AST::Node::Ptr 
         // §10.1). Declarations inside them are still renamed below, so two
         // `int i` in two segments stay apart.
         const bool saved = m_in_fsm_process;
-        m_in_fsm_process = saved || is_fsm_marked(parent);
+        m_in_fsm_process = saved || Analysis::Module::is_fsm_mark(parent);
         ret += recurse_in_childs(node, recfct);
         m_in_fsm_process = saved;
     } break;

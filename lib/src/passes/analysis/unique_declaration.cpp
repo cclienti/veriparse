@@ -21,31 +21,18 @@ void UniqueDeclaration::seed(UniqueDeclaration::RandGen::result_type value)
 
 int UniqueDeclaration::analyze(const AST::Node::Ptr &node, IdentifierSet &id_set)
 {
-    int ret = 0;
-
     if(!node) {
         return 0;
     }
 
-    auto recurse = [&]() {
-        AST::Node::ListPtr children = node->get_children();
-        for(AST::Node::Ptr &child : *children) {
-            ret += analyze(child, id_set);
-        }
-    };
-
     if(node->is_node_type(AST::NodeType::Module)) {
         id_set.emplace(AST::cast_to<AST::Module>(node)->get_name());
-        recurse();
     } else if(node->is_node_category(AST::NodeType::Block)) {
         id_set.emplace(AST::cast_to<AST::Block>(node)->get_scope());
-        recurse();
     } else if(node->is_node_category(AST::NodeType::ParallelBlock)) {
         id_set.emplace(AST::cast_to<AST::ParallelBlock>(node)->get_scope());
-        recurse();
     } else if(node->is_node_category(AST::NodeType::SingleStatement)) {
         id_set.emplace(AST::cast_to<AST::SingleStatement>(node)->get_scope());
-        recurse();
     } else if(node->is_node_type(AST::NodeType::Task)) {
         id_set.emplace(AST::cast_to<AST::Task>(node)->get_name());
     } else if(node->is_node_type(AST::NodeType::Function)) {
@@ -53,30 +40,31 @@ int UniqueDeclaration::analyze(const AST::Node::Ptr &node, IdentifierSet &id_set
     } else if(node->is_node_category(AST::NodeType::Instance)) {
         id_set.emplace(AST::cast_to<AST::Instance>(node)->get_name());
         id_set.emplace(AST::cast_to<AST::Instance>(node)->get_module());
-    } else if(node->is_node_category(AST::NodeType::Param)) {
-        id_set.emplace(AST::cast_to<AST::Param>(node)->get_name());
     } else if(node->is_node_category(AST::NodeType::Port)) {
         id_set.emplace(AST::cast_to<AST::Port>(node)->get_name());
-    } else if(node->is_node_type(AST::NodeType::Arg)) {
-        id_set.emplace(AST::cast_to<AST::Arg>(node)->get_name());
+    } else if(node->is_node_type(AST::NodeType::Genvar)) {
+        id_set.emplace(AST::cast_to<AST::Genvar>(node)->get_name());
+    } else if(node->is_node_type(AST::NodeType::EnumItem)) {
+        id_set.emplace(AST::cast_to<AST::EnumItem>(node)->get_name());
+    } else if(node->is_node_type(AST::NodeType::NamedType)) {
+        id_set.emplace(AST::cast_to<AST::NamedType>(node)->get_name());
     } else if(node->is_node_category(AST::NodeType::Declaration)) {
         id_set.emplace(AST::cast_to<AST::Declaration>(node)->get_name());
-    } else if(node->is_node_category(AST::NodeType::Call)) {
-        // Call/FunctionCall/TaskCall derive from Identifier: collect the callee
-        // name, then still recurse so identifiers used in the arguments are seen
-        // (else a generated "unique" name could collide with an arg-only name).
-        id_set.emplace(AST::cast_to<AST::Call>(node)->get_name());
-        recurse();
     } else if(node->is_node_category(AST::NodeType::Identifier)) {
         id_set.emplace(AST::cast_to<AST::Identifier>(node)->get_name());
     } else if(node->is_node_category(AST::NodeType::HierLabel)) {
         id_set.emplace(AST::cast_to<AST::HierLabel>(node)->get_name());
     } else if(node->is_node_category(AST::NodeType::Pragma)) {
         id_set.emplace(AST::cast_to<AST::Pragma>(node)->get_name());
-    } else {
-        recurse();
     }
 
+    // Everything below too: what a type, a subroutine or a path names can be
+    // hidden by a new declaration as well as what a statement names.
+    int ret = 0;
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        ret += analyze(child, id_set);
+    }
     return ret;
 }
 
@@ -84,6 +72,26 @@ bool UniqueDeclaration::identifier_declaration_exists(const std::string &identif
                                                       const IdentifierSet &id_set)
 {
     return id_set.count(identifier) != 0;
+}
+
+std::string UniqueDeclaration::get_numbered_identifier(const std::string &identifier_basename,
+                                                       IdentifierSet &id_set)
+{
+    if(id_set.insert(identifier_basename).second) {
+        return identifier_basename;
+    }
+    return get_next_identifier(identifier_basename, id_set);
+}
+
+std::string UniqueDeclaration::get_next_identifier(const std::string &identifier_basename,
+                                                   IdentifierSet &id_set)
+{
+    for(unsigned int ordinal = 0;; ++ordinal) {
+        const std::string candidate = identifier_basename + "_" + std::to_string(ordinal);
+        if(id_set.insert(candidate).second) {
+            return candidate;
+        }
+    }
 }
 
 std::string UniqueDeclaration::get_unique_identifier(const std::string &identifier_basename,

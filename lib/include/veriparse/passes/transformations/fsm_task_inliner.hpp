@@ -87,17 +87,20 @@ private:
     int lower_input_formal(FormalContext &ctx);
     int lower_copyout_formal(FormalContext &ctx);
     int lower_ref_formal(FormalContext &ctx);
-    int hoist_declaration(const std::string &name, const AST::Node::Ptr &type,
-                          const std::string &fn, int ln);
+    int check_task_paths(const AST::Node::Ptr &node, const std::set<std::string> &dropped) const;
+
+    /// Declare a register of the module, under a name nothing else has.
+    void hoist_declaration(const std::string &name, const AST::Node::Ptr &type,
+                           const std::string &fn, int ln);
 
     /// The module under inlining: its tasks, per-task call ordinals
     /// (module-wide, so names stay unique across processes), the
-    /// static-hoist registry, which tasks were inlined (disposal), the
-    /// declared names for collision checks, and the hoists' insertion
-    /// anchor. Reconstructed per module.
+    /// registers of the static locals by task and name, which tasks were
+    /// inlined (disposal), the names of the module for new ones, and the
+    /// hoists' insertion anchor. Reconstructed per module.
     std::map<std::string, AST::Task::Ptr> m_tasks;
     std::map<std::string, unsigned int> m_task_ordinal;
-    std::map<std::string, std::string> m_static_hoist;
+    std::map<std::pair<std::string, std::string>, std::string> m_static_hoist;
     std::set<std::string> m_inlined;
     Analysis::UniqueDeclaration::IdentifierSet m_declared;
     std::set<const AST::Node *> m_expanded;

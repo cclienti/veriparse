@@ -36,7 +36,6 @@ private:
     {
         std::string rename_suffix;
         const AST::Node *arm = nullptr;
-        const AST::Node *construct = nullptr;
     };
     using FunctionMap = Analysis::Module::FunctionMap;
 
@@ -98,6 +97,49 @@ private:
     std::string loop_scope(const AST::Node::Ptr &body, const AST::Node::Ptr &loop);
 
     /**
+     * @brief The variables of a loop body that are one variable for all the
+     * iterations: a static one that an iteration may read as the one before
+     * left it, or that has an initial value (IEEE 1800-2017 §6.21). The
+     * others get one declaration per iteration.
+     */
+    std::set<std::string> kept_variables(const AST::Node::ListPtr &stmts) const;
+
+    /**
+     * @brief Give the declarations of the copy @p stmts names of their own,
+     * `t_<suffix>` when it is free, recorded under the path @p path. A variable
+     * of @p kept keeps its name, and its declaration in the first copy only.
+     */
+    void name_iteration(const AST::Node::ListPtr &stmts, const std::string &suffix,
+                        const std::string &path, const std::set<std::string> &kept, bool first);
+
+    /**
+     * @brief True when the two arms, or two arms around them, are the
+     * alternatives of one conditional: at most one of them is kept.
+     */
+    bool are_alternatives(const AST::Node *left, const AST::Node *right) const;
+
+    /**
+     * @brief Complete the paths that start at a block of the copy @p stmts
+     * (`s.t`, IEEE 1800-2017 §23.6) with @p path, the one of the copy:
+     * without the loop around it, the label alone would not tell which copy
+     * is read.
+     */
+    void complete_paths(const AST::Node::ListPtr &stmts, const std::string &path) const;
+
+    /**
+     * @brief Give the named blocks of the copy @p stmts labels of their own:
+     * the body of a loop is a scope, the statements around it another one.
+     * In a generate loop, the blocks of the processes.
+     */
+    void rename_labels(const AST::Node::ListPtr &stmts, const std::string &suffix);
+
+    /**
+     * @brief The name a declaration has once the loops on the path @p labels
+     * are unrolled.
+     */
+    std::string unrolled_name(const AST::HierLabel::ListPtr &labels, const std::string &name) const;
+
+    /**
      * @brief Unroll one loop iteration, shared by the for and repeat branches: map
      * @p src_scope to @p dest_scope, recurse into @p stmts (nested loops unroll
      * here), and append the results to @p unrolled_stmts.
@@ -107,7 +149,7 @@ private:
     int unroll_iteration(const AST::Node::Ptr &loop, const AST::Node::ListPtr &stmts,
                          const std::string &src_scope, const std::string &scope_state,
                          const std::string &dest_scope, const AST::Node::ListPtr &unrolled_stmts,
-                         const AST::Node *arm = nullptr);
+                         const AST::Node *arm, bool first);
 
     /**
      * @brief Install the unrolled statements in place of @p loop, lowering any
@@ -177,12 +219,27 @@ private:
     Analysis::UniqueDeclaration::IdentifierSet m_scope_declared;
     DeclaredTypes m_types;
     ScopeMap m_scope_map;
+    /// The new names of the declarations of an iteration, by its path.
+    std::map<std::string, std::map<std::string, std::string>> m_scope_names;
+    /// Inside a process or a subroutine, and one whose variables are automatic.
+    bool m_procedural = false;
+    bool m_automatic = false;
+    /// Inside an `initial` process, where a label names the states of a
+    /// machine and the lowering makes them unique (ADR-0014 §10.1).
+    bool m_fsm_process = false;
+
+    /// The blocks, other than the body of an unrolled loop, by their path in
+    /// the source, and the labels of each path.
+    std::map<std::string, AST::Block::Ptr> m_blocks;
+    std::map<std::string, std::vector<std::string>> m_path_labels;
 
     /// Scope paths of blocks that stand outside every unrolled loop: they
     /// are still in the tree under their own name, with their declarations.
     std::set<std::string> m_plain_scopes;
     std::map<std::string, ScopeOwner> m_scope_owner;
+    /// The conditional each arm belongs to, and the arm around that one.
     std::map<const AST::Node *, const AST::Node *> m_arm_construct;
+    std::map<const AST::Node *, const AST::Node *> m_arm_around;
     FunctionMap m_function_map;
 };
 

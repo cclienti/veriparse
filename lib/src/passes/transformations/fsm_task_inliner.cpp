@@ -417,6 +417,7 @@ int FsmTaskInliner::inline_module(const AST::Module::Ptr &module)
     // fixpoint: dropping a task removes the call sites its own body held,
     // which can strand its callees in turn.
     if(!m_inlined.empty()) {
+        std::set<std::string> dropped;
         for(bool removed = true; removed;) {
             removed = false;
             std::set<std::string> called;
@@ -429,6 +430,7 @@ int FsmTaskInliner::inline_module(const AST::Module::Ptr &module)
                 if((*it)->is_node_type(AST::NodeType::Task) &&
                    m_inlined.count(AST::cast_to<AST::Task>(*it)->get_name()) &&
                    !called.count(AST::cast_to<AST::Task>(*it)->get_name())) {
+                    dropped.insert(AST::cast_to<AST::Task>(*it)->get_name());
                     it = live->erase(it);
                     removed = true;
                     continue;
@@ -436,23 +438,48 @@ int FsmTaskInliner::inline_module(const AST::Module::Ptr &module)
                 ++it;
             }
         }
+        return check_task_paths(AST::to_node(module), dropped);
     }
     return 0;
 }
 
-int FsmTaskInliner::hoist_declaration(const std::string &name, const AST::Node::Ptr &type,
-                                      const std::string &fn, int ln)
+/// A path into a task that is gone (`outer.data`, IEEE 1800-2017 §23.6): each
+/// call has storage of its own in the machine, so nothing stands for it.
+int FsmTaskInliner::check_task_paths(const AST::Node::Ptr &node,
+                                     const std::set<std::string> &dropped) const
 {
-    if(m_declared.count(name)) {
-        // Re-hoist of a static local from a later call site: the single
-        // shared register already exists.
-        if(m_static_hoist.count(name)) {
-            return 0;
-        }
-        LOG_ERROR << "generated declaration '" << name
-                  << "' collides with an existing one; rename the task, argument or local";
-        return 1;
+    if(!node) {
+        return 0;
     }
+    int ret = 0;
+    if(node->is_node_category(AST::NodeType::Identifier)) {
+        const auto &id = AST::cast_to<AST::Identifier>(node);
+        const auto labels = id->get_hier() ? id->get_hier()->get_labellist() : nullptr;
+        if(labels && !labels->empty()) {
+            auto label = labels->begin();
+            if((*label)->get_name() == m_module->get_name() && labels->size() > 1) {
+                ++label;
+            }
+            const std::string &name = (*label)->get_name();
+            if(dropped.count(name)) {
+                LOG_ERROR_N(id) << "hierarchical reference to '" << id->get_name() << "' of task '"
+                                << name << "': the behavioural lowering gives each call of the "
+                                << "task its own storage, so nothing survives for the reference "
+                                << "to bind to";
+                ret = 1;
+            }
+        }
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        ret |= check_task_paths(child, dropped);
+    }
+    return ret;
+}
+
+void FsmTaskInliner::hoist_declaration(const std::string &name, const AST::Node::Ptr &type,
+                                       const std::string &fn, int ln)
+{
     auto reg = std::make_shared<AST::Var>(fn, ln);
     reg->set_name(name);
     if(type) {
@@ -462,13 +489,10 @@ int FsmTaskInliner::hoist_declaration(const std::string &name, const AST::Node::
     for(auto it = items->begin(); it != items->end(); ++it) {
         if(it->get() == static_cast<AST::Node *>(m_pragmalist.get())) {
             items->insert(it, AST::to_node(reg));
-            m_declared.insert(name);
-            return 0;
+            return;
         }
     }
     items->push_back(AST::to_node(reg));
-    m_declared.insert(name);
-    return 0;
 }
 
 /// What stands for an input formal when its actual is a constant: the
@@ -530,9 +554,7 @@ int FsmTaskInliner::lower_input_formal(FormalContext &ctx)
             return 0;
         }
     }
-    if(hoist_declaration(ctx.rname, AST::to_node(ctx.formal->get_type()), fn, ln)) {
-        return 1;
-    }
+    hoist_declaration(ctx.rname, AST::to_node(ctx.formal->get_type()), fn, ln);
     ctx.head->push_back(make_induced_marker(make_nba(ctx.rname, ctx.actual, fn, ln), true, fn, ln));
     (*ctx.subst)[ctx.fname] = AST::to_node(make_id(ctx.rname, fn, ln));
     return 0;
@@ -578,9 +600,7 @@ int FsmTaskInliner::lower_copyout_formal(FormalContext &ctx)
             ctx.check_read_first->push_back(ctx.rname);
         }
     } else {
-        if(hoist_declaration(ctx.rname, AST::to_node(ctx.formal->get_type()), fn, ln)) {
-            return 1;
-        }
+        hoist_declaration(ctx.rname, AST::to_node(ctx.formal->get_type()), fn, ln);
         if(is_inout) {
             ctx.head->push_back(
                 make_induced_marker(make_nba(ctx.rname, ctx.actual, fn, ln), true, fn, ln));
@@ -867,7 +887,8 @@ AST::Node::Ptr FsmTaskInliner::expand_call(const AST::Call::Ptr &call,
             }
             ++position;
             const std::string &fname = formal->get_name();
-            const std::string rname = site + "_" + fname;
+            const std::string rname = Analysis::UniqueDeclaration::get_numbered_identifier(
+                site + "_" + fname, m_declared);
             const bool is_ref = formal->get_direction() == AST::Arg::DirectionEnum::REF ||
                                 formal->get_direction() == AST::Arg::DirectionEnum::CONST_REF;
             const bool ba_written = body_ba_targets.count(fname) != 0;
@@ -996,8 +1017,9 @@ AST::Node::Ptr FsmTaskInliner::expand_call(const AST::Call::Ptr &call,
                             return 1;
                         }
                         if(!spans) {
-                            var->set_name(site + "_" + lname);
-                            subst[lname] = AST::to_node(make_id(site + "_" + lname, fn, ln));
+                            var->set_name(Analysis::UniqueDeclaration::get_numbered_identifier(
+                                site + "_" + lname, m_declared));
+                            subst[lname] = AST::to_node(make_id(var->get_name(), fn, ln));
                             ++it;
                             continue;
                         }
@@ -1043,15 +1065,13 @@ AST::Node::Ptr FsmTaskInliner::expand_call(const AST::Call::Ptr &call,
                                 << "initializer and assign it explicitly";
                             return 1;
                         }
-                        const std::string hname = name + "_" + lname;
-                        // Register the shared hoist only once the declaration
-                        // lands: registering first would make an author's
-                        // same-named signal look like a benign re-hoist and
-                        // silently alias it.
-                        if(hoist_declaration(hname, AST::to_node(var->get_type()), fn, ln)) {
-                            return 1;
+                        // One register for all the calls of the task.
+                        std::string &hname = m_static_hoist[{name, lname}];
+                        if(hname.empty()) {
+                            hname = Analysis::UniqueDeclaration::get_numbered_identifier(
+                                name + "_" + lname, m_declared);
+                            hoist_declaration(hname, AST::to_node(var->get_type()), fn, ln);
                         }
-                        m_static_hoist[hname] = name;
                         subst[lname] = AST::to_node(make_id(hname, fn, ln));
                         it = inner->erase(it);
                     }
@@ -1213,6 +1233,7 @@ int FsmTaskInliner::inline_process(const AST::Initial::Ptr &initial)
     if(LoopUnrolling(m_declared).run(AST::to_node(initial))) {
         return 1;
     }
+    Analysis::UniqueDeclaration::analyze(AST::to_node(initial), m_declared);
     std::set<std::string> visiting;
     if(inline_calls_in(AST::to_node(initial), visiting)) {
         return 1;
@@ -1223,6 +1244,7 @@ int FsmTaskInliner::inline_process(const AST::Initial::Ptr &initial)
     if(LoopUnrolling(m_declared).run(AST::to_node(initial))) {
         return 1;
     }
+    Analysis::UniqueDeclaration::analyze(AST::to_node(initial), m_declared);
     return 0;
 }
 

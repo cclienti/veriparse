@@ -58,6 +58,8 @@ private:
         const std::set<std::string> *members = nullptr;
         const std::map<std::string, std::string> *kinds = nullptr;
         std::vector<std::set<std::string>> scopes;
+        /// The references to the result of the function, by its name.
+        std::vector<AST::Identifier::Ptr> results;
 
         bool is_bound(const std::string &name) const;
     };

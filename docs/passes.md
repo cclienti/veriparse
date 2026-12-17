@@ -235,9 +235,8 @@ Evaluates `if`/`case` conditions that are constant after folding and replaces th
   declarations into the enclosing scope, so they are renamed after the
   block first — `blk__x`, or `genblk<n>__x` for an unnamed block (the
   §27.6 name form; `<n>` counts the unnamed blocks dissolved in the
-  module) — with the references that bind to them; a nested `begin`/`fork`
-  block or subroutine that declares the name again keeps its own, and no
-  name declared anywhere in the module is reused. A block that declares
+  module) — with the references that bind to them; when the module has that
+  name, the next free one is taken (`blk__x_0`). A block that declares
   nothing renames nothing, and a procedural conditional's block is
   spliced as it is (ADR-0018).
 
@@ -278,11 +277,15 @@ Statically unrolls `for` loops whose bounds and step are constant, and
 - A loop that is left intact keeps the variable its header declares
   (`ForStatement.var_decl`, ADR-0024).
 - A hierarchical name into a named block that stands outside every
-  unrolled loop is left as written (ADR-0025 §2).
+  unrolled loop is left as written (ADR-0025 §2). One into an iteration
+  (`g[0].t`) follows the declaration to its new name; one that starts inside
+  an iteration is completed first (ADR-0030 §3).
 - A loop marked `(* veriparse_no_unroll *)` is left rolled deliberately: the
   attribute hands it to a downstream behavioural lowering (ADR-0014 §7.2).
-- Renames loop-body variables with a unique suffix per iteration to avoid
-  collisions; an unnamed body gets a generated unique scope for the renaming.
+- Gives the declarations of each iteration a name of their own: `t_i_0`, or
+  the next free one (ADR-0030 §3). The named blocks of a process take the
+  suffix from the second iteration on. A static variable that one iteration
+  may read as the one before left it keeps a single declaration.
   A caller may seed the renamer with a pre-collected declaration set
   (`FsmTaskInliner` passes the module-wide one, so per-copy names cannot
   collide with declarations outside the node being unrolled).
@@ -311,6 +314,7 @@ Gives the declarations of the inner scopes of a module names that nothing else i
 - Scopes are those of IEEE 1800-2017 §23.9: blocks, subroutines, `for` headers, generate blocks. A simple name binds to the innermost one, from its declaration on; in a generate block, whose items have no order, from the start.
 - The names of the module itself never change. An inner one whose name is taken becomes `t_0`, `t_1`, …, with its references: types, default values, paths (`blk.t`, `f.arg`).
 - The indices of two loops that are not inside one another may share a name.
+- The label of a block inside a process changes too when it would meet another one once the scopes are dissolved, with the paths and the `disable` statements that name it. Not in a marked process, where it names states.
 - `renamed()` gives the new names by block or subroutine: `ModuleFlattener` follows a path written in the parent module with it.
 - Errors: a name declared twice in a scope, a local read outside the scope that declares it.
 
@@ -606,9 +610,9 @@ LoopUnrolling
 BranchSelection
 GenerateRemoval
 HierCallResolution    ← interface subroutine calls splice in (ADR-0015)
-  └─ when it spliced: EnumElaboration → EnumInliner → TypedefInliner →
-     StructLowering → ScopeElevator → LoopUnrolling run again over the new
-     text, and the function dictionary is rebuilt — spliced bodies lower
+  └─ when it spliced: ScopeResolution → EnumElaboration → EnumInliner →
+     TypedefInliner → StructLowering → ScopeElevator → LoopUnrolling run again
+     over the new text, and the function dictionary is rebuilt — spliced bodies lower
      exactly as local text did
 ImplicitFsmElaboration ← optional, opt-in (ADR-0014); on in verilower and veriflat --fsm
 ConstantFolding       ← second pass after branch/generate removal
