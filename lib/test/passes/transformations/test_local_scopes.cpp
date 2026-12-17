@@ -232,3 +232,16 @@ TEST(PassesTransformation_LocalScopes, labels_of_the_alternatives)
     ASSERT_EQ(r.rc, 0) << r.log;
     EXPECT_HAS(r, "s__t = x + 1;");
 }
+
+// The arms of a generate case may share a label (§27.5), as those of an if.
+TEST(PassesTransformation_LocalScopes, label_shared_by_the_arms_of_a_case)
+{
+    const auto r = resolve("localparam C = 2;\n"
+                           "case (C) 1: begin : g logic [7:0] t; assign t = x; end\n"
+                           "  2: begin : g logic [7:0] t; assign t = x + 2; end\n"
+                           "  default: begin : g logic [7:0] t; assign t = x + 3; end endcase\n"
+                           "assign q = g.t;");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "assign g__t = x + 2;");
+    EXPECT_HAS(r, "assign q = g__t;");
+}

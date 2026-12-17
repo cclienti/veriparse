@@ -377,8 +377,8 @@ std::set<const AST::Node *> conditional_arms(const AST::Node::Ptr &node)
         const auto &cases = AST::cast_to<AST::CaseStatement>(node)->get_caselist();
         if(cases) {
             for(const AST::Case::Ptr &c : *cases) {
-                if(c && c->get_statement()) {
-                    arms.insert(c->get_statement().get());
+                if(c) {
+                    arms.insert(AST::to_node(c).get());
                 }
             }
         }
