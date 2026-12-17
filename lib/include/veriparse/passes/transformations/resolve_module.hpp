@@ -7,6 +7,7 @@
 #include <veriparse/passes/transformations/transformation_base.hpp>
 #include <veriparse/passes/transformations/implicit_fsm_elaboration.hpp>
 #include <veriparse/passes/transformations/branch_selection.hpp>
+#include <veriparse/passes/transformations/scope_resolution.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <set>
 #include <string>
@@ -42,6 +43,12 @@ public:
      */
     const std::set<std::string> &ambiguous_blocks() const { return m_ambiguous_blocks; }
 
+    /**
+     * @return the names the last run gave the declarations of the blocks and
+     * of the subroutines (ScopeResolution::renamed)
+     */
+    const ScopeResolution::Renamed &renamed_locals() const { return m_renamed_locals; }
+
 private:
     /**
      * @return zero on success
@@ -52,6 +59,7 @@ private:
     AST::ParamArg::ListPtr m_paramlist_inst;
     BranchSelection::Dissolved m_dissolved;
     std::set<std::string> m_ambiguous_blocks;
+    ScopeResolution::Renamed m_renamed_locals;
     Analysis::Module::ModulesMap m_modules_map;
 
     /// Interface definitions, for resolving hierarchical subroutine calls

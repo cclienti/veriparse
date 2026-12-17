@@ -305,6 +305,17 @@ Inlines `parameter` values into the module body.
 
 ---
 
+### `ScopeResolution`
+Gives the declarations of the inner scopes of a module names that nothing else in the module has (ADR-0030 §2), so that the passes after it can work by name.
+
+- Scopes are those of IEEE 1800-2017 §23.9: blocks, subroutines, `for` headers, generate blocks. A simple name binds to the innermost one, from its declaration on; in a generate block, whose items have no order, from the start.
+- The names of the module itself never change. An inner one whose name is taken becomes `t_0`, `t_1`, …, with its references: types, default values, paths (`blk.t`, `f.arg`).
+- The indices of two loops that are not inside one another may share a name.
+- `renamed()` gives the new names by block or subroutine: `ModuleFlattener` follows a path written in the parent module with it.
+- Errors: a name declared twice in a scope, a local read outside the scope that declares it.
+
+---
+
 ### `LocalparamInliner`
 Same as `ParameterInliner` but for `localparam` declarations.
 
@@ -579,6 +590,7 @@ Exact pipeline order:
 
 ```
 ModuleIONormalizer
+ScopeResolution       ← names of the inner scopes made unique (ADR-0030)
 TypeParamInliner      ← SV: reduce type parameters to typedefs (ADR-0010)
 ParameterInliner
 LocalparamInliner

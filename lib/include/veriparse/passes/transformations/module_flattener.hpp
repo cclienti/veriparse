@@ -7,6 +7,7 @@
 #include <veriparse/passes/transformations/transformation_base.hpp>
 #include <veriparse/passes/transformations/interface_elaboration.hpp>
 #include <veriparse/passes/transformations/implicit_fsm_elaboration.hpp>
+#include <veriparse/passes/transformations/scope_resolution.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/passes/analysis/unique_declaration.hpp>
 #include <veriparse/misc/tree.hpp>
@@ -142,6 +143,7 @@ private:
     /// block names dissolved more than once.
     std::map<std::string, std::map<std::string, std::string>> m_dissolved;
     std::set<std::string> m_ambiguous_blocks;
+    ScopeResolution::Renamed m_renamed_locals;
 };
 
 } // namespace Transformations

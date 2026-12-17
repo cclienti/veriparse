@@ -13,6 +13,7 @@
 #include <veriparse/passes/transformations/struct_lowering.hpp>
 #include <veriparse/passes/transformations/loop_unrolling.hpp>
 #include <veriparse/passes/transformations/scope_elevator.hpp>
+#include <veriparse/passes/transformations/scope_resolution.hpp>
 #include <veriparse/passes/transformations/branch_selection.hpp>
 #include <veriparse/passes/transformations/generate_removal.hpp>
 #include <veriparse/passes/transformations/hier_call_resolution.hpp>
@@ -54,13 +55,22 @@ ResolveModule::ResolveModule(const AST::ParamArg::ListPtr &paramlist_inst,
 
 int ResolveModule::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 {
-    Analysis::Module::FunctionMap function_map;
-    if(Analysis::Module::get_function_dictionary(node, function_map)) {
+    if(ModuleIONormalizer().run(node)) {
+        LOG_ERROR_N(node) << "Failed to normalized module I/Os";
         return 1;
     }
 
-    if(ModuleIONormalizer().run(node)) {
-        LOG_ERROR_N(node) << "Failed to normalized module I/Os";
+    // Before any name is replaced and any statement moved: the passes below
+    // take a name for a declaration (ADR-0030 §2).
+    ScopeResolution scope_resolution;
+    if(scope_resolution.run(node)) {
+        LOG_ERROR_N(node) << "Failed to resolve the names of the inner scopes";
+        return 1;
+    }
+    m_renamed_locals = scope_resolution.renamed();
+
+    Analysis::Module::FunctionMap function_map;
+    if(Analysis::Module::get_function_dictionary(node, function_map)) {
         return 1;
     }
 
@@ -127,6 +137,24 @@ int ResolveModule::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         return 1;
     }
     m_dissolved = branch_selection.dissolved();
+    for(auto &block : m_dissolved) {
+        // Under the names the source gives the declarations.
+        const auto found = m_renamed_locals.find(block.first);
+        if(found == m_renamed_locals.end()) {
+            continue;
+        }
+        BranchSelection::Dissolved::mapped_type names = block.second;
+        for(const auto &renamed : found->second) {
+            names.erase(renamed.second);
+        }
+        for(const auto &renamed : found->second) {
+            const auto given = block.second.find(renamed.second);
+            if(given != block.second.end()) {
+                names[renamed.first] = given->second;
+            }
+        }
+        block.second = names;
+    }
     m_ambiguous_blocks = branch_selection.ambiguous();
 
     if(GenerateRemoval().run(node)) {

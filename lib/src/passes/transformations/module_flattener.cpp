@@ -42,6 +42,7 @@ public:
         node->m_scopes = m_scopes;
         node->m_dissolved = m_dissolved;
         node->m_ambiguous = m_ambiguous;
+        node->m_locals = m_locals;
         for(const auto &child : get_children()) {
             node->push_child(child->clone());
         }
@@ -113,6 +114,26 @@ public:
     {
         m_dissolved = dissolved;
         m_ambiguous = ambiguous;
+    }
+
+    /**
+     * @brief Record the names that the declarations of the blocks and of the
+     * subroutines were given when the instance's module was resolved.
+     */
+    void set_locals(const ScopeResolution::Renamed &locals) { m_locals = locals; }
+
+    /**
+     * @return the name the module has for @p name, declared in the block or
+     * the subroutine @p scope; empty when two of them disagree.
+     */
+    std::string local_name(const std::string &scope, const std::string &name) const
+    {
+        const auto names = m_locals.find(scope);
+        if(names == m_locals.end()) {
+            return name;
+        }
+        const auto found = names->second.find(name);
+        return found == names->second.end() ? name : found->second;
     }
 
     const Dissolved &get_dissolved() const { return m_dissolved; }
@@ -238,6 +259,7 @@ private:
     Renames m_scopes;
     Dissolved m_dissolved;
     std::set<std::string> m_ambiguous;
+    ScopeResolution::Renamed m_locals;
 };
 
 namespace
@@ -415,6 +437,7 @@ int ModuleFlattener::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     }
     m_dissolved = resolver.dissolved();
     m_ambiguous_blocks = resolver.ambiguous_blocks();
+    m_renamed_locals = resolver.renamed_locals();
 
     // Record the module's interface instances and interface-typed ports:
     // the names its children's interface ports may connect to.
@@ -584,6 +607,7 @@ int ModuleFlattener::flattener(const AST::Node::Ptr &node, const AST::Node::Ptr 
         auto current_tree_node = std::make_unique<InstTreeNode>(module_name, instance_name);
         InstTreeNode *const inst_node = current_tree_node.get();
         inst_node->set_dissolved(flattener.m_dissolved, flattener.m_ambiguous_blocks);
+        inst_node->set_locals(flattener.m_renamed_locals);
 
         auto flat_tree_node = flattener.get_instance_tree();
         if(flat_tree_node) {
@@ -1091,12 +1115,14 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
             const auto &dissolved_blocks = inst->get_dissolved();
             const auto kept = std::make_shared<AST::HierLabel::List>();
             std::string dissolved;
+            std::string last_scope;
             bool outside = false;
             auto labelit = std::next(labellist->begin(), first + consumed);
             for(; labelit != labellist->end() && !outside; ++labelit) {
                 const AST::HierLabel::Ptr &label = *labelit;
                 const auto block = scopes.find(label->get_name());
                 const auto decl = names.find(label->get_name());
+                last_scope = label->get_name();
                 if(block != scopes.end()) {
                     label->set_name(block->second);
                     kept->push_back(label);
@@ -1126,6 +1152,21 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
                     return 1;
                 }
             }
+
+            // A local of the last block or subroutine on the path may have been
+            // renamed when the module was resolved.
+            const bool ends_on_local = labelit == labellist->end() && dissolved.empty();
+            const std::string local = ends_on_local && !last_scope.empty()
+                                          ? inst->local_name(last_scope, identifier->get_name())
+                                          : identifier->get_name();
+            if(local.empty()) {
+                LOG_ERROR_N(identifier)
+                    << "hierarchical reference '" << written << "': instance '" << inst_name
+                    << "' has more than one '" << last_scope << "' that declares '"
+                    << identifier->get_name() << "'; it cannot be resolved";
+                return 1;
+            }
+            identifier->set_name(local);
 
             if(outside) {
                 kept->insert(kept->end(), labelit, labellist->end());

@@ -68,7 +68,9 @@ declared inside a module is declared once in it**, so a pass that works by
 name is right.
 
 - It walks the scopes of §23.9 and binds each simple name by the rule of that
-  clause: from its declaration on, the innermost scope first.
+  clause: from its declaration on, the innermost scope first. The items of a
+  generate block have no order for the tools, nor for ADR-0018: a declaration
+  is seen from the start of the block.
 - The names of the module itself never change: ports, parameters, signals,
   instances, subroutines. They are its interface, and other modules may
   refer to them.
@@ -83,8 +85,15 @@ name is right.
 - Names that belong elsewhere are left alone: the port names of an instance,
   the members of a structure, `pkg::x`, the end of a hierarchical path that
   leaves the module.
+- The indices of two loops that are not inside one another may share a name.
+  An index is replaced inside its own loop and never read outside it, and
+  nearly every design has two loops over `i`.
+- The alternatives of a generate conditional may have the same name (§27.5).
+  A path reads the one that is selected, so a declaration takes the same new
+  name in all of them.
 - A name declared twice in one scope is illegal (§23.9): an error, which the
-  pass can give exactly since no scope is lost yet.
+  pass can give exactly since no scope is lost yet. So is a local read outside
+  the scope that declares it, which a pass that works by name would accept.
 
 The map of the functions used for constant evaluation is built after this
 pass.
@@ -92,7 +101,9 @@ pass.
 **Hierarchical names.** `blk.t` names the declaration of one block. The pass
 renames the end of the path with it. It also records the new names per block,
 and `BranchSelection` and `ModuleFlattener` start from that record, so that
-`u.blk.t` written in another module still resolves (ADR-0025 §4).
+`u.blk.t` written in another module still resolves (ADR-0025 §4). A path may
+also end in a subroutine (`outer.data`, an argument of the task `outer`): it
+follows the same way, as the task may stay in the output.
 
 **Generate blocks.** The convention of ADR-0018 stays: the declarations of a
 dissolved generate block take the name of the block (`blk__x`), whether or not
@@ -109,7 +120,8 @@ The fresh names come from one place, a set of the names used in the module,
 shared by these passes and by the lowering. `LoopUnrolling` keeps its suffix
 (`t_i_0`) when the name is free, and takes the next free one otherwise. Today
 each pass builds its own set or none: a signal of the module called `t_i_0`
-is enough to fail.
+is enough to fail. The same goes for the names the lowering makes for the
+storage of a task (`outer_0_data`): a signal of that name is an error today.
 
 ## 4. Decision 3 — a removed block leaves its declarations at the head
 
@@ -168,8 +180,9 @@ through `veriflat` from `master`, unchanged:
   §1 go away.
 - Some output names change: a local that collides gets a suffix. The common
   case is an argument of a function named as a port. A design with no
-  collision keeps its names. How many reference files change is measured in
-  step 1 of §9, before anything is committed.
+  collision keeps its names. Step 1 of §9 changes 5 reference files of the
+  unit tests, by a name each, and one of the 60 designs of verilog-ip that
+  flatten, by the argument of three tasks.
 - The output still depends on a collision for these names. ADR-0018 §4
   rejected that for generate blocks, whose names are found in waveforms and
   constraints. Block locals mostly are not, and renaming all of them would
@@ -189,7 +202,10 @@ small designs that declare the same few names in every kind of scope (block,
 loop, branch, function, task, generate block), with types and constants that
 read them. The source and the output are compared with Verilator. A fixed set
 of seeds runs with the cosimulations. The cases found in the reviews of
-PR #79 are added by hand.
+PR #79 are added by hand: among them a constant branch that ends with
+`return` before another that declares the same local, a type that reads an
+argument named as a signal a called task uses, and a signal that already has
+the name of the storage of a task.
 
 ## 10. Alternatives rejected
 
@@ -207,5 +223,7 @@ PR #79 are added by hand.
 |---|---|
 | a variable without an initial value, read before it is written | in an automatic scope it is new at each entry (§6.21); once its block is removed it keeps its former value, as today |
 | a typedef in a block | refused by the parser, as today |
+| a path from another module into a block inside a block (`u.o1.blk.t`) | refused, as today: `ScopeElevator` removes the inner block without a record |
+| the key of an array pattern that is a constant named as a member of some structure of the module | taken for the member: the key is not renamed with the constant |
 | upward and `$root` references | unchanged (ADR-0025 §6) |
 | the limits of ADR-0025 §6 on a path into a generate loop | unchanged; the record of §2 is what they need |

@@ -1,0 +1,731 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2013-2026 Christophe Clienti
+#include <veriparse/passes/transformations/scope_resolution.hpp>
+#include <veriparse/passes/transformations/scope_table.hpp>
+#include <veriparse/passes/analysis/unique_declaration.hpp>
+#include <veriparse/logger/logger.hpp>
+
+#include <functional>
+#include <memory>
+#include <set>
+#include <tuple>
+#include <vector>
+
+namespace Veriparse
+{
+namespace Passes
+{
+namespace Transformations
+{
+
+namespace
+{
+
+struct Scope;
+
+/// One declaration, with everything in the tree that spells its name.
+struct Binding
+{
+    std::string name;
+    Scope *scope = nullptr;
+    /// Keeps its name: the module's own, a subroutine, an instance, a type.
+    bool fixed = false;
+    /// The index of a `for` header.
+    bool index = false;
+    /// A constant: what the key of an array pattern may name.
+    bool constant = false;
+    /// The direction declaration of an argument in the body of a subroutine,
+    /// which a second declaration may complete (`input a; reg a;`).
+    bool completable = false;
+    std::vector<std::function<void(const std::string &)>> spellings;
+};
+
+struct Scope
+{
+    Scope *parent = nullptr;
+    /// The name a hierarchical path uses for it, empty if none.
+    std::string label;
+    /// The scope that label is looked up in.
+    Scope *label_scope = nullptr;
+    /// Its declarations are visible from the start: the items of a module
+    /// or of a generate block, which have no order.
+    bool unordered = false;
+    std::map<std::string, Binding *> names;
+    std::multimap<std::string, Scope *> labels;
+};
+
+class ScopeResolver
+{
+public:
+    int run(const AST::Module::Ptr &module);
+
+    ScopeResolution::Renamed take_renamed() { return std::move(m_renamed); }
+
+private:
+    struct Path
+    {
+        AST::Identifier::Ptr identifier;
+        Scope *scope;
+    };
+
+    Scope *open(Scope *parent, const std::string &label, bool unordered);
+    Binding *bind(Scope *scope, const std::string &name);
+    static Binding *lookup(const Scope *scope, const std::string &name);
+
+    int declare(const AST::Node::Ptr &item, Scope *scope);
+    int declare_name(const AST::Node::Ptr &item, const std::string &name, Scope *scope,
+                     bool constant, std::function<void(const std::string &)> spelling);
+    void declare_enumerators(const AST::DataType::Ptr &type, Scope *scope);
+    int declare_all(const AST::Node::ListPtr &items, Scope *scope);
+
+    int visit(const AST::Node::Ptr &node, Scope *scope);
+    int visit_children(const AST::Node::Ptr &node, Scope *scope);
+    int visit_items(const AST::Node::ListPtr &items, Scope *scope);
+    int visit_declaration(const AST::Declaration::Ptr &decl, Scope *scope);
+    int visit_subroutine(const AST::Node::Ptr &node, Scope *scope);
+    int visit_for(const AST::ForStatement::Ptr &node, Scope *scope);
+    void visit_identifier(const AST::Identifier::Ptr &id, Scope *scope);
+    void collect_members(const AST::Node::Ptr &node);
+
+    void bind_path(const Path &path);
+    int check_undeclared() const;
+    void assign_names();
+    std::string fresh_name(const std::string &base);
+
+    std::string m_module_name;
+    std::vector<std::unique_ptr<Scope>> m_scopes;
+    std::vector<std::unique_ptr<Binding>> m_bindings;
+    std::vector<Path> m_paths;
+    /// The names read that nothing in scope declares. One read by the code of
+    /// a process or a subroutine alone is no implicit net (IEEE 1800-2017
+    /// §6.10): the statement that reads it first is kept.
+    std::set<std::string> m_free;
+    std::map<std::string, AST::Node::Ptr> m_undeclared;
+    std::set<std::string> m_implicit;
+    std::set<std::string> m_members;
+    /// Every name of the module, for freshness.
+    Analysis::UniqueDeclaration::IdentifierSet m_used;
+    bool m_procedural = false;
+    ScopeResolution::Renamed m_renamed;
+};
+
+Scope *ScopeResolver::open(Scope *parent, const std::string &label, bool unordered)
+{
+    m_scopes.push_back(std::make_unique<Scope>());
+    Scope *scope = m_scopes.back().get();
+    scope->parent = parent;
+    scope->label = label;
+    scope->unordered = unordered;
+    if(!label.empty()) {
+        m_used.insert(label);
+        // A scope without a name adds no label to a path.
+        for(Scope *around = parent; around; around = around->parent) {
+            around->labels.emplace(label, scope);
+            scope->label_scope = around;
+            if(!around->label.empty()) {
+                break;
+            }
+        }
+    }
+    return scope;
+}
+
+Binding *ScopeResolver::bind(Scope *scope, const std::string &name)
+{
+    m_bindings.push_back(std::make_unique<Binding>());
+    Binding *binding = m_bindings.back().get();
+    binding->name = name;
+    binding->scope = scope;
+    scope->names[name] = binding;
+    m_used.insert(name);
+    return binding;
+}
+
+Binding *ScopeResolver::lookup(const Scope *scope, const std::string &name)
+{
+    for(; scope; scope = scope->parent) {
+        const auto found = scope->names.find(name);
+        if(found != scope->names.end()) {
+            return found->second;
+        }
+    }
+    return nullptr;
+}
+
+int ScopeResolver::declare_name(const AST::Node::Ptr &item, const std::string &name, Scope *scope,
+                                bool constant, std::function<void(const std::string &)> spelling)
+{
+    const auto found = scope->names.find(name);
+    Binding *binding = found == scope->names.end() ? nullptr : found->second;
+    const bool is_port = item->is_node_type(AST::NodeType::Port);
+    if(binding && !scope->unordered && !binding->completable && !is_port) {
+        LOG_ERROR_N(item) << "'" << name << "' is declared twice in the same scope (IEEE "
+                          << "1800-2017 §23.9)";
+        return 1;
+    }
+    if(!binding) {
+        binding = bind(scope, name);
+        binding->fixed = scope->parent == nullptr;
+    }
+    binding->constant = constant;
+    binding->completable = is_port;
+    binding->spellings.push_back(std::move(spelling));
+    return 0;
+}
+
+void ScopeResolver::declare_enumerators(const AST::DataType::Ptr &type, Scope *scope)
+{
+    if(!type || !type->is_node_type(AST::NodeType::EnumType)) {
+        return;
+    }
+    const auto &items = AST::cast_to<AST::EnumType>(type)->get_items();
+    if(!items) {
+        return;
+    }
+    for(const auto &item : *items) {
+        // `enum {A} x, y;` carries the enumeration once per variable.
+        const auto found = scope->names.find(item->get_name());
+        Binding *binding =
+            found == scope->names.end() ? bind(scope, item->get_name()) : found->second;
+        binding->constant = true;
+        // A ranged enumerator stands for names made from it.
+        binding->fixed = binding->fixed || scope->parent == nullptr || item->get_range();
+        binding->spellings.push_back([item](const std::string &name) { item->set_name(name); });
+    }
+}
+
+int ScopeResolver::declare(const AST::Node::Ptr &item, Scope *scope)
+{
+    switch(item->get_node_type()) {
+    case AST::NodeType::Genvar: {
+        const auto &genvar = AST::cast_to<AST::Genvar>(item);
+        return declare_name(item, genvar->get_name(), scope, true,
+                            [genvar](const std::string &name) { genvar->set_name(name); });
+    }
+    case AST::NodeType::Port: {
+        const auto &port = AST::cast_to<AST::Port>(item);
+        const std::string name = !port->get_name().empty() || !port->get_decl()
+                                     ? port->get_name()
+                                     : port->get_decl()->get_name();
+        return declare_name(item, name, scope, false, [port](const std::string &renamed) {
+            if(!port->get_name().empty()) {
+                port->set_name(renamed);
+            }
+            if(port->get_decl()) {
+                port->get_decl()->set_name(renamed);
+            }
+        });
+    }
+    case AST::NodeType::Typedef:
+    case AST::NodeType::TypeParam:
+    case AST::NodeType::NetTypeDecl: {
+        const auto &decl = AST::cast_to<AST::Declaration>(item);
+        Binding *binding = bind(scope, decl->get_name());
+        binding->fixed = true;
+        declare_enumerators(decl->get_type(), scope);
+        return 0;
+    }
+    case AST::NodeType::Function:
+    case AST::NodeType::Task:
+        ScopeTable::for_each_bound_name(
+            item, [&](const std::string &name) { bind(scope, name)->fixed = true; });
+        return 0;
+    case AST::NodeType::Instancelist: {
+        const auto &instances = AST::cast_to<AST::Instancelist>(item)->get_instances();
+        if(instances) {
+            for(const auto &instance : *instances) {
+                if(!instance->get_name().empty()) {
+                    bind(scope, instance->get_name())->fixed = true;
+                }
+            }
+        }
+        return 0;
+    }
+    default:
+        break;
+    }
+    if(item->is_node_type(AST::NodeType::Var) || item->is_node_category(AST::NodeType::Net) ||
+       item->is_node_type(AST::NodeType::Param) || item->is_node_type(AST::NodeType::Arg)) {
+        const auto &decl = AST::cast_to<AST::Declaration>(item);
+        declare_enumerators(decl->get_type(), scope);
+        return declare_name(item, decl->get_name(), scope, item->is_node_type(AST::NodeType::Param),
+                            [decl](const std::string &name) { decl->set_name(name); });
+    }
+    return 0;
+}
+
+/// The declarations among the items of an unordered scope, through the
+/// attributes and the generate regions, which are no scopes.
+int ScopeResolver::declare_all(const AST::Node::ListPtr &items, Scope *scope)
+{
+    if(!items) {
+        return 0;
+    }
+    for(const auto &item : *items) {
+        if(!item) {
+            continue;
+        }
+        int ret = 0;
+        if(item->is_node_type(AST::NodeType::Pragmalist)) {
+            ret = declare_all(AST::cast_to<AST::Pragmalist>(item)->get_statements(), scope);
+        } else if(item->is_node_type(AST::NodeType::GenerateStatement)) {
+            ret = declare_all(AST::cast_to<AST::GenerateStatement>(item)->get_items(), scope);
+        } else {
+            ret = declare(item, scope);
+        }
+        if(ret) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int ScopeResolver::visit_children(const AST::Node::Ptr &node, Scope *scope)
+{
+    const AST::Node::ListPtr children = node->get_children();
+    for(const auto &child : *children) {
+        if(visit(child, scope)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int ScopeResolver::visit_items(const AST::Node::ListPtr &items, Scope *scope)
+{
+    if(!items) {
+        return 0;
+    }
+    for(const auto &item : *items) {
+        if(visit(item, scope)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/// The type is read before the name is declared, the initial value after.
+int ScopeResolver::visit_declaration(const AST::Declaration::Ptr &decl, Scope *scope)
+{
+    const AST::Node::Ptr node = AST::to_node(decl);
+    std::set<AST::Node::Ptr> type_parts;
+    if(decl->get_type()) {
+        type_parts.insert(AST::to_node(decl->get_type()));
+    }
+    if(decl->get_unpacked_dims()) {
+        for(const auto &dim : *decl->get_unpacked_dims()) {
+            type_parts.insert(AST::to_node(dim));
+        }
+    }
+    for(const auto &part : type_parts) {
+        if(visit(part, scope)) {
+            return 1;
+        }
+    }
+    // A member of a structure is declared in the structure.
+    if(!scope->unordered && !node->is_node_type(AST::NodeType::Member) && declare(node, scope)) {
+        return 1;
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const auto &child : *children) {
+        if(child && !type_parts.count(child) && visit(child, scope)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int ScopeResolver::visit_subroutine(const AST::Node::Ptr &node, Scope *scope)
+{
+    const bool is_function = node->is_node_type(AST::NodeType::Function);
+    AST::Arg::ListPtr args;
+    AST::Node::ListPtr statements;
+    std::string name;
+    if(is_function) {
+        const auto &function = AST::cast_to<AST::Function>(node);
+        std::tie(name, args, statements) =
+            std::make_tuple(function->get_name(), function->get_args(), function->get_statements());
+        if(visit(AST::to_node(function->get_return_type()), scope)) {
+            return 1;
+        }
+    } else {
+        const auto &task = AST::cast_to<AST::Task>(node);
+        std::tie(name, args, statements) =
+            std::make_tuple(task->get_name(), task->get_args(), task->get_statements());
+    }
+
+    Scope *body = open(scope, name, false);
+    if(args) {
+        for(const auto &arg : *args) {
+            // A default value is read where the subroutine is declared
+            // (IEEE 1800-2017 §13.5.3).
+            const AST::Node::Ptr value = arg->get_default_value();
+            const AST::Node::ListPtr children = arg->get_children();
+            for(const auto &child : *children) {
+                if(visit(child, child == value ? scope : body)) {
+                    return 1;
+                }
+            }
+            if(declare(AST::to_node(arg), body)) {
+                return 1;
+            }
+        }
+    }
+    return visit_items(statements, body);
+}
+
+int ScopeResolver::visit_for(const AST::ForStatement::Ptr &node, Scope *scope)
+{
+    if(node->get_var_decl() != AST::ForStatement::Var_declEnum::NONE && node->get_pre() &&
+       node->get_pre()->get_left()) {
+        const AST::Node::Ptr var = node->get_pre()->get_left()->get_var();
+        if(var && var->is_node_type(AST::NodeType::Identifier)) {
+            scope = open(scope, "", false);
+            Binding *index = bind(scope, AST::cast_to<AST::Identifier>(var)->get_name());
+            index->index = true;
+            index->constant = true;
+        }
+    }
+    return visit_children(AST::to_node(node), scope);
+}
+
+void ScopeResolver::visit_identifier(const AST::Identifier::Ptr &id, Scope *scope)
+{
+    m_used.insert(id->get_name());
+    if(id->get_scope() && !id->get_scope()->empty()) {
+        return; // a name of a package
+    }
+    if(id->get_hier()) {
+        m_paths.push_back({id, scope});
+        return;
+    }
+    Binding *binding = lookup(scope, id->get_name());
+    if(!binding) {
+        m_free.insert(id->get_name());
+        if(m_procedural) {
+            m_undeclared.emplace(id->get_name(), id);
+        } else {
+            m_implicit.insert(id->get_name());
+        }
+        return;
+    }
+    binding->spellings.push_back([id](const std::string &name) { id->set_name(name); });
+}
+
+int ScopeResolver::visit(const AST::Node::Ptr &node, Scope *scope)
+{
+    if(!node) {
+        return 0;
+    }
+    switch(node->get_node_type()) {
+    case AST::NodeType::Function:
+    case AST::NodeType::Task: {
+        if(!scope->unordered && declare(node, scope)) {
+            return 1;
+        }
+        const bool saved = m_procedural;
+        m_procedural = true;
+        const int ret = visit_subroutine(node, scope);
+        m_procedural = saved;
+        return ret;
+    }
+    case AST::NodeType::Initial:
+    case AST::NodeType::Always:
+    case AST::NodeType::AlwaysFF:
+    case AST::NodeType::AlwaysComb:
+    case AST::NodeType::AlwaysLatch: {
+        m_procedural = true;
+        const int ret = visit_children(node, scope);
+        m_procedural = false;
+        return ret;
+    }
+    case AST::NodeType::Block: {
+        const auto &block = AST::cast_to<AST::Block>(node);
+        Scope *inner = open(scope, block->get_scope(), !m_procedural);
+        if(inner->unordered && declare_all(block->get_statements(), inner)) {
+            return 1;
+        }
+        return visit_items(block->get_statements(), inner);
+    }
+    case AST::NodeType::ParallelBlock: {
+        const auto &block = AST::cast_to<AST::ParallelBlock>(node);
+        return visit_items(block->get_statements(), open(scope, block->get_scope(), false));
+    }
+    case AST::NodeType::ForStatement:
+        return visit_for(AST::cast_to<AST::ForStatement>(node), scope);
+    case AST::NodeType::Genvar:
+        return scope->unordered ? 0 : declare(node, scope);
+    case AST::NodeType::Port: {
+        // The direction of an argument, in the body of a subroutine.
+        const auto &port = AST::cast_to<AST::Port>(node);
+        if(port->get_decl()) {
+            const AST::Node::ListPtr children = port->get_decl()->get_children();
+            for(const auto &child : *children) {
+                if(visit(child, scope)) {
+                    return 1;
+                }
+            }
+        }
+        if(visit(port->get_expr(), scope)) {
+            return 1;
+        }
+        return scope->unordered ? 0 : declare(node, scope);
+    }
+    case AST::NodeType::Disable:
+        return 0; // the name of a block or of a task
+    case AST::NodeType::PatternItem: {
+        const auto &item = AST::cast_to<AST::PatternItem>(node);
+        const AST::Node::Ptr key = item->get_key();
+        if(key && key->get_node_type() == AST::NodeType::Identifier) {
+            // The key is the name of a member, or the constant index of an
+            // array element (IEEE 1800-2017 §10.9).
+            const auto &id = AST::cast_to<AST::Identifier>(key);
+            const Binding *binding = lookup(scope, id->get_name());
+            m_used.insert(id->get_name());
+            if(binding && binding->constant && !m_members.count(id->get_name())) {
+                visit_identifier(id, scope);
+            }
+        } else if(visit(key, scope)) {
+            return 1;
+        }
+        return visit(item->get_value(), scope);
+    }
+    case AST::NodeType::Identifier:
+        visit_identifier(AST::cast_to<AST::Identifier>(node), scope);
+        return visit_children(node, scope); // the indices of a path
+    default:
+        break;
+    }
+    if(node->is_node_category(AST::NodeType::Call)) {
+        const auto &call = AST::cast_to<AST::Call>(node);
+        m_used.insert(call->get_name());
+        if(call->get_hier()) {
+            m_paths.push_back({call, scope});
+        }
+    } else if(node->is_node_category(AST::NodeType::Declaration)) {
+        return visit_declaration(AST::cast_to<AST::Declaration>(node), scope);
+    }
+    return visit_children(node, scope);
+}
+
+/// IEEE 1800-2017 §23.6 and §23.8: the first label is searched from the
+/// scope of the reference outwards, the others inside the one before.
+void ScopeResolver::bind_path(const Path &path)
+{
+    const auto &labels = path.identifier->get_hier()->get_labellist();
+    if(!labels || labels->empty()) {
+        return;
+    }
+    const auto spell_label = [](Binding *binding, const AST::HierLabel::Ptr &label) {
+        binding->spellings.push_back([label](const std::string &name) { label->set_name(name); });
+    };
+    const auto labelled = [](const std::vector<Scope *> &scopes, const std::string &name) {
+        std::vector<Scope *> found;
+        for(const Scope *scope : scopes) {
+            const auto range = scope->labels.equal_range(name);
+            for(auto it = range.first; it != range.second; ++it) {
+                found.push_back(it->second);
+            }
+        }
+        return found;
+    };
+
+    auto label = labels->begin();
+    std::vector<Scope *> scopes;
+    for(Scope *scope = path.scope; scope; scope = scope->parent) {
+        scopes = labelled({scope}, (*label)->get_name());
+        if(!scopes.empty()) {
+            break;
+        }
+        const auto found = scope->names.find((*label)->get_name());
+        if(found != scope->names.end()) {
+            // A member of a structure, or a name of an instance.
+            spell_label(found->second, *label);
+            return;
+        }
+    }
+    if(scopes.empty()) {
+        if((*label)->get_name() != m_module_name) {
+            return;
+        }
+        scopes.push_back(m_scopes.front().get());
+    }
+    for(++label; label != labels->end(); ++label) {
+        const std::vector<Scope *> next = labelled(scopes, (*label)->get_name());
+        if(!next.empty()) {
+            scopes = next;
+            continue;
+        }
+        for(const Scope *scope : scopes) {
+            const auto found = scope->names.find((*label)->get_name());
+            if(found != scope->names.end()) {
+                spell_label(found->second, *label);
+                break;
+            }
+        }
+        return;
+    }
+    if(path.identifier->is_node_category(AST::NodeType::Call)) {
+        return; // a subroutine keeps its name
+    }
+    for(const Scope *scope : scopes) {
+        const auto found = scope->names.find(path.identifier->get_name());
+        if(found != scope->names.end()) {
+            const AST::Identifier::Ptr id = path.identifier;
+            found->second->spellings.push_back(
+                [id](const std::string &name) { id->set_name(name); });
+            return;
+        }
+    }
+}
+
+/// A name that only an inner scope declares is not declared where it is read:
+/// a pass that works by name would take it for that declaration.
+int ScopeResolver::check_undeclared() const
+{
+    int ret = 0;
+    for(const auto &binding : m_bindings) {
+        const auto found = m_undeclared.find(binding->name);
+        if(!binding->fixed && found != m_undeclared.end() && !m_implicit.count(binding->name)) {
+            LOG_ERROR_N(found->second) << "'" << binding->name << "' is read outside the scope "
+                                       << "that declares it (IEEE 1800-2017 §23.9)";
+            ret = 1;
+        }
+    }
+    return ret;
+}
+
+std::string ScopeResolver::fresh_name(const std::string &base)
+{
+    for(unsigned int ordinal = 0;; ++ordinal) {
+        const std::string candidate = base + "_" + std::to_string(ordinal);
+        if(m_used.insert(candidate).second) {
+            return candidate;
+        }
+    }
+}
+
+void ScopeResolver::assign_names()
+{
+    std::set<std::string> taken = m_free;
+    for(const auto &binding : m_bindings) {
+        if(binding->fixed) {
+            taken.insert(binding->name);
+        }
+    }
+    std::set<std::string> indices;
+    // The blocks of one name in one scope are the alternatives of a generate
+    // conditional (§27.5): a path reads the one that is selected, so a
+    // declaration has the same name in all of them.
+    std::map<std::tuple<const Scope *, std::string, std::string>, std::string> alternatives;
+
+    for(const auto &binding : m_bindings) {
+        if(binding->fixed) {
+            continue;
+        }
+        const Scope *scope = binding->scope;
+        const auto key = std::make_tuple(scope->label_scope, scope->label, binding->name);
+        std::string name = binding->name;
+        const auto alternative = alternatives.find(key);
+        if(!scope->label.empty() && alternative != alternatives.end()) {
+            name = alternative->second;
+        } else if(binding->index) {
+            if(taken.count(name) || lookup(scope->parent, name)) {
+                name = fresh_name(name);
+            }
+            indices.insert(name);
+        } else {
+            if(taken.count(name) || indices.count(name)) {
+                name = fresh_name(name);
+            }
+            taken.insert(name);
+        }
+        if(!scope->label.empty()) {
+            alternatives.emplace(key, name);
+            auto &renamed = m_renamed[scope->label];
+            const auto inserted = renamed.emplace(binding->name, name);
+            if(!inserted.second && inserted.first->second != name) {
+                inserted.first->second.clear();
+            }
+        }
+        if(name != binding->name) {
+            LOG_DEBUG << "renaming a local '" << binding->name << "' to '" << name << "'";
+            for(const auto &spell : binding->spellings) {
+                spell(name);
+            }
+        }
+    }
+}
+
+void ScopeResolver::collect_members(const AST::Node::Ptr &node)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::Member)) {
+        m_members.insert(AST::cast_to<AST::Member>(node)->get_name());
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const auto &child : *children) {
+        collect_members(child);
+    }
+}
+
+int ScopeResolver::run(const AST::Module::Ptr &module)
+{
+    m_module_name = module->get_name();
+    if(Analysis::UniqueDeclaration::analyze(AST::to_node(module), m_used)) {
+        LOG_ERROR_N(module) << "failed to analyze declarations";
+        return 1;
+    }
+    collect_members(AST::to_node(module));
+
+    Scope *root = open(nullptr, "", true);
+    if(module->get_params()) {
+        for(const auto &param : *module->get_params()) {
+            if(declare(AST::to_node(param), root)) {
+                return 1;
+            }
+        }
+    }
+    if(module->get_ports()) {
+        for(const auto &port : *module->get_ports()) {
+            if(declare(AST::to_node(port), root)) {
+                return 1;
+            }
+        }
+    }
+    if(declare_all(module->get_items(), root) || visit_children(AST::to_node(module), root)) {
+        return 1;
+    }
+    for(const auto &path : m_paths) {
+        bind_path(path);
+    }
+    if(check_undeclared()) {
+        return 1;
+    }
+    assign_names();
+    return 0;
+}
+
+} // namespace
+
+int ScopeResolution::process(AST::Node::Ptr node, AST::Node::Ptr parent)
+{
+    if(!node) {
+        return 0;
+    }
+    if(!node->is_node_type(AST::NodeType::Module)) {
+        return recurse_in_childs(node);
+    }
+    ScopeResolver resolver;
+    if(resolver.run(AST::cast_to<AST::Module>(node))) {
+        return 1;
+    }
+    m_renamed = resolver.take_renamed();
+    return 0;
+}
+
+} // namespace Transformations
+} // namespace Passes
+} // namespace Veriparse

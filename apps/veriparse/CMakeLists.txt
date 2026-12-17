@@ -280,6 +280,27 @@ if(NOT WIN32)
       HARNESS ${_struct_pipe_harness}
     )
 
+    # The same names declared in every kind of scope (ADR-0030).
+    set(_scope_names_sources
+      ${CMAKE_CURRENT_SOURCE_DIR}/test/scope_names/src/scope_names.sv)
+    set(_scope_names_harness
+      ${CMAKE_CURRENT_SOURCE_DIR}/test/scope_names/cosim/test_scope_names.cpp)
+
+    add_cosim_test(
+      NAME test_cosim_scope_names_dut
+      TOP_MODULE scope_names
+      NO_VERIFLAT
+      VERILOG_SOURCES ${_scope_names_sources}
+      HARNESS ${_scope_names_harness}
+    )
+    add_cosim_test(
+      NAME test_cosim_scope_names_flat
+      TOP_MODULE scope_names
+      VERIFLAT_ARGS --sv
+      VERILOG_SOURCES ${_scope_names_sources}
+      HARNESS ${_scope_names_harness}
+    )
+
     # verilower differential cosim (ADR-0014 §11): the behavioural source is
     # the golden model — verilated under --timing, it runs as written — and
     # the lowered machine must match it at the constant offset of the reset
@@ -419,6 +440,12 @@ if(NOT WIN32)
     # beside a formal a nested copy-out makes a register.
     add_verilower_sv_cosim(NAME task_const VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC
                            -Wno-UNUSEDSIGNAL)
+
+    # The names a task takes from the module, in its body and in a default
+    # argument value, under a formal, a local and a loop index of the
+    # calling task (ADR-0014 §7.4, IEEE 1800-2017 §13.5.3).
+    add_verilower_sv_cosim(NAME task_scope VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC
+                           -Wno-UNUSEDSIGNAL -Wno-VARHIDDEN)
 
     # The in-flattener slot (ADR-0014 §10.3): veriflat --fsm compiles one
     # marked module instantiated twice with different parameters — the

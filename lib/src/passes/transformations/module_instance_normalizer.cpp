@@ -39,7 +39,7 @@ bool is_interface_port(const AST::Module::Ptr &module_decl, const std::string &p
 }
 
 /// True when @p module_decl declares an io named @p name, keyed the way
-/// Dimensions::analyze_decls keys its map — the declaration's own name when it
+/// Dimensions::analyze_ports keys its map — the declaration's own name when it
 /// has one, the port's otherwise. Using any other rule would answer "declared"
 /// for a name the map was never going to hold, and the caller would then blame
 /// the wrong cause for the miss.
@@ -64,7 +64,7 @@ bool declares_io(const AST::Module::Ptr &module_decl, const std::string &name)
 }
 
 /// The one explanation for a name that a module declares yet
-/// Dimensions::analyze_decls left out of its map: the declaration's bounds did
+/// Dimensions::analyze_ports left out of its map: the declaration's bounds did
 /// not fold, so it was skipped. Naming the port instead sends the reader
 /// hunting for a typo in a name that is spelled correctly.
 void report_unmeasured_port(const AST::Node::Ptr &at, const AST::Module::Ptr &module_decl,
@@ -313,7 +313,7 @@ int ModuleInstanceNormalizer::split_array(const AST::Node::Ptr &node, const AST:
     const AST::Module::Ptr &module_decl = module_decl_or_null;
 
     Analysis::Dimensions::DimMap module_dim_map;
-    int ret = Analysis::Dimensions::analyze_decls(module_decl, module_dim_map);
+    int ret = Analysis::Dimensions::analyze_ports(module_decl, module_dim_map);
     if(ret) {
         LOG_ERROR_N(module_decl) << "error during signal dimensions analysis";
         return ret;
@@ -975,7 +975,7 @@ int ModuleInstanceNormalizer::replace_port_affectation(const AST::Node::Ptr &nod
     const AST::Module::Ptr &module_decl = module_decl_or_null;
 
     Analysis::Dimensions::DimMap module_dim_map;
-    int ret = Analysis::Dimensions::analyze_decls(module_decl, module_dim_map);
+    int ret = Analysis::Dimensions::analyze_ports(module_decl, module_dim_map);
     if(ret) {
         LOG_ERROR_N(module_decl) << "error during signal dimensions analysis";
         return ret;
@@ -1035,7 +1035,7 @@ int ModuleInstanceNormalizer::replace_port_affectation(const AST::Node::Ptr &nod
         // Generate the declaration
         auto itdecl = module_dim_map.find(port->get_name());
         if(itdecl == module_dim_map.end()) {
-            // analyze_decls() leaves out any declaration whose bounds did not
+            // analyze_ports() leaves out any declaration whose bounds did not
             // fold, so absence here has two very different causes. Say which.
             if(declares_io(module_decl, port->get_name())) {
                 report_unmeasured_port(port, module_decl, port->get_name());

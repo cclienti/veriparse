@@ -333,6 +333,8 @@ TEST(PassesTransformation_ModuleFlattener, rename_collision0) { TEST_CORE_SV; }
 TEST(PassesTransformation_ModuleFlattener, assert0) { TEST_CORE_SV; }
 // A loop that is not unrolled keeps its header declaration (ADR-0024).
 TEST(PassesTransformation_ModuleFlattener, for_kept0) { TEST_CORE_SV; }
+// A path from the parent into a block whose local was renamed (ADR-0030 §2).
+TEST(PassesTransformation_ModuleFlattener, hier_renamed_local0) { TEST_CORE_SV; }
 // Hierarchical names into a named block and into a generate block, in the
 // module and through an instance (ADR-0025).
 TEST(PassesTransformation_ModuleFlattener, hier_block0) { TEST_CORE_SV; }

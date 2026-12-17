@@ -520,7 +520,7 @@ TEST(PassesTransformation_ExpressionWidths, variable_two_types)
                            "endmodule\n",
                            "top");
     ASSERT_EQ(r.rc, 0) << r.log;
-    EXPECT_NE(r.verilog.find("m = 32'd6;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("m = 8'd6;"), std::string::npos) << r.verilog;
     EXPECT_NE(r.verilog.find("n = 32'd101;"), std::string::npos) << r.verilog;
 }
 

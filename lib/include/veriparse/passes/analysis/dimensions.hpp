@@ -184,6 +184,14 @@ public:
     static int analyze_decls(const AST::Node::Ptr &node, DimMap &dim_map);
 
     /**
+     * @brief analyse the ports of a module and nothing it declares inside,
+     * which is all an instance of it can see.
+     *
+     * @return zero on success
+     */
+    static int analyze_ports(const AST::Module::Ptr &module, DimMap &dim_map);
+
+    /**
      * @brief analyse the dimension of an expression.
      *
      * The dims::decl field is left untouched.

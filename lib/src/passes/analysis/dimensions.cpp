@@ -242,13 +242,29 @@ bool extract_packed_type(const AST::DataType::Ptr &type, Dimensions::Packing pac
     }
     return Dimensions::extract_arrays(type->get_packed_dims(), packing, dims);
 }
-} // namespace
 
-int Dimensions::analyze_decls(const AST::Node::Ptr &node, DimMap &dim_map)
+// The direction declarations that stand directly among the items of a module,
+// attributes looked through.
+void collect_own_ports(const AST::Node::ListPtr &items, AST::Port::List &ports)
 {
-    const auto &io_nodes = Analysis::Module::get_iodir_nodes(node);
+    if(!items) {
+        return;
+    }
+    for(const auto &item : *items) {
+        if(item && item->is_node_type(AST::NodeType::Port)) {
+            ports.push_back(AST::cast_to<AST::Port>(item));
+        } else if(item && item->is_node_type(AST::NodeType::Pragmalist)) {
+            collect_own_ports(AST::cast_to<AST::Pragmalist>(item)->get_statements(), ports);
+        }
+    }
+}
 
-    for(const auto &io : *io_nodes) {
+int analyze_ios(const AST::Port::List &io_nodes, Dimensions::DimMap &dim_map)
+{
+    using DimList = Dimensions::DimList;
+    using Packing = Dimensions::Packing;
+
+    for(const auto &io : io_nodes) {
         // Name-only (non-ANSI) header references carry no type information.
         const auto &io_decl = io->get_decl();
         if(!io_decl) {
@@ -267,7 +283,7 @@ int Dimensions::analyze_decls(const AST::Node::Ptr &node, DimMap &dim_map)
         // entry a caller will find missing.
         const std::string io_name =
             io_decl->get_name().empty() ? io->get_name() : io_decl->get_name();
-        if(!extract_arrays(io_decl->get_unpacked_dims(), Packing::unpacked, dims)) {
+        if(!Dimensions::extract_arrays(io_decl->get_unpacked_dims(), Packing::unpacked, dims)) {
             LOG_DEBUG_N(io) << "'" << io_name
                             << "': unpacked dimensions do not evaluate, left unsized";
             continue;
@@ -283,6 +299,26 @@ int Dimensions::analyze_decls(const AST::Node::Ptr &node, DimMap &dim_map)
             LOG_ERROR_N(io) << "'" << io_name << "' already defined!";
             return 1;
         }
+    }
+
+    return 0;
+}
+} // namespace
+
+int Dimensions::analyze_ports(const AST::Module::Ptr &module, DimMap &dim_map)
+{
+    AST::Port::List ports;
+    if(module->get_ports()) {
+        ports.assign(module->get_ports()->begin(), module->get_ports()->end());
+    }
+    collect_own_ports(module->get_items(), ports);
+    return analyze_ios(ports, dim_map);
+}
+
+int Dimensions::analyze_decls(const AST::Node::Ptr &node, DimMap &dim_map)
+{
+    if(analyze_ios(*Analysis::Module::get_iodir_nodes(node), dim_map)) {
+        return 1;
     }
 
     const auto &var_nodes = Analysis::Module::get_variable_nodes(node);
