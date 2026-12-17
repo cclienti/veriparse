@@ -941,6 +941,12 @@ inline int check_impure_calls(const AST::Node::Ptr &expr)
 /// calls they are.
 int check_called_functions(const AST::Module::Ptr &module, const AST::Initial::Ptr &initial);
 
+/// Refuse the static variables whose value outlives an entry in a way the
+/// lowering does not follow (§7.4, IEEE 1800-2017 §6.21, §13.3.1): one with an
+/// initial value, and the storage of a static task that waits, when several
+/// processes call it.
+int check_static_storage(const AST::Module::Ptr &module);
+
 inline void collect_lvalue_bases(const AST::Node::Ptr &node, std::set<std::string> &names)
 {
     Analysis::Statement::collect_lvalue_bases(node, names);

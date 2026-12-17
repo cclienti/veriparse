@@ -558,6 +558,16 @@ substituted bound is constant, roll under `(* veriparse_no_unroll *)`
 (dynamic counts included), and the inlined-away task definition is
 dropped when nothing else calls it. Recursion is refused.
 
+Two uses of static storage are refused:
+
+- a static task that holds a wait and has arguments or locals, called
+  from several processes. Its calls share one storage (IEEE §13.3.1) and
+  would overwrite each other's values: write `task automatic`, or one task
+  per process;
+- a `static` variable with an initial value (`static logic [7:0] n = 5;`),
+  which keeps its value between two calls. Declare it in the module, give
+  it its value before the first wait, and assign it with `<=`.
+
 Two call conveniences follow IEEE §13.5.3 and §13.3:
 
 - **Default argument values** — `task send(input logic [7:0] n = 8'd2);`

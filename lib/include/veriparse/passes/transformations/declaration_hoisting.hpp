@@ -24,11 +24,15 @@ namespace Transformations
  * entered, a static one once, before time 0 (§6.21): the value of the first
  * becomes an assignment left in place, that of the second goes with the
  * declaration. In a `(* veriparse_fsm *)` process, a variable that says
- * neither takes its value at each entry (ADR-0014 §6): it always becomes an
- * assignment, since the same declaration in the lowered process is static.
+ * neither takes its value at each entry (ADR-0014 §6). The lowering asks for
+ * an assignment also when nothing moves (`entry_values`): in the process it
+ * writes, the same declaration is static.
  */
 class DeclarationHoisting : public TransformationBase
 {
+public:
+    explicit DeclarationHoisting(bool entry_values = false) : m_entry_values(entry_values) {}
+
 private:
     /**
      * @return zero on success
@@ -38,6 +42,7 @@ private:
     void hoist(const AST::Node::ListPtr &items) const;
     void split_initial_values(const AST::Node::ListPtr &items) const;
 
+    const bool m_entry_values;
     bool m_procedural = false;
     /// Whether a variable that does not say it is automatic here.
     bool m_automatic = false;

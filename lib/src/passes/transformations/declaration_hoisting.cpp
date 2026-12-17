@@ -47,7 +47,7 @@ void DeclarationHoisting::hoist(const AST::Node::ListPtr &items) const
     if(!items) {
         return;
     }
-    if(m_marked) {
+    if(m_marked && m_entry_values) {
         split_initial_values(items);
     }
     const auto head = std::find_if(items->begin(), items->end(), [](const AST::Node::Ptr &item) {

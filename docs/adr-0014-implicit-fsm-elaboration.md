@@ -1519,6 +1519,25 @@ exactly one new general mechanism and one lifetime rule:
   `output` taking the **assign-before-read check**: an output formal
   read before its first write would expose storage the source never
   defined.
+- **What a static task shares (2026-12-17).** All the calls of a static
+  task share the storage of its arguments and locals (§13.3.1). In one
+  process the calls follow one another, and each one sets the arguments
+  before it reads them: a copy per call cannot be told apart. Two processes
+  can be in the task at the same time once it holds a wait. The second call
+  then replaces the arguments of the first, in the source but not in the
+  lowered machines (measured: 198 cycles of 200 differ). A shared register
+  would have two drivers, so such a task is refused when several processes
+  of the module call it: it must be `automatic`, or written once per
+  process. A static task without a wait runs to its end before another call
+  starts, and stays allowed.
+- **A `static` variable with an initial value is refused**, in the process
+  and in the tasks it reaches, of either lifetime. It takes the value once
+  and keeps its own from one entry to the next (§6.21); as a temporary it
+  would start again at each entry. Leaving the call of such a task in the
+  `always_ff` is no way out: Vivado 2026.2 builds no register for the
+  variable, without a message, where the same variable declared in the
+  module is kept. With no lifetime written, which §6.21 does not allow, the
+  value is taken at each entry (§6), with a warning.
 - **Copy-in and copy-out are ordinary statements of the block.** An
   `input` or `inout` formal takes its actual at entry — a constant
   actual substitutes outright, a dynamic one is a capture commit through
@@ -1890,6 +1909,8 @@ unmarked column has already been misread once.
 | a read, in the same cycle, of a register a conditional task call assigns | the copied value depends on the branch; §13.3's visibility holds inside the branch, the next wait makes it unconditional (§7.4) | ADR §7.4, IEEE §13.3 |
 | a task `return` conditional within its branch, inside a loop or case arm, through a partially-returning named block, or carrying a value | the return jumps to the body's end and lowers structurally — flag state and label renames are not carried, and a task returns no value (§7.4) | ADR §7.4, IEEE §13.3 |
 | a cut-spanning task local carrying unpacked dimensions or an initializer | an array register is not hoisted yet, and a static local initializes once where the machine's reset re-runs — both would otherwise lose meaning in silence (§7.4) | ADR §7.4, IEEE §6.21 |
+| a `static` variable with an initial value, in the process or in a task it reaches | it keeps its value from one entry to the next; the lowering would start it again each time (§7.4) | ADR §7.4, IEEE §6.21 |
+| a static task that holds a wait and has arguments or static locals, called from several processes | its calls share one storage, which overlapping calls overwrite (§7.4) | ADR §7.4, IEEE §13.3.1 |
 | an output formal assigned on only some paths | the copy-out reads it on every path; the all-paths write is the property (§7.4) | ADR §7.4, IEEE §13.3 |
 | a register of the process read before assignment out of reset, with no init value | source and RTL disagree where it is hardest to debug, and the reset branch cannot supply the value | ADR §5.1, §6 |
 | the preamble reads a register of the process | a read of the empty entry store: nothing is assigned at reset entry — the preamble's own `<=` commits only at the clock edge — so the reset value would be undefined | ADR §5.1, §6 |
@@ -2643,6 +2664,8 @@ Positioning, so that later choices can be argued against something.
 | Mealy outputs | Moore only — for a nonblocking target the equivalence with the source is exact segment by segment, whereas Mealy moves the observable timing inside the cycle | user-written `assign` outside the block today; a v2 rule if that proves insufficient |
 | Three-process emission (state register / next state / output decode) | one `always_ff` with a `case` (§10), plus the §6.2 `always_comb` for decoded outputs — the output-decode third, landed | v2 for the remaining split. The preferred style for synthesis and for reading, but the segment model puts the transition and the registered outputs in the same process, so the split is not the mechanical one it looks like — it needs its own decision; §6.2's stability analysis says where a self-advancing value must land when it comes |
 | `typedef enum` state emission | `localparam` only (§10) — the one form safe in-process, in any front end, and in both output modes | v2 opt-in emission style, SV output only, for the chained workflow: sound because a consumer re-parses and the ADR-0009 machinery re-resolves, and it buys native symbolic state display in any simulator. An in-process integration keeps `localparam` |
+| A static task of an interface or of a package called from processes of **several modules** | accepted: each module lowers its own copy, where the source has one storage (§13.3.1) | a check over the whole design |
+| Static variables that keep their value | a local written with `<=` across a wait becomes a register; with an initial value, refused (§7.4) | a variable of the module with the same initial value, `=` included |
 | Call-site argument forms | positional actuals, trailing omission with defaults (§13.5.3) | the blank placeholder `t(, x)` (measured working in vsim and Verilator) and named binding `t(.n(x))` — call-grammar features |
 | `do…while` | — | unparsed; needs its own AST node and the §7 body-first rotation. The spelling it would replace, `@(posedge clk); while (!c) @(posedge clk);`, costs a second state that §10.4 merges under `--fsm-merge` |
 | Counter splitting | one shared countdown per repeat-nesting **depth**, re-initialised on entry: sequential rolled `repeat` timers share their depth's register, nested ones each own their depth's (`cnt`, `cnt2`, ...), and a rolled `for` keeps its own index | further splitting (one per site) is a post-v1 optimisation, if routing says so |

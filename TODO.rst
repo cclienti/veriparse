@@ -121,11 +121,6 @@ Functional
    operand (``(N > 4) ? {a, 1'b0} : 5``) is not folded: a parameter or a generate condition that
    holds one is left as written (ADR-0028 §5).
 
-#. 2026-12-13: [passes] ``FsmTaskInliner`` binds the names of a default argument value in the scope
-   of the call, where IEEE 1800-2017 §13.5.3 evaluates it in the scope that declares the task:
-   ``task t(input logic [7:0] f = data)`` called from a task with a formal named ``data`` reads
-   that formal (ADR-0014 §7.4).
-
 #. 2026-12-13: [passes] ``ExpressionEvaluation`` folds a comparison with a real operand to a real
    ``1.0`` instead of a one-bit value (IEEE 1800-2017 §11.4.4): an integer literal passed to a
    ``real`` task formal compared in the body lowers to a real inside a concatenation.
@@ -144,3 +139,16 @@ Functional
    a <= 1;``, ``q[i] <= c; q[0] <= d;``) agree on both. Once Verilator agrees, the rule of one
    commit per register and path (ADR-0014 §6, §6.4) can be relaxed to last-wins; until then it
    could only be relaxed for commits in source order.
+
+#. 2026-12-17: [verilower] Support a ``static`` variable with an initial value in a marked process
+   or in a task it calls, now refused (ADR-0014 §7.4): declare it in the module with that value,
+   and lower ``n = n + a; q <= n;`` to ``n <= n + a; q <= n + a;``, also under branches. Keeping
+   the call of the task instead does not work: Vivado 2026.2 builds no register for the variable.
+
+#. 2026-12-17: [verilower] Share the states of a long task that a process calls many times: one
+   group of states and a register that holds the state to return to, as an optional transformation
+   of the machine (ADR-0014 §7.4 inlines every call).
+
+#. 2026-12-17: [verilower] A static task of an interface or of a package called from processes of
+   several modules shares one storage in the source (IEEE 1800-2017 §13.3.1) and not in the lowered
+   modules. The check of ADR-0014 §7.4 sees one module at a time.

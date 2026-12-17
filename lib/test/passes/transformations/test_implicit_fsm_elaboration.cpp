@@ -697,6 +697,13 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_br0) { TEST_CORE_SV; 
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_names0) { TEST_CORE_SV; }
 // A path into a task the machine took in has nothing left to read.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err21) { TEST_ERROR_SV; }
+// The values that a static variable or a static task keeps from one entry to
+// the next (§7.4, IEEE 1800-2017 §6.21, §13.3.1).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_static0) { TEST_CORE_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_static_err0) { TEST_ERROR_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_static_err1) { TEST_ERROR_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_static_err2) { TEST_ERROR_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_static_err3) { TEST_ERROR_SV; }
 // The resolution of the scopes separates the task local from the const-ref formal
 // it shadowed; the residue is this testcase's genuine §6 double commit
 // (the clean shape is the fsm_alpha4 golden).

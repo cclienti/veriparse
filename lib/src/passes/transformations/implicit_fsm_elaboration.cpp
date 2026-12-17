@@ -129,6 +129,9 @@ int ImplicitFsmElaboration::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     if(ret) {
         return ret;
     }
+    if(!marked.empty() && check_static_storage(module)) {
+        return 1;
+    }
 
     // §7.4: every task call of the marked processes inlines first — its
     // own pass, so the structural pre-lowering is runnable and testable
@@ -151,7 +154,7 @@ int ImplicitFsmElaboration::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         return 1;
     }
     // An inlined task declares its locals after the copy of its arguments.
-    if(DeclarationHoisting().run(node)) {
+    if(DeclarationHoisting(true).run(node)) {
         return 1;
     }
 

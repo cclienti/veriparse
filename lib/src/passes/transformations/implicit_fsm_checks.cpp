@@ -178,6 +178,161 @@ int check_called_functions(const AST::Module::Ptr &module, const AST::Initial::P
 /// either side, the walk's own Eq/NotEq pairs over equal operands, or two
 /// equalities pinning one expression to different folded constants.
 
+namespace
+{
+
+using TaskMap = std::map<std::string, AST::Task::Ptr>;
+
+/// The processes of a module, also those inside a generate block.
+void collect_processes(const AST::Node::Ptr &node, AST::Node::List &processes)
+{
+    if(!node || node->is_node_type(AST::NodeType::Task) ||
+       node->is_node_type(AST::NodeType::Function)) {
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::Initial) ||
+       node->is_node_category(AST::NodeType::Always)) {
+        processes.push_back(node);
+        return;
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        collect_processes(child, processes);
+    }
+}
+
+/// The tasks that @p node calls, directly or through another task.
+std::set<std::string> reached_tasks(const AST::Node::Ptr &node, const TaskMap &tasks)
+{
+    std::set<std::string> reached;
+    std::set<std::string> called;
+    collect_call_names(node, called);
+    while(!called.empty()) {
+        const std::string name = *called.begin();
+        called.erase(called.begin());
+        const auto task = tasks.find(name);
+        if(task != tasks.end() && reached.insert(name).second) {
+            collect_call_names(AST::to_node(task->second), called);
+        }
+    }
+    return reached;
+}
+
+void collect_variables(const AST::Node::Ptr &node, AST::Var::List &variables)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::Var)) {
+        variables.push_back(AST::cast_to<AST::Var>(node));
+        return;
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        collect_variables(child, variables);
+    }
+}
+
+/// The initial values of the variables declared in a process or in a task.
+/// @p is_static is the lifetime of a variable that does not say it.
+int check_initial_values(const AST::Node::Ptr &node, bool is_static)
+{
+    AST::Var::List variables;
+    collect_variables(node, variables);
+    int ret = 0;
+    for(const AST::Var::Ptr &var : variables) {
+        // A constant has the same value at each entry.
+        if(!var->get_init() || var->get_is_const()) {
+            continue;
+        }
+        if(var->get_lifetime() == AST::Var::LifetimeEnum::STATIC) {
+            LOG_ERROR_N(var) << "static variable '" << var->get_name()
+                             << "' has an initial value: it takes it once and keeps its value "
+                             << "from one entry to the next (IEEE 1800-2017 §6.21), which the "
+                             << "lowering does not do — declare it in the module, give it its "
+                             << "value before the first wait, and assign it with '<='";
+            ret = 1;
+        } else if(var->get_lifetime() == AST::Var::LifetimeEnum::NONE && is_static) {
+            LOG_WARNING_N(var) << "variable '" << var->get_name()
+                               << "' has an initial value and no lifetime: the lowering gives it "
+                               << "this value at each entry, a simulator may give it once — "
+                               << "write 'automatic' (IEEE 1800-2017 §6.21)";
+        }
+    }
+    return ret;
+}
+
+/// Whether the task has storage that all its calls share.
+bool has_static_storage(const AST::Task::Ptr &task)
+{
+    if(task->get_args() && !task->get_args()->empty()) {
+        return true;
+    }
+    AST::Var::List variables;
+    collect_variables(AST::to_node(task), variables);
+    return std::any_of(variables.begin(), variables.end(), [](const AST::Var::Ptr &var) {
+        return var->get_lifetime() != AST::Var::LifetimeEnum::AUTOMATIC && !var->get_is_const();
+    });
+}
+
+} // namespace
+
+int check_static_storage(const AST::Module::Ptr &module)
+{
+    TaskMap tasks;
+    const auto &task_nodes = Analysis::Module::get_task_nodes(AST::to_node(module));
+    if(task_nodes) {
+        for(const auto &task : *task_nodes) {
+            tasks[task->get_name()] = task;
+        }
+    }
+    const bool static_module = module->get_lifetime() != AST::Module::LifetimeEnum::AUTOMATIC;
+    const auto is_static = [static_module](const AST::Task::Ptr &task) {
+        return task->get_lifetime() == AST::Task::LifetimeEnum::NONE
+                   ? static_module
+                   : task->get_lifetime() == AST::Task::LifetimeEnum::STATIC;
+    };
+
+    int ret = 0;
+    std::set<std::string> lowered;
+    for(const auto &pair : collect_marked(module)) {
+        ret |= check_initial_values(pair.second, static_module);
+        const auto reached = reached_tasks(pair.second, tasks);
+        lowered.insert(reached.begin(), reached.end());
+    }
+
+    std::map<std::string, std::size_t> callers;
+    AST::Node::List processes;
+    collect_processes(AST::to_node(module), processes);
+    for(const AST::Node::Ptr &process : processes) {
+        for(const std::string &name : reached_tasks(process, tasks)) {
+            ++callers[name];
+        }
+    }
+
+    for(const std::string &name : lowered) {
+        const AST::Task::Ptr &task = tasks.at(name);
+        ret |= check_initial_values(AST::to_node(task), is_static(task));
+        if(callers[name] < 2 || !is_static(task) || !has_static_storage(task)) {
+            continue;
+        }
+        // The wait may be in a task that this one calls.
+        bool waits = contains_event_statement(AST::to_node(task));
+        for(const std::string &callee : reached_tasks(AST::to_node(task), tasks)) {
+            waits = waits || contains_event_statement(AST::to_node(tasks.at(callee)));
+        }
+        if(waits) {
+            LOG_ERROR_N(task) << "static task '" << name
+                              << "' holds a wait and is called from several processes: its calls "
+                              << "share one storage for the arguments and the locals (IEEE "
+                              << "1800-2017 §13.3.1), and one may overwrite the values of "
+                              << "another — make the task automatic, or write one per process";
+            ret = 1;
+        }
+    }
+    return ret;
+}
+
 } // namespace FsmDetail
 
 using namespace FsmDetail;
