@@ -487,7 +487,7 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
                 annotate.run(block);
                 // The declarations of the body have a name of their own in
                 // each iteration: a loop nested in it finds their type.
-                m_types.collect_renamed(block);
+                m_types.collect(block);
 
                 if(unroll_iteration(node, stmts_copy, src_scope, scope_state, dest_scope,
                                     unrolled_stmts, arm)) {

@@ -368,3 +368,18 @@ TEST(PassesTransformation_FunctionEvaluation, forced_automatic_recursion)
     ASSERT_NE(result, nullptr);
     EXPECT_EQ(Generators::VerilogGenerator().render(result), "120");
 }
+
+// A local of an inner block holds no more than its width, as one of the
+// outermost block does: 8'd194 ^ 30 is 220, and 12 in four bits.
+TEST(PassesTransformation_FunctionEvaluation, narrow_local_of_an_inner_block)
+{
+    ENABLE_LOGGER;
+    EXPECT_EQ(folded("module t;\n"
+                     "  function automatic integer f(input integer v);\n"
+                     "    begin f = 0; if (v == 1) begin reg [3:0] k;\n"
+                     "      k = 8'd194 ^ 30; f = k + 1; end end\n"
+                     "  endfunction\n"
+                     "  localparam P = f(1);\n"
+                     "endmodule\n"),
+              "13");
+}

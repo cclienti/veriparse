@@ -41,21 +41,11 @@ public:
 
     /**
      * Record the declarations under @p node, in addition to the ones
-     * already recorded.
-     *
-     * When @p node is a part of a module (a process, the body of a
-     * function), a name may bind to a declaration outside it: only the
-     * declarations of its outermost block are recorded, which every
-     * reference under the node binds to. A name declared deeper has no
-     * type.
+     * already recorded. A name declared under the node is not read outside
+     * the scope that declares it, also when the node is a part of a module:
+     * ScopeResolution makes sure of it (ADR-0030 §2).
      */
     void collect(const AST::Node::Ptr &node);
-
-    /**
-     * Record the declarations under @p node, a copy of statements already
-     * collected whose declarations were renamed.
-     */
-    void collect_renamed(const AST::Node::Ptr &node);
 
     /**
      * Give @p name the type @p type, whatever was recorded for it.
@@ -78,14 +68,11 @@ public:
     static AST::Node::Ptr held(const AST::Node::Ptr &value, const Type &type);
 
 private:
-    void collect(const AST::Node::Ptr &node, unsigned depth);
     void record(const std::string &name, const Type &type);
     void exclude(const std::string &name);
 
     std::map<std::string, Type> m_types;
     std::set<std::string> m_ambiguous;
-    /// True when the node collected holds a whole module.
-    bool m_whole = true;
 };
 
 } // namespace Transformations

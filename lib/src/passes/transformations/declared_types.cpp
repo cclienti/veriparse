@@ -39,35 +39,7 @@ void DeclaredTypes::exclude(const std::string &name)
     m_ambiguous.insert(name);
 }
 
-namespace
-{
-// True when @p node holds a whole module, with every declaration its
-// names can bind to.
-bool holds_module(const AST::Node::Ptr &node)
-{
-    if(!node) {
-        return false;
-    }
-    switch(node->get_node_type()) {
-    case AST::NodeType::Source:
-    case AST::NodeType::Description:
-    case AST::NodeType::Module:
-        return true;
-    default:
-        return false;
-    }
-}
-} // namespace
-
 void DeclaredTypes::collect(const AST::Node::Ptr &node)
-{
-    m_whole = holds_module(node);
-    collect(node, 0);
-}
-
-void DeclaredTypes::collect_renamed(const AST::Node::Ptr &node) { collect(node, 0); }
-
-void DeclaredTypes::collect(const AST::Node::Ptr &node, unsigned depth)
 {
     if(!node) {
         return;
@@ -76,12 +48,7 @@ void DeclaredTypes::collect(const AST::Node::Ptr &node, unsigned depth)
         const auto &decl = AST::cast_to<AST::Declaration>(node);
         Type type{0, false};
         const bool unpacked = decl->get_unpacked_dims() && !decl->get_unpacked_dims()->empty();
-        // Under a part of a module, a name declared in an inner block may
-        // also be read outside that block, where it binds to a declaration
-        // that is not under the node: it has no type.
-        const bool inner = !m_whole && depth > 1;
-        if(!inner &&
-           (node->is_node_category(AST::NodeType::Var) ||
+        if((node->is_node_category(AST::NodeType::Var) ||
             node->is_node_category(AST::NodeType::Net)) &&
            !unpacked && decl->get_type() &&
            UnbasedUnsized::type_width(decl->get_type(), type.width, type.is_signed) &&
@@ -101,15 +68,7 @@ void DeclaredTypes::collect(const AST::Node::Ptr &node, unsigned depth)
         const AST::Node::Ptr var = pre && pre->get_left() ? pre->get_left()->get_var() : nullptr;
         if(loop->get_var_decl() != AST::ForStatement::Var_declEnum::NONE && var &&
            var->is_node_type(AST::NodeType::Identifier)) {
-            // Under a part of a module the name may also be read outside the
-            // loop: without a type, the loop variable is taken as an integer
-            // all the same.
-            const std::string &name = AST::cast_to<AST::Identifier>(var)->get_name();
-            if(m_whole) {
-                record(name, Type{32, true});
-            } else {
-                exclude(name);
-            }
+            record(AST::cast_to<AST::Identifier>(var)->get_name(), Type{32, true});
         }
     } else if(node->is_node_type(AST::NodeType::Function)) {
         // A function names its return variable, of another type.
@@ -117,10 +76,9 @@ void DeclaredTypes::collect(const AST::Node::Ptr &node, unsigned depth)
     } else if(node->is_node_type(AST::NodeType::Task)) {
         exclude(AST::cast_to<AST::Task>(node)->get_name());
     }
-    const unsigned inner = node->is_node_type(AST::NodeType::Block) ? depth + 1 : depth;
     const AST::Node::ListPtr children = node->get_children();
     for(const AST::Node::Ptr &child : *children) {
-        collect(child, inner);
+        collect(child);
     }
 }
 
