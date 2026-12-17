@@ -77,6 +77,11 @@ private:
     /// Innermost-out lookup through the lexical scope stack.
     const ScopeTable::Binding *lookup(const std::string &name) const;
 
+    /// The same for a reference with a `::` scope, if any: the one that stands
+    /// for the definition itself is looked up there only.
+    const ScopeTable::Binding *lookup(const std::string &name,
+                                      const AST::ScopeName::ListPtr &scope) const;
+
     /// Re-tag a neutral statement Call from the declared kind of its callee
     /// (ADR-0006 §4.1). Never fails; unresolvable calls stay neutral.
     void retag_call(const AST::Call::Ptr &call, const AST::Node::Ptr &parent);

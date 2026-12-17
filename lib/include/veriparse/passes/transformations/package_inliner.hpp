@@ -109,6 +109,7 @@ private:
     {
         AST::Node::ListPtr copies;                   ///< decls to splice into the scope
         std::map<std::string, AST::Node::Ptr> bound; ///< name -> declaration in scope
+        std::set<std::string> inner; ///< names declared by the scopes inside this one
     };
 
     virtual int process(AST::Node::Ptr node, AST::Node::Ptr parent) override;

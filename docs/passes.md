@@ -433,7 +433,9 @@ Normalizes module instantiations.
 Resolves SystemVerilog `package`/`import` (ADR-0004): collect-then-resolve per
 compilation unit in command-line order (§26.3), lazy wildcard imports, eager
 explicit imports, re-export folding with origin dedup (§26.6), transitive
-same-package dependency copy. Output is package/import-free. Entry:
+same-package dependency copy. Output is package/import-free; a `pkg::x` in
+a module where an inner scope declares an `x` keeps a mark that it reads the
+copy in the module, which `ScopeResolution` consumes (ADR-0030). Entry:
 `run_units(sources)`.
 
 ---

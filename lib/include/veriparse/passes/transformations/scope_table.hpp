@@ -38,6 +38,16 @@ namespace Transformations
 class ScopeTable
 {
 public:
+    /**
+     * @brief The scope of a reference that stands for a declaration of the
+     * module itself, whatever the scopes around the reference declare: what
+     * is left of `pkg::x` once `x` is copied into the module, when a block or
+     * a subroutine has an `x` of its own (ADR-0030 §2). Not a name a source
+     * can write.
+     */
+    static AST::ScopeName::ListPtr module_scope(const AST::Node::Ptr &at);
+    static bool is_module_scope(const AST::ScopeName::ListPtr &scope);
+
     enum class Origin
     {
         Local,

@@ -48,12 +48,12 @@ AST::ScopeName::ListPtr ref_get_scope(const AST::Node::Ptr &node)
     return AST::cast_to<AST::NamedType>(node)->get_scope();
 }
 
-void ref_clear_scope(const AST::Node::Ptr &node)
+void ref_set_scope(const AST::Node::Ptr &node, const AST::ScopeName::ListPtr &scope)
 {
     if(node->is_node_category(AST::NodeType::Identifier)) {
-        AST::cast_to<AST::Identifier>(node)->set_scope(nullptr);
+        AST::cast_to<AST::Identifier>(node)->set_scope(scope);
     } else {
-        AST::cast_to<AST::NamedType>(node)->set_scope(nullptr);
+        AST::cast_to<AST::NamedType>(node)->set_scope(scope);
     }
 }
 
@@ -128,6 +128,45 @@ void collect_bound_names(const AST::Node::Ptr &node, std::set<std::string> &name
         names.insert(name);
     };
     collect_bound_names_rec(node, visit);
+}
+
+/// Collect the names the scopes INSIDE the items of a scope declare: blocks,
+/// subroutines and loop headers.
+void collect_inner_names(const AST::Node::Ptr &node, std::set<std::string> &names)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::ForStatement)) {
+        const auto &loop = AST::cast_to<AST::ForStatement>(node);
+        if(loop->get_var_decl() != AST::ForStatement::Var_declEnum::NONE && loop->get_pre()) {
+            collect_unqualified_names(AST::to_node(loop->get_pre()->get_left()), names);
+        }
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        if(child) {
+            ScopeTable::for_each_bound_name(
+                child, [&names](const std::string &name) { names.insert(name); });
+            collect_inner_names(child, names);
+        }
+    }
+}
+
+/// Collect the names of the references marked as reading the outermost scope:
+/// a declaration inside `node` does not hide what they need.
+void collect_module_scope_names(const AST::Node::Ptr &node, std::set<std::string> &names)
+{
+    if(!node) {
+        return;
+    }
+    if(is_reference(node) && ScopeTable::is_module_scope(ref_get_scope(node))) {
+        names.insert(ref_get_name(node));
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        collect_module_scope_names(child, names);
+    }
 }
 
 /// Statement labels (`begin : lbl`, `fork : lbl`, `lbl : stmt`) bind names
@@ -674,6 +713,7 @@ int PackageInliner::process_scope(const AST::Node::ListPtr &items, const AST::No
                 table.add_local(name, denoted);
                 copies.bound[name] = item;
             });
+        collect_inner_names(item, copies.inner);
     }
 
     // Imports visible in this scope: the scope's own, plus the compilation-unit
@@ -774,7 +814,10 @@ int PackageInliner::rewrite_refs(const AST::Node::Ptr &node, const AST::Node::Pt
                     } else if(copy_symbol(pkgname, name, copies) != 0) {
                         return 1;
                     }
-                    ref_clear_scope(node); // now a local reference
+                    // Now a reference to the copy, which an inner declaration
+                    // of that name must not take (§23.9).
+                    ref_set_scope(node, copies.inner.count(name) ? ScopeTable::module_scope(node)
+                                                                 : nullptr);
                 } else {
                     // Not a known package nor `$unit`. In the synthesizable subset
                     // this is a missing package, or one whose unit is compiled
@@ -916,8 +959,11 @@ int PackageInliner::copy_symbol(const std::string &pkgname, const std::string &n
     std::set<std::string> bound;
     collect_unqualified_names(clone, refs);
     collect_bound_names(clone, bound);
+    std::set<std::string> outer;
+    collect_module_scope_names(clone, outer);
+    refs.insert(outer.begin(), outer.end());
     for(const std::string &ref : refs) {
-        if(ref == name || bound.count(ref)) {
+        if(ref == name || (bound.count(ref) && !outer.count(ref))) {
             continue;
         }
         auto dit = pit->second.contents.find(ref);

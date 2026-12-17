@@ -114,6 +114,15 @@ void NameResolution::add_scope_items(ScopeTable &table, const AST::Node::ListPtr
     }
 }
 
+const ScopeTable::Binding *NameResolution::lookup(const std::string &name,
+                                                  const AST::ScopeName::ListPtr &scope) const
+{
+    if(ScopeTable::is_module_scope(scope)) {
+        return m_scopes.empty() ? nullptr : m_scopes.front().lookup(name);
+    }
+    return lookup(name);
+}
+
 const ScopeTable::Binding *NameResolution::lookup(const std::string &name) const
 {
     for(auto it = m_scopes.rbegin(); it != m_scopes.rend(); ++it) {
@@ -591,6 +600,12 @@ bool is_bare_named_type(const AST::DataType::Ptr &type)
     return !scope || scope->empty();
 }
 
+// A `::` scope that is still there after the package inliner.
+bool is_foreign(const AST::ScopeName::ListPtr &scope)
+{
+    return scope && !scope->empty() && !ScopeTable::is_module_scope(scope);
+}
+
 AST::InterfaceType::Ptr make_interface_type(const AST::NamedType::Ptr &named)
 {
     auto type = std::make_shared<AST::InterfaceType>(named->get_filename(), named->get_line());
@@ -727,7 +742,7 @@ void NameResolution::retag_typecast(const AST::TypeCast::Ptr &cast, const AST::N
     }
     const auto &named = AST::cast_to<AST::NamedType>(target);
 
-    if(named->get_scope() && !named->get_scope()->empty()) {
+    if(is_foreign(named->get_scope())) {
         LOG_WARNING_N(cast) << "scoped cast target '" << named->get_name()
                             << "' left unresolved (package scopes are resolved by the "
                                "package inliner)";
@@ -739,7 +754,7 @@ void NameResolution::retag_typecast(const AST::TypeCast::Ptr &cast, const AST::N
         return;
     }
 
-    const ScopeTable::Binding *binding = lookup(named->get_name());
+    const ScopeTable::Binding *binding = lookup(named->get_name(), named->get_scope());
     if(!binding) {
         LOG_WARNING_N(cast) << "cast target '" << named->get_name()
                             << "' is unresolved (type or size)";
@@ -752,6 +767,7 @@ void NameResolution::retag_typecast(const AST::TypeCast::Ptr &cast, const AST::N
         auto sizecast = std::make_shared<AST::SizeCast>(cast->get_filename(), cast->get_line());
         auto size = std::make_shared<AST::Identifier>(named->get_filename(), named->get_line());
         size->set_name(named->get_name());
+        size->set_scope(named->get_scope());
         sizecast->set_size(size);
         sizecast->set_expr(cast->get_expr());
         parent->replace(cast, sizecast);
@@ -775,11 +791,11 @@ void NameResolution::retag_typeop(const AST::TypeOpExpr::Ptr &typeop, const AST:
         return;
     }
     const auto &identifier = AST::cast_to<AST::Identifier>(expr);
-    if(identifier->get_hier() || (identifier->get_scope() && !identifier->get_scope()->empty())) {
+    if(identifier->get_hier() || is_foreign(identifier->get_scope())) {
         return;
     }
 
-    const ScopeTable::Binding *binding = lookup(identifier->get_name());
+    const ScopeTable::Binding *binding = lookup(identifier->get_name(), identifier->get_scope());
     if(!binding) {
         LOG_WARNING_N(typeop) << "type() operand '" << identifier->get_name()
                               << "' is unresolved (type or expression)";
@@ -793,6 +809,7 @@ void NameResolution::retag_typeop(const AST::TypeOpExpr::Ptr &typeop, const AST:
         auto named =
             std::make_shared<AST::NamedType>(identifier->get_filename(), identifier->get_line());
         named->set_name(identifier->get_name());
+        named->set_scope(identifier->get_scope());
         typeoptype->set_type(named);
         parent->replace(typeop, typeoptype);
     }
@@ -823,7 +840,7 @@ void NameResolution::retag_call(const AST::Call::Ptr &call, const AST::Node::Ptr
     // A scoped call (pkg::t()) only reaches this pass un-inlined; its bare
     // name must not be looked up in the lexical stack (it could bind an
     // unrelated local), so it stays neutral.
-    if(call->get_scope() && !call->get_scope()->empty()) {
+    if(is_foreign(call->get_scope())) {
         LOG_WARNING_N(call) << "scoped call '" << call->get_name()
                             << "' left unresolved (package scopes are resolved by "
                                "the package inliner)";
@@ -834,7 +851,7 @@ void NameResolution::retag_call(const AST::Call::Ptr &call, const AST::Node::Ptr
         return;
     }
 
-    const ScopeTable::Binding *binding = lookup(call->get_name());
+    const ScopeTable::Binding *binding = lookup(call->get_name(), call->get_scope());
     if(!binding) {
         LOG_WARNING_N(call) << "unresolved statement call to '" << call->get_name() << "'";
         return;

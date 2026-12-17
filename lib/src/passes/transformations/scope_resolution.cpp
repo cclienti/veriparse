@@ -392,7 +392,10 @@ int ScopeResolver::visit_for(const AST::ForStatement::Ptr &node, Scope *scope)
 void ScopeResolver::visit_identifier(const AST::Identifier::Ptr &id, Scope *scope)
 {
     m_used.insert(id->get_name());
-    if(id->get_scope() && !id->get_scope()->empty()) {
+    if(ScopeTable::is_module_scope(id->get_scope())) {
+        id->set_scope(nullptr);
+        scope = m_scopes.front().get();
+    } else if(id->get_scope() && !id->get_scope()->empty()) {
         return; // a name of a package
     }
     if(id->get_hier()) {
@@ -482,7 +485,8 @@ int ScopeResolver::visit(const AST::Node::Ptr &node, Scope *scope)
             const auto &id = AST::cast_to<AST::Identifier>(key);
             const Binding *binding = lookup(scope, id->get_name());
             m_used.insert(id->get_name());
-            if(binding && binding->constant && !m_members.count(id->get_name())) {
+            if(ScopeTable::is_module_scope(id->get_scope()) ||
+               (binding && binding->constant && !m_members.count(id->get_name()))) {
                 visit_identifier(id, scope);
             }
         } else if(visit(key, scope)) {
@@ -493,12 +497,23 @@ int ScopeResolver::visit(const AST::Node::Ptr &node, Scope *scope)
     case AST::NodeType::Identifier:
         visit_identifier(AST::cast_to<AST::Identifier>(node), scope);
         return visit_children(node, scope); // the indices of a path
+    case AST::NodeType::NamedType: {
+        // The name of a type never changes.
+        const auto &named = AST::cast_to<AST::NamedType>(node);
+        if(ScopeTable::is_module_scope(named->get_scope())) {
+            named->set_scope(nullptr);
+        }
+        break;
+    }
     default:
         break;
     }
     if(node->is_node_category(AST::NodeType::Call)) {
         const auto &call = AST::cast_to<AST::Call>(node);
         m_used.insert(call->get_name());
+        if(ScopeTable::is_module_scope(call->get_scope())) {
+            call->set_scope(nullptr);
+        }
         if(call->get_hier()) {
             m_paths.push_back({call, scope});
         }

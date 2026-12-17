@@ -3,6 +3,7 @@
 #include "../../helpers/helpers.hpp"
 
 #include <veriparse/passes/transformations/package_inliner.hpp>
+#include <veriparse/passes/transformations/scope_resolution.hpp>
 #include <veriparse/importers/yaml_importer.hpp>
 #include <veriparse/parser/verilog.hpp>
 #include <veriparse/AST/nodes.hpp>
@@ -302,4 +303,27 @@ TEST(PassesTransformation_PackageInliner, package_inliner_order)
         Passes::Transformations::PackageInliner inliner;
         ASSERT_NE(inliner.run_units({src_a, src_b}), 0); // latepkg::LW unknown here
     }
+}
+
+// `pkg::P` is the copy of the package's P, not the P of the block around it
+// (IEEE 1800-2017 §26.3): the references to a name that an inner scope
+// declares stay marked for ScopeResolution, and those only.
+TEST(PassesTransformation_PackageInliner, qualified_under_a_local)
+{
+    ENABLE_LOGGER;
+    Parser::Verilog verilog;
+    verilog.set_sv_mode(true);
+    std::istringstream stream("package p; localparam P = 3, Q = 4;\n"
+                              "function automatic int f(input int P); return P + p::P;\n"
+                              "endfunction endpackage\n"
+                              "module m(output logic [7:0] a, b);\n"
+                              "  always_comb begin localparam P = 9; a = p::P + p::Q; end\n"
+                              "  assign b = p::P + p::f(1);\n"
+                              "endmodule\n");
+    ASSERT_EQ(0, verilog.parse(stream));
+    const AST::Node::Ptr source = verilog.get_source();
+    ASSERT_EQ(0, Passes::Transformations::PackageInliner().run_units({source}));
+    EXPECT_EQ(3, count_scoped_refs(source)); // p::P three times, not p::Q
+    ASSERT_EQ(0, Passes::Transformations::ScopeResolution().run(source));
+    EXPECT_EQ(0, count_scoped_refs(source));
 }

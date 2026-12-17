@@ -301,6 +301,27 @@ if(NOT WIN32)
       HARNESS ${_scope_names_harness}
     )
 
+    # Names of a package that the scopes around them declare too.
+    set(_scope_packages_sources
+      ${CMAKE_CURRENT_SOURCE_DIR}/test/scope_packages/src/scope_packages.sv)
+    set(_scope_packages_harness
+      ${CMAKE_CURRENT_SOURCE_DIR}/test/scope_packages/cosim/test_scope_packages.cpp)
+
+    add_cosim_test(
+      NAME test_cosim_scope_packages_dut
+      TOP_MODULE scope_packages
+      NO_VERIFLAT
+      VERILOG_SOURCES ${_scope_packages_sources}
+      HARNESS ${_scope_packages_harness}
+    )
+    add_cosim_test(
+      NAME test_cosim_scope_packages_flat
+      TOP_MODULE scope_packages
+      VERIFLAT_ARGS --sv
+      VERILOG_SOURCES ${_scope_packages_sources}
+      HARNESS ${_scope_packages_harness}
+    )
+
     # verilower differential cosim (ADR-0014 §11): the behavioural source is
     # the golden model — verilated under --timing, it runs as written — and
     # the lowered machine must match it at the constant offset of the reset

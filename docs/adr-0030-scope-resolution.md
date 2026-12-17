@@ -82,8 +82,16 @@ name is right.
 - Every reference follows: in expressions, in types and dimensions, in the
   index expressions of a hierarchical path. A default argument value is read
   in the scope that declares the subroutine (§13.5.3).
+- `pkg::x` is the declaration of the package, whatever the scopes around it
+  declare (§26.3). `PackageInliner` runs before, on all the sources: it copies
+  the declaration into the module and writes `x`. Where an inner scope of
+  the module has an `x` of its own, it leaves a mark that the reference reads the module, and
+  the pass binds it there. Without it the bare name took the local, with no
+  message. The order stays: the names of the packages are names of the module,
+  which the pass must see. Two packages, or a package and the module, that
+  give the same name to two declarations stay an error (ADR-0004).
 - Names that belong elsewhere are left alone: the port names of an instance,
-  the members of a structure, `pkg::x`, the end of a hierarchical path that
+  the members of a structure, the end of a hierarchical path that
   leaves the module.
 - The indices of two loops that are not inside one another may share a name.
   An index is replaced inside its own loop and never read outside it, and

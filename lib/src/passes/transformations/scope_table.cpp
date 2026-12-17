@@ -16,6 +16,8 @@ namespace Transformations
 namespace
 {
 
+const char *const MODULE_SCOPE = "$module";
+
 /// The value of a nonnegative integral literal, or false. Ranged-enumerator
 /// bounds are nonnegative integral numbers by the BNF (enum_name_declaration,
 /// §6.19.2) — anything else is not a legal bound.
@@ -99,6 +101,20 @@ ScopeTable::SymbolKind ScopeTable::classify(const AST::Node::Ptr &decl)
         }
         return SymbolKind::UNKNOWN;
     }
+}
+
+AST::ScopeName::ListPtr ScopeTable::module_scope(const AST::Node::Ptr &at)
+{
+    auto name = std::make_shared<AST::ScopeName>(at->get_filename(), at->get_line());
+    name->set_name(MODULE_SCOPE);
+    auto scope = std::make_shared<AST::ScopeName::List>();
+    scope->push_back(name);
+    return scope;
+}
+
+bool ScopeTable::is_module_scope(const AST::ScopeName::ListPtr &scope)
+{
+    return scope && scope->size() == 1 && scope->front()->get_name() == MODULE_SCOPE;
 }
 
 void ScopeTable::for_each_bound_name(
