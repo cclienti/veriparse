@@ -3,9 +3,13 @@
 #include "../../helpers/helpers.hpp"
 #include <veriparse/AST/nodes.hpp>
 #include <veriparse/parser/verilog.hpp>
+#include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/importers/yaml_importer.hpp>
 #include <veriparse/passes/transformations/annotate_scope.hpp>
 #include <gtest/gtest.h>
+
+#include <sstream>
+#include <string>
 
 using namespace Veriparse;
 
@@ -42,3 +46,22 @@ static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
 
 TEST(PassesTransformation_AnnotateScope, generate1) { TEST_CORE; }
 TEST(PassesTransformation_AnnotateScope, scope0) { TEST_CORE; }
+
+// `disable` names a block (IEEE 1800-2017 §9.6.2), or a task, which is no
+// scope label here.
+TEST(PassesTransformation_AnnotateScope, disable_statement)
+{
+    ENABLE_LOGGER;
+    Parser::Verilog verilog;
+    std::istringstream stream("module m(input x, output reg q);\n"
+                              "  task t; disable t; endtask\n"
+                              "  always @* begin : b q = 0; if (x) disable b; q = 1; end\n"
+                              "endmodule\n");
+    ASSERT_EQ(0, verilog.parse(stream));
+    const AST::Node::Ptr source = verilog.get_source();
+    ASSERT_EQ(0, Passes::Transformations::AnnotateScope("^.*$", "u_$&").run(source));
+    const std::string text = Generators::VerilogGenerator().render(source);
+    EXPECT_NE(text.find("begin: u_b"), std::string::npos) << text;
+    EXPECT_NE(text.find("disable u_b;"), std::string::npos) << text;
+    EXPECT_NE(text.find("disable t;"), std::string::npos) << text;
+}

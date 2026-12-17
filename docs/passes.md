@@ -387,8 +387,8 @@ Renames all declared identifiers in a module using a regex search/replace patter
 ### `AnnotateScope`
 Renames all scope labels (named block names) in a module using a regex
 search/replace pattern, and rewrites the `HierLabel` nodes of hierarchical
-references through the same dictionary, so `blk.sig` still resolves after the
-block has been renamed.
+references and the `disable` statements through the same dictionary, so
+`blk.sig` and `disable blk;` still resolve after the block has been renamed.
 
 ---
 

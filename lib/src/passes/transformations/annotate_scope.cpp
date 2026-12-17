@@ -103,6 +103,16 @@ int AnnotateScope::annotate_names(AST::Node::Ptr node, ReplaceDict &replace_dict
                 id_scope_label->set_name(new_scope);
             }
         }
+    } else if(node->is_node_type(AST::NodeType::Disable)) {
+        // `disable blk;` names the block too (IEEE 1800-2017 §9.6.2).
+        const AST::Node::Ptr dest = AST::cast_to<AST::Disable>(node)->get_dest();
+        if(dest && dest->is_node_type(AST::NodeType::Identifier)) {
+            const auto &target = AST::cast_to<AST::Identifier>(dest);
+            const auto renamed = replace_dict.find(target->get_name());
+            if(renamed != replace_dict.end()) {
+                target->set_name(renamed->second);
+            }
+        }
     }
 
     const auto &children = node->get_children();
