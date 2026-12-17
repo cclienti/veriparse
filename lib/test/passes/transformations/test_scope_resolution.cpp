@@ -170,8 +170,22 @@ TEST(PassesTransformation_ScopeResolution, paths)
                            "assign q = o.blk.t ^ top.o.blk.t ^ f.t ^ f(t);");
     ASSERT_EQ(r.rc, 0) << r.log;
     EXPECT_HAS(r, "assign q = ((o.blk.t_0 ^ top.o.blk.t_0) ^ f.t_1) ^ f(t);");
-    EXPECT_EQ(r.renamed.at("blk").at("t"), "t_0");
-    EXPECT_EQ(r.renamed.at("f").at("t"), "t_1");
+    EXPECT_EQ(r.renamed.at("o.blk.").names.at("t"), "t_0");
+    EXPECT_EQ(r.renamed.at("f.").names.at("t"), "t_1");
+}
+
+// The enumerators of a range, and those of a member of a structure, are
+// declared where the type is (§6.19): a local of that name hides no read.
+TEST(PassesTransformation_ScopeResolution, enumerators)
+{
+    const auto r = resolve("enum logic [2:0] {A[3]} e;\n"
+                           "struct packed { enum logic [1:0] {P0, P1} m; } s;\n"
+                           "always_comb begin e = A1; s.m = P1; end\n"
+                           "function [7:0] f(input [7:0] A1, P1); f = A1 + P1; endfunction\n"
+                           "assign q = f(x, x);");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "e = A1; s.m = P1;");
+    EXPECT_HAS(r, "f = A1_0 + P1_0;");
 }
 
 // The names of something else: the ports of an instance, the members of a
@@ -191,7 +205,7 @@ TEST(PassesTransformation_ScopeResolution, names_of_others)
 }
 
 // The enumerators of a variable are declared beside it (§6.19).
-TEST(PassesTransformation_ScopeResolution, enumerators)
+TEST(PassesTransformation_ScopeResolution, enumerators_of_a_range_or_a_member)
 {
     const auto r = resolve("typedef enum logic [1:0] {A, B} e_t; e_t e; assign e = B;\n"
                            "always_comb begin enum logic [1:0] {C, B} a, b; a = B; b = a;\n"

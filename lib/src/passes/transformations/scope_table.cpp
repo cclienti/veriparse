@@ -175,10 +175,22 @@ void ScopeTable::for_each_bound_name(
         visit(decl->get_name(), item);
     }
 
-    // An inline enum type also binds its enumerators in the enclosing scope
-    // (§6.19).
-    const auto &type = decl->get_type();
-    if(type && type->is_node_type(AST::NodeType::EnumType)) {
+    for_each_enumerator(decl->get_type(), visit);
+}
+
+void ScopeTable::for_each_enumerator(
+    const AST::DataType::Ptr &type,
+    const std::function<void(const std::string &, const AST::Node::Ptr &)> &visit)
+{
+    if(!type) {
+        return;
+    }
+    AST::Member::ListPtr members;
+    if(type->is_node_type(AST::NodeType::StructType)) {
+        members = AST::cast_to<AST::StructType>(type)->get_members();
+    } else if(type->is_node_type(AST::NodeType::UnionType)) {
+        members = AST::cast_to<AST::UnionType>(type)->get_members();
+    } else if(type->is_node_type(AST::NodeType::EnumType)) {
         const auto &items = AST::cast_to<AST::EnumType>(type)->get_items();
         if(items) {
             for(const AST::EnumItem::Ptr &enum_item : *items) {
@@ -188,6 +200,11 @@ void ScopeTable::for_each_bound_name(
                     visit(enum_item->get_name(), enum_item);
                 }
             }
+        }
+    }
+    if(members) {
+        for(const AST::Member::Ptr &member : *members) {
+            for_each_enumerator(member->get_type(), visit);
         }
     }
 }

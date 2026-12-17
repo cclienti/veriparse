@@ -351,6 +351,48 @@ int lower_return_list(const AST::Node::ListPtr &stmts, const std::string &task_n
 
 } // namespace
 
+namespace
+{
+
+void collect_block_labels(const AST::Node::Ptr &node, std::set<std::string> &labels)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::Block) &&
+       !AST::cast_to<AST::Block>(node)->get_scope().empty()) {
+        labels.insert(AST::cast_to<AST::Block>(node)->get_scope());
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        collect_block_labels(child, labels);
+    }
+}
+
+/// The first identifier under @p node whose path starts at one of @p labels.
+AST::Identifier::Ptr path_into(const AST::Node::Ptr &node, const std::set<std::string> &labels)
+{
+    if(!node) {
+        return nullptr;
+    }
+    if(node->is_node_category(AST::NodeType::Identifier)) {
+        const auto &id = AST::cast_to<AST::Identifier>(node);
+        const auto path = id->get_hier() ? id->get_hier()->get_labellist() : nullptr;
+        if(path && !path->empty() && labels.count(path->front()->get_name())) {
+            return id;
+        }
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        if(const AST::Identifier::Ptr found = path_into(child, labels)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
 int FsmTaskInliner::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 {
     if(!node) {
@@ -695,6 +737,21 @@ AST::Node::Ptr FsmTaskInliner::expand_call(const AST::Call::Ptr &call,
     if(task->get_statements()) {
         for(const auto &stmt : *task->get_statements()) {
             stmts->push_back(stmt->clone());
+        }
+    }
+    // A path into a block of the task (IEEE 1800-2017 §23.6): the lowering
+    // consumes the blocks, and the copy has storage of its own.
+    std::set<std::string> blocks = {name};
+    for(const auto &stmt : *stmts) {
+        collect_block_labels(stmt, blocks);
+    }
+    for(const auto &stmt : *stmts) {
+        if(const AST::Identifier::Ptr path = path_into(stmt, blocks)) {
+            LOG_ERROR_N(path) << "task '" << name << "': hierarchical reference to '"
+                              << path->get_name() << "' in a block of the task — the behavioural "
+                              << "lowering consumes the block, so nothing survives for the "
+                              << "reference to bind to";
+            return nullptr;
         }
     }
     auto block = std::make_shared<AST::Block>(stmts, upper_of(site), fn, ln);

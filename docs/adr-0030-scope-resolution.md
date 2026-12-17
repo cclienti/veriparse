@@ -98,7 +98,9 @@ name is right.
   nearly every design has two loops over `i`.
 - The alternatives of a generate conditional may have the same name (§27.5).
   A path reads the one that is selected, so a declaration takes the same new
-  name in all of them.
+  name in all of them. Two blocks are alternatives only in two arms of one
+  `if` or `case`: two unnamed regions may hold a block of the same name, and
+  both are in the design.
 - A name declared twice in one scope is illegal (§23.9): an error, which the
   pass can give exactly since no scope is lost yet. So is a local read outside
   the scope that declares it, which a pass that works by name would accept.
@@ -107,9 +109,10 @@ The map of the functions used for constant evaluation is built after this
 pass.
 
 **Hierarchical names.** `blk.t` names the declaration of one block. The pass
-renames the end of the path with it. It also records the new names per block,
-and `BranchSelection` and `ModuleFlattener` start from that record, so that
-`u.blk.t` written in another module still resolves (ADR-0025 §4). A path may
+renames the end of the path with it. It also records, for each block by its
+full path, its new label and the new names of its declarations.
+`ModuleFlattener` starts from that record, so that `u.g.blk.t` written in
+another module still resolves (ADR-0025 §4). A path may
 also end in a subroutine (`outer.data`, an argument of the task `outer`): it
 follows the same way, as the task may stay in the output.
 
@@ -137,14 +140,36 @@ for all the iterations (§6.21). It keeps one declaration when an iteration
 may read it before writing it, or when it has an initial value. Otherwise
 each iteration has its own, which nothing can tell apart.
 
+An initial value needs a lifetime there. Without one, which §6.21 does not
+allow, Verilator 5.054 takes it once (`int k = i * 2;` is 0 in every
+iteration) and Vivado 2026.2 at each iteration: the loop is refused when it
+unrolls. Two forms have one meaning and are accepted: a loop that has no
+iteration, and a constant whose value reads no variable. A marked process,
+and a task that only marked processes call, take the value at each entry
+(ADR-0014 §6).
+
 **Labels.** The label of a block is a name too (§3.13). The copies of a block
 in a loop take the suffix, except the first. A block inside a process can
 also meet another one when the scope around it goes away: `ScopeResolution`
 gives the second one a new label, with the paths and the `disable`
 statements that name it. The labels of the module's own processes never
 change, nor those of a marked process, which name the states of the machine
-(ADR-0014 §10.1). A generate block keeps its label until `BranchSelection`
-gives it to the declarations (ADR-0018).
+(ADR-0014 §10.1).
+
+The passes that dissolve the blocks find them by label, and
+`BranchSelection` gives that label to the declarations (ADR-0018). The
+generate blocks and the outermost blocks of the processes share one set of
+labels in the module. A block that the module sees keeps its label. One
+inside another block, or inside an unnamed region, takes a new label when a
+block elsewhere has the same, unless the two are alternatives of one path; the nearest
+to the module is served first. The outermost block of a marked process, whose
+label names states, keeps it unless it meets another one. Nothing outside an
+unnamed region names what is in it (§27.6): a path read from the module does
+not look there.
+
+A subroutine is a scope of the paths (§23.6): `LoopUnrolling` counts its name
+in the path of its blocks, which may then have the label of a block of the
+module. A path written in the subroutine starts in it.
 
 **A path that starts inside a copy** (`s.t` beside the block `s`, in a
 generate loop) does not say which copy it reads: `LoopUnrolling` first
@@ -152,7 +177,8 @@ completes it from the top of the module.
 
 **`HierCallResolution`** copies a subroutine of an interface into the module.
 Its arguments and locals are in the scopes of another text, so
-`ScopeResolution` runs again once something was copied.
+`ScopeResolution` runs again once something was copied. On a collision the
+copy takes the new name: those of the module are already recorded.
 
 **The storage of a task** (`put_0_data`, `put_count`) that `FsmTaskInliner`
 declares in the module takes its name the same way. A signal of that name was
@@ -259,7 +285,8 @@ Each step is a commit that passes all the tests:
 **Tests.** The designs of §1 become cosimulations. A generator then writes
 small designs that declare the same few names in every kind of scope (block,
 loop, branch, function, task, generate block), with types and constants that
-read them. The source and the output are compared with Verilator. A fixed set
+read them, with labels used twice, unnamed generate regions and paths from
+another module. The source and the output are compared with Verilator. A fixed set
 of seeds runs with the cosimulations. The cases found in the reviews of
 PR #79 are added by hand: among them a constant branch that ends with
 `return` before another that declares the same local, a type that reads an
@@ -283,9 +310,13 @@ the name of the storage of a task.
 | a variable without an initial value, read before it is written | in an automatic scope it is new at each entry (§6.21); once its block is removed it keeps its former value, as today |
 | a typedef in a block | refused by the parser, as today |
 | a static variable declared in a block inside the body of a loop, which an iteration reads as the one before left it | each iteration has its own variable, as today: only the variables of the body itself are looked at |
+| an explicit `static` variable with an initial value in a block inside the body of a loop | refused: its copies would each have their own |
+| an initial value without a lifetime in a loop of a generate arm that is not selected | refused as in a selected arm: the loops are unrolled before the arms are chosen |
+| the same in a task that a marked process and another process both call | refused |
 | a path into a copy of a `repeat` body | it has no name in the source, so nothing can write it |
 | a path from another module into a block inside a block (`u.o1.blk.t`) | refused, as today: `ScopeElevator` removes the inner block without a record |
 | the key of an array pattern that is a constant named as a member of some structure of the module | taken for the member: the key is not renamed with the constant |
 | another read of an argument or of a local in the type of a local of a marked process: `$high`, `$low`, `$increment`, a query with a dimension number, a name with unpacked dimensions | refused, naming both |
+| a ranged enumerator (`enum {A[3]}`), read as `A1` | refused, as today: the names made from it are not declared in the output |
 | upward and `$root` references | unchanged (ADR-0025 §6) |
 | the limits of ADR-0025 §6 on a path into a generate loop | unchanged; the record of §2 is what they need |

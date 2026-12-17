@@ -378,7 +378,7 @@ int HierCallResolution::splice(const AST::Module::Ptr &module, const std::string
     items->push_front(clone);
 
     m_splices.emplace(key, clone);
-    m_spliced = true;
+    m_spliced.insert(spliced_name);
     decl = clone;
     return 0;
 }

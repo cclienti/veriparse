@@ -195,7 +195,7 @@ void BranchSelection::rename_block_references(const AST::Node::Ptr &node) const
             }
             if(labels->size() == 1) {
                 const auto renamed = block->second.find(id->get_name());
-                if(renamed == block->second.end()) {
+                if(renamed == block->second.end() || renamed->second.empty()) {
                     break;
                 }
                 id->set_name(renamed->second);
@@ -245,7 +245,13 @@ void BranchSelection::localize_declarations(const AST::Node::Ptr &branch)
     if(!block->get_scope().empty()) {
         // The copies of a block in a loop have one label, and declarations
         // with names of their own.
-        m_dissolved[block->get_scope()].insert(renames.begin(), renames.end());
+        RenameMap &given = m_dissolved[block->get_scope()];
+        for(const auto &renamed : renames) {
+            const auto inserted = given.insert(renamed);
+            if(!inserted.second && inserted.first->second != renamed.second) {
+                inserted.first->second.clear(); // no telling which one is meant
+            }
+        }
     }
     const AST::Node::ListPtr children = block->get_children();
     for(const AST::Node::Ptr &child : *children) {

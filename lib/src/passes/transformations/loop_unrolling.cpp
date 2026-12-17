@@ -6,6 +6,8 @@
 #include <veriparse/passes/transformations/annotate_declaration.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
 #include <veriparse/passes/transformations/variable_folding.hpp>
+#include <veriparse/passes/analysis/module.hpp>
+#include <veriparse/passes/analysis/statement.hpp>
 #include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/logger/logger.hpp>
 
@@ -407,6 +409,81 @@ bool names_unrolled_scope(const std::string &scope_str,
 }
 } // namespace
 
+namespace
+{
+
+/// Whether an expression reads a variable or calls a function: its value may
+/// then change from one iteration to the next.
+bool reads_a_name(const AST::Node::Ptr &node)
+{
+    if(!node) {
+        return false;
+    }
+    if(node->is_node_type(AST::NodeType::Identifier) ||
+       node->is_node_category(AST::NodeType::Call)) {
+        return true;
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    return std::any_of(children->begin(), children->end(), reads_a_name);
+}
+
+void collect_callers(const AST::Node::Ptr &node, std::set<std::string> &machines,
+                     std::set<std::string> &others)
+{
+    if(!node || node->is_node_type(AST::NodeType::Task) ||
+       node->is_node_type(AST::NodeType::Function)) {
+        return;
+    }
+    if(Analysis::Module::is_fsm_mark(node)) {
+        Analysis::Statement::collect_call_names(node, machines);
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::Initial) ||
+       node->is_node_category(AST::NodeType::Always)) {
+        Analysis::Statement::collect_call_names(node, others);
+        return;
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        collect_callers(child, machines, others);
+    }
+}
+
+/// The tasks that only the marked processes of @p module call, directly or
+/// through another task: the lowering expands them in those processes.
+std::set<std::string> tasks_of_the_machines(const AST::Node::Ptr &module)
+{
+    std::map<std::string, AST::Task::Ptr> tasks;
+    const auto &task_nodes = Analysis::Module::get_task_nodes(module);
+    if(task_nodes) {
+        for(const auto &task : *task_nodes) {
+            tasks[task->get_name()] = task;
+        }
+    }
+    const auto reached = [&tasks](std::set<std::string> called) {
+        std::set<std::string> found;
+        while(!called.empty()) {
+            const std::string name = *called.begin();
+            called.erase(called.begin());
+            const auto task = tasks.find(name);
+            if(task != tasks.end() && found.insert(name).second) {
+                Analysis::Statement::collect_call_names(AST::to_node(task->second), called);
+            }
+        }
+        return found;
+    };
+    std::set<std::string> machines;
+    std::set<std::string> others;
+    collect_callers(module, machines, others);
+    std::set<std::string> lowered = reached(machines);
+    for(const std::string &name : reached(others)) {
+        lowered.erase(name);
+    }
+    return lowered;
+}
+
+} // namespace
+
 LoopUnrolling::LoopUnrolling(const FunctionMap &function_map) : m_function_map(function_map) {}
 
 LoopUnrolling::LoopUnrolling(Analysis::UniqueDeclaration::IdentifierSet pre_declared)
@@ -429,6 +506,9 @@ int LoopUnrolling::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     m_scope_names.clear();
     m_plain_scopes.clear();
     m_blocks.clear();
+    m_subroutines.clear();
+    m_subroutine_paths.clear();
+    m_inside.clear();
     m_arm_construct.clear();
     m_arm_around.clear();
     m_path_labels.clear();
@@ -671,13 +751,54 @@ void LoopUnrolling::rename_labels(const AST::Node::ListPtr &stmts, const std::st
     }
 }
 
-std::set<std::string> LoopUnrolling::kept_variables(const AST::Node::ListPtr &stmts) const
+int LoopUnrolling::check_initial_values(const AST::Node::Ptr &node, bool in_body) const
 {
-    std::set<std::string> kept;
-    if(!m_procedural) {
-        return kept;
+    if(!node) {
+        return 0;
     }
+    if(node->is_node_type(AST::NodeType::Var)) {
+        const auto &var = AST::cast_to<AST::Var>(node);
+        const bool is_static = var->get_lifetime() == AST::Var::LifetimeEnum::STATIC;
+        if(!var->get_init() || var->get_lifetime() == AST::Var::LifetimeEnum::AUTOMATIC ||
+           (is_static ? in_body : m_automatic || m_entry_values)) {
+            return 0;
+        }
+        // One constant or one per iteration is the same.
+        if(var->get_is_const() && !reads_a_name(AST::to_node(var->get_init()->get_var()))) {
+            return 0;
+        }
+        if(is_static) {
+            LOG_ERROR_N(node) << "static variable '" << var->get_name() << "' has an initial value "
+                              << "in a block inside the body of a loop: the iterations share it, "
+                              << "which unrolling the loop cannot keep — declare it before the "
+                              << "loop";
+        } else {
+            LOG_ERROR_N(node) << "variable '" << var->get_name() << "', declared in the body of a "
+                              << "loop, has an initial value and no lifetime: one value for each "
+                              << "iteration, or one for all — write 'automatic' or 'static' (IEEE "
+                              << "1800-2017 §6.21)";
+        }
+        return 1;
+    }
+    int ret = 0;
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        ret |= check_initial_values(child, false);
+    }
+    return ret;
+}
+
+int LoopUnrolling::kept_variables(const AST::Node::ListPtr &stmts, bool runs,
+                                  std::set<std::string> &kept) const
+{
+    if(!m_procedural) {
+        return 0;
+    }
+    int ret = 0;
     for(const AST::Node::Ptr &stmt : *stmts) {
+        if(runs) {
+            ret |= check_initial_values(stmt, true);
+        }
         if(!stmt || !stmt->is_node_type(AST::NodeType::Var)) {
             continue;
         }
@@ -691,7 +812,7 @@ std::set<std::string> LoopUnrolling::kept_variables(const AST::Node::ListPtr &st
             kept.insert(var->get_name());
         }
     }
-    return kept;
+    return ret;
 }
 
 void LoopUnrolling::name_iteration(const AST::Node::ListPtr &stmts, const std::string &suffix,
@@ -826,7 +947,10 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
 
             // Replace the loop identifier in unrolled statements and annotate declarations
             AST::Node::ListPtr unrolled_stmts = std::make_shared<AST::Node::List>();
-            const std::set<std::string> kept = kept_variables(stmts);
+            std::set<std::string> kept;
+            if(kept_variables(stmts, !for_range->second.empty(), kept)) {
+                return 1;
+            }
             bool first = true;
 
             for(AST::Node::Ptr p : for_range->second) {
@@ -900,7 +1024,10 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
             const AST::Node::ListPtr stmts = body_statement_list(repeat_node->get_statement());
 
             AST::Node::ListPtr unrolled_stmts = std::make_shared<AST::Node::List>();
-            const std::set<std::string> kept = kept_variables(stmts);
+            std::set<std::string> kept;
+            if(kept_variables(stmts, count != 0, kept)) {
+                return 1;
+            }
             for(unsigned long x = 0; x < count; x++) {
                 AST::Node::ListPtr stmts_copy = AST::Node::clone_list(stmts);
 
@@ -926,6 +1053,7 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
     case AST::NodeType::Module: {
         m_automatic =
             AST::cast_to<AST::Module>(node)->get_lifetime() == AST::Module::LifetimeEnum::AUTOMATIC;
+        m_lowered_tasks = tasks_of_the_machines(node);
         break;
     }
     case AST::NodeType::Initial:
@@ -940,6 +1068,9 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
         m_procedural = true;
         m_fsm_process = parent ? Analysis::Module::is_fsm_mark(parent)
                                : node->is_node_type(AST::NodeType::Initial);
+        m_entry_values =
+            m_fsm_process || (node->is_node_type(AST::NodeType::Task) &&
+                              m_lowered_tasks.count(AST::cast_to<AST::Task>(node)->get_name()));
         if(node->is_node_type(AST::NodeType::Function)) {
             m_automatic = AST::cast_to<AST::Function>(node)->get_lifetime() ==
                           AST::Function::LifetimeEnum::AUTOMATIC;
@@ -947,12 +1078,33 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
             m_automatic =
                 AST::cast_to<AST::Task>(node)->get_lifetime() == AST::Task::LifetimeEnum::AUTOMATIC;
         }
+        // A subroutine is a scope of the paths (IEEE 1800-2017 §23.6): its
+        // blocks are not those of the module.
+        std::string inner_state = scope_state;
+        if(node->is_node_type(AST::NodeType::Function) || node->is_node_type(AST::NodeType::Task)) {
+            inner_state += (node->is_node_type(AST::NodeType::Function)
+                                ? AST::cast_to<AST::Function>(node)->get_name()
+                                : AST::cast_to<AST::Task>(node)->get_name()) +
+                           ".";
+            if(map_scope(inner_state, scope_state, "", arm)) {
+                LOG_ERROR_N(node) << "error during scope mapping";
+                return 1;
+            }
+            if(scope_state.empty() || m_plain_scopes.count(scope_state)) {
+                m_plain_scopes.insert(inner_state);
+            }
+            m_subroutines.insert(inner_state);
+            m_subroutine_paths[node.get()] = inner_state;
+            // A path written in the subroutine starts in it.
+            m_path_labels[inner_state].clear();
+        }
         const int ret = recurse_in_childs(node, [&](AST::Node::Ptr n, AST::Node::Ptr p) {
-            return unroll(n, p, scope_state, arm);
+            return unroll(n, p, inner_state, arm);
         });
         m_procedural = procedural;
         m_automatic = automatic;
         m_fsm_process = false;
+        m_entry_values = false;
         return ret;
     }
     default:
@@ -960,7 +1112,10 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
     }
 
     std::string new_scope_state = scope_state;
-    if(node->is_node_type(AST::NodeType::Block)) {
+    // An unnamed generate block adds nothing to the paths written in it, and
+    // its blocks have labels of their own in the module (ADR-0030 §3).
+    if(node->is_node_type(AST::NodeType::Block) &&
+       (m_procedural || !AST::cast_to<AST::Block>(node)->get_scope().empty())) {
         const auto &block = AST::cast_to<AST::Block>(node);
 
         std::string scope = block->get_scope();
@@ -1076,10 +1231,10 @@ int LoopUnrolling::map_scope(const std::string &verilog_scope, const std::string
 }
 
 std::string LoopUnrolling::unrolled_name(const AST::HierLabel::ListPtr &labels,
-                                         const std::string &name) const
+                                         const std::string &name, const std::string &from) const
 {
     // Each loop on the path renamed what is under it, the outermost first.
-    std::string path;
+    std::string path = from;
     std::string renamed = name;
     for(const AST::HierLabel::Ptr &label : *labels) {
         path += Generators::VerilogGenerator().render(label);
@@ -1127,7 +1282,11 @@ int LoopUnrolling::rename_scoped_identifiers(AST::Node::Ptr node, AST::Node::Ptr
         const auto &identifier = AST::cast_to<AST::Identifier>(node);
         const auto &scope = identifier->get_hier();
         if(scope) {
-            const auto scope_str = Generators::VerilogGenerator().render(scope);
+            // A path written in a subroutine may start in it (§23.9).
+            const std::string written = Generators::VerilogGenerator().render(scope);
+            const std::string from =
+                !m_inside.empty() && m_scope_map.count(m_inside + written) ? m_inside : "";
+            const auto scope_str = from + written;
             auto itfind = m_scope_map.find(scope_str);
             if(m_plain_scopes.count(scope_str)) {
                 // The block was not unrolled: it is still there with its
@@ -1136,16 +1295,19 @@ int LoopUnrolling::rename_scoped_identifiers(AST::Node::Ptr node, AST::Node::Ptr
                                   << " is a block outside any unrolled loop; reference left "
                                   << "as written";
             } else if(itfind != m_scope_map.end()) {
-                identifier->set_name(unrolled_name(scope->get_labellist(), identifier->get_name()));
+                identifier->set_name(
+                    unrolled_name(scope->get_labellist(), identifier->get_name(), from));
                 // The path loses the loops. The blocks around them and inside
                 // them are still there, under the label of their copy.
                 const auto around = std::make_shared<AST::HierLabel::List>();
-                std::string path;
+                std::string path = from;
                 for(const auto &label : *scope->get_labellist()) {
                     path += Generators::VerilogGenerator().render(label);
                     const auto block = m_blocks.find(path);
                     if(block != m_blocks.end() && !block->second->get_scope().empty()) {
                         label->set_name(block->second->get_scope());
+                        around->push_back(label);
+                    } else if(m_subroutines.count(path)) {
                         around->push_back(label);
                     }
                 }
@@ -1178,7 +1340,15 @@ int LoopUnrolling::rename_scoped_identifiers(AST::Node::Ptr node, AST::Node::Ptr
     auto recurse_fct = [this](AST::Node::Ptr n, AST::Node::Ptr p) {
         return rename_scoped_identifiers(n, p);
     };
-    return recurse_in_childs(node, recurse_fct);
+    const auto subroutine = m_subroutine_paths.find(node.get());
+    if(subroutine == m_subroutine_paths.end()) {
+        return recurse_in_childs(node, recurse_fct);
+    }
+    const std::string inside = m_inside;
+    m_inside = subroutine->second;
+    const int ret = recurse_in_childs(node, recurse_fct);
+    m_inside = inside;
+    return ret;
 }
 
 LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Ptr &for_node)

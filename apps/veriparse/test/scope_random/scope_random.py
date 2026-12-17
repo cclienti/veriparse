@@ -45,6 +45,8 @@ class Module:
         self.label_scopes = [set()]
         self.named = False
         self.in_process = False
+        # The paths into the module that another one may read.
+        self.paths = []
         # A name of the package that the module itself declares is refused
         # (ADR-0004): the scopes inside the module may declare it.
         self.used = rng.sample(NAMES, rng.randrange(1, 5))
@@ -251,8 +253,13 @@ class Module:
         if not is_task:
             self.emit(2, "r = x;")
 
-    def generate(self, scope, output, label):
-        """A generate block, read through its path."""
+    def generate(self, scope, output, label, hidden):
+        """A generate block, read through its path.
+
+        Inside an unnamed region (§27.6) it is hidden from the outside.
+        """
+        if hidden:
+            self.emit(1, "if (1) begin")
         inner = Scope(scope)
         name = self.rng.choice(NAMES)
         loop = self.rng.random() < 0.6
@@ -272,6 +279,10 @@ class Module:
             self.emit(1, "end")
         values = " ^ ".join(f"{path}.{read}" for read in reads)
         self.emit(1, f"assign {output} = {values} ^ ({self.expr(scope)});")
+        if hidden:
+            self.emit(1, "end")
+        elif not loop:
+            self.paths.extend(f"{label}.{read}" for read in reads)
 
     def generated(self, scope, name, wanted=None):
         """The items of a generate block, and the paths to its variables."""
@@ -335,8 +346,11 @@ class Module:
             self.label_scopes.pop()
             self.emit(1, "end")
         self.emit(1, "logic [7:0] y0, y1;")
-        self.generate(scope, "y0", "g")
-        self.generate(scope, "y1", "h")
+        hidden = [self.rng.random() < 0.4 for _ in range(2)]
+        # A hidden block may have the label of a process of the module too.
+        self.generate(scope, "y0", self.rng.choice(["g", "lb", "lc"]) if hidden[0] else "g", hidden[0])
+        # One label for both when they are not in the same region.
+        self.generate(scope, "y1", "g" if any(hidden) else "h", hidden[1])
         self.emit(1, "assign q2 = y0 + y1;")
         self.emit(0, "endmodule")
         return "\n".join(self.lines) + "\n"
@@ -374,10 +388,10 @@ BENCH = """module tb_{top};
             x = 8'(value);
             #1;
             for (int m = 0; m < {count}; m++)
-                if (q[m*24 +: 24] !== q_flat[m*24 +: 24]) begin
+                if (q[m*32 +: 32] !== q_flat[m*32 +: 32]) begin
                     if (bad < 10)
-                        $display("module m%0d x=%h source=%h flat=%h", m, x, q[m*24 +: 24],
-                                 q_flat[m*24 +: 24]);
+                        $display("module m%0d x=%h source=%h flat=%h", m, x, q[m*32 +: 32],
+                                 q_flat[m*32 +: 32]);
                     bad++;
                 end
         end
@@ -406,16 +420,19 @@ def main():
     for value, name in enumerate(NAMES):
         out.append(f"    localparam {name} = {value * 7 + 2};\n")
     out.append(PACKAGE_FUNCTION + "endpackage\n\n")
-    for index in range(args.modules):
-        out.append(Module(rng, f"m{index}", args.breaks).build() + "\n")
-    last = args.modules * 24 - 1
+    modules = [Module(rng, f"m{index}", args.breaks) for index in range(args.modules)]
+    for module in modules:
+        out.append(module.build() + "\n")
+    last = args.modules * 32 - 1
     out.append(f"module {args.top} (input logic [7:0] x, output logic [{last}:0] q);\n")
-    for index in range(args.modules):
-        low = index * 24
+    for index, module in enumerate(modules):
+        low = index * 32
         out.append(
             f"    m{index} u{index} (.x(x), .q0(q[{low + 7}:{low}]), "
             f".q1(q[{low + 15}:{low + 8}]), .q2(q[{low + 23}:{low + 16}]));\n"
         )
+        read = " ^ ".join(f"u{index}.{path}" for path in module.paths) or "8'd0"
+        out.append(f"    assign q[{low + 31}:{low + 24}] = {read};\n")
     out.append("endmodule\n")
     with open(args.output, "w", encoding="utf-8") as design:
         design.write("".join(out))

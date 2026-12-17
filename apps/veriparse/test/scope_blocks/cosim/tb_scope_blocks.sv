@@ -4,7 +4,7 @@
 // The source beside the flattened design, on every input. Each design has 16
 // bits of the output: the instance number tells which one diverges.
 module tb_scope_blocks;
-    localparam int COUNT = 49;
+    localparam int COUNT = 61;
     logic [7:0] x;
     logic [16*COUNT-1:0] q, q_flat;
     int bad = 0;

@@ -752,6 +752,9 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_funcref_err1) { TEST_ERROR
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err1) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err2) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err3) { TEST_ERROR_SV; }
+// A path read in a task into one of its own blocks is refused: the copy in
+// the machine would read the storage of the task.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err30) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err4) { TEST_ERROR_SV; }
 // '<=' through a ref: no nonblocking assignment to an automatic —
 // measured, vsim and iverilog both enforce it (§7.4, §9).

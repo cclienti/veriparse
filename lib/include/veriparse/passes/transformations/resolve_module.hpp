@@ -44,8 +44,9 @@ public:
     const std::set<std::string> &ambiguous_blocks() const { return m_ambiguous_blocks; }
 
     /**
-     * @return the names the last run gave the declarations of the blocks and
-     * of the subroutines (ScopeResolution::renamed)
+     * @return the names the last run gave the blocks, and the declarations of
+     * the blocks and of the subroutines, before any other change: those of
+     * dissolved() are made from them (ScopeResolution::renamed)
      */
     const ScopeResolution::Renamed &renamed_locals() const { return m_renamed_locals; }
 

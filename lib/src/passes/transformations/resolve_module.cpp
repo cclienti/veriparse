@@ -138,24 +138,6 @@ int ResolveModule::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         return 1;
     }
     m_dissolved = branch_selection.dissolved();
-    for(auto &block : m_dissolved) {
-        // Under the names the source gives the declarations.
-        const auto found = m_renamed_locals.find(block.first);
-        if(found == m_renamed_locals.end()) {
-            continue;
-        }
-        BranchSelection::Dissolved::mapped_type names = block.second;
-        for(const auto &renamed : found->second) {
-            names.erase(renamed.second);
-        }
-        for(const auto &renamed : found->second) {
-            const auto given = block.second.find(renamed.second);
-            if(given != block.second.end()) {
-                names[renamed.first] = given->second;
-            }
-        }
-        block.second = names;
-    }
     m_ambiguous_blocks = branch_selection.ambiguous();
 
     if(GenerateRemoval().run(node)) {
@@ -182,7 +164,7 @@ int ResolveModule::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     if(hier_calls.spliced()) {
         // The names of the clone are those of the interface's scopes: they
         // are made unique among those of the module (ADR-0030 §3).
-        if(ScopeResolution().run(node)) {
+        if(ScopeResolution(hier_calls.spliced_names()).run(node)) {
             LOG_ERROR_N(node) << "Failed to resolve the names of a spliced subroutine";
             return 1;
         }

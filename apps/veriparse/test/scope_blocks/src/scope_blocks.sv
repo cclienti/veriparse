@@ -793,7 +793,248 @@ module scope_n7(input logic [7:0] x, output logic [7:0] a, b);
   assign a = w[0] ^ v[0] ^ s.pb.q; assign b = w[1] + v[1] + t.pb.q;
 endmodule
 
-module scope_blocks (input logic [7:0] x, output logic [783:0] q);
+// The same block name in two unnamed generate regions: not alternatives.
+module scope_r1(input logic [7:0] x, output logic [7:0] a, b);
+    if (1) begin
+        if (1) begin : g
+            localparam K = 1;
+            logic [7:0] t;
+            assign t = x + K;
+        end
+        assign a = g.t;
+    end
+    if (1) begin
+        if (1) begin : g
+            localparam K = 2;
+            logic [7:0] t;
+            assign t = x + K;
+        end
+        assign b = g.t;
+    end
+endmodule
+
+// The same process in two unnamed generate loops.
+module scope_r2(input logic [7:0] x, output logic [7:0] a, b);
+    for (genvar i = 0; i < 1; i++) begin
+        always_comb begin : p
+            logic [7:0] t;
+            t = x + 8'd1;
+            a = t;
+        end
+    end
+    for (genvar i = 0; i < 1; i++) begin
+        always_comb begin : p
+            logic [7:0] t;
+            t = x + 8'd2;
+            b = t;
+        end
+    end
+endmodule
+
+// A path from another module into a process whose label is also a signal.
+module scope_r3_leaf(input logic [7:0] x, output logic [7:0] y);
+    logic [7:0] pb;
+    assign pb = x;
+    if (1) begin : g
+        always_comb begin : pb
+            logic [7:0] w;
+            w = x + 8'd2;
+            y = w;
+        end
+    end
+endmodule
+module scope_r3(input logic [7:0] x, output logic [7:0] a, b);
+    scope_r3_leaf u (.x(x), .y(a));
+    assign b = u.g.pb.w;
+endmodule
+
+// The same with one label in two generate blocks.
+module scope_r4_leaf(input logic [7:0] x, output logic [7:0] y, z);
+    if (1) begin : s
+        always_comb begin : pb
+            logic [7:0] w;
+            w = x + 8'd2;
+            y = w;
+        end
+    end
+    if (1) begin : t
+        always_comb begin : pb
+            logic [7:0] w;
+            w = x + 8'd5;
+            z = w;
+        end
+    end
+endmodule
+module scope_r4(input logic [7:0] x, output logic [7:0] a, b);
+    logic [7:0] y, z;
+    scope_r4_leaf u (.x(x), .y(y), .z(z));
+    assign a = u.s.pb.w ^ y ^ z;
+    assign b = u.t.pb.w;
+endmodule
+
+// A path to a local whose name a function of an interface also uses.
+interface scope_r5_if;
+    logic [7:0] k;
+    assign k = 8'd7;
+    function automatic logic [7:0] get(input logic [7:0] v);
+        logic [7:0] t;
+        t = v ^ k;
+        return t;
+    endfunction
+endinterface
+module scope_r5_leaf(scope_r5_if p, input logic [7:0] x, output logic [7:0] y);
+    always_comb begin : blk
+        logic [7:0] t;
+        t = x + 8'd3;
+        y = p.get(x) + t;
+    end
+endmodule
+module scope_r5(input logic [7:0] x, output logic [7:0] a, b);
+    scope_r5_if i ();
+    scope_r5_leaf u (.p(i), .x(x), .y(a));
+    assign b = u.blk.t;
+endmodule
+
+// A path into the selected branch, when another has the same inner block.
+module scope_r6_leaf #(parameter P = 0)(input logic [7:0] x, output logic [7:0] y);
+    if (P == 0) begin : a
+        if (1) begin : g
+            logic [7:0] t;
+            assign t = x + 8'd1;
+            assign y = t;
+        end
+    end else begin : b
+        if (1) begin : g
+            logic [7:0] t;
+            assign t = x + 8'd2;
+            assign y = t;
+        end
+    end
+endmodule
+module scope_r6(input logic [7:0] x, output logic [7:0] a, b);
+    scope_r6_leaf #(.P(1)) u (.x(x), .y(a));
+    assign b = u.b.g.t;
+endmodule
+
+// The arms of a generate case are alternatives: one path, one name.
+module scope_r7(input logic [7:0] x, output logic [7:0] a, b);
+    localparam C = 2;
+    logic [7:0] t;
+    assign t = x;
+    case (C)
+        1: begin : g
+            logic [7:0] t;
+            assign t = x + 8'd1;
+        end
+        2: begin : g
+            logic [7:0] t;
+            assign t = x + 8'd2;
+        end
+        default: begin : g
+            logic [7:0] t;
+            assign t = x + 8'd3;
+        end
+    endcase
+    assign a = g.t;
+    assign b = t;
+endmodule
+
+// A block of the module and one hidden in an unnamed region: the path reads
+// the first (§27.6), and so does the one of a process.
+module scope_r8(input logic [7:0] x, output logic [7:0] a, b);
+    logic [7:0] c, d;
+    if (1) begin
+        if (1) begin : g
+            logic [7:0] t;
+            assign t = x + 8'd1;
+        end
+        always_comb begin : p
+            logic [7:0] t;
+            t = x + 8'd2;
+            c = t;
+        end
+    end
+    if (1) begin : g
+        logic [7:0] t;
+        assign t = x + 8'd3;
+    end
+    always_comb begin : p
+        logic [7:0] t;
+        t = x + 8'd4;
+        d = t;
+    end
+    assign a = g.t ^ c;
+    assign b = p.t ^ d ^ x;
+endmodule
+
+// The same read from another module, with the hidden block left out.
+module scope_r9_leaf #(parameter D = 0)(input logic [7:0] x, output logic [7:0] y, z);
+    always_comb begin : p
+        logic [7:0] t;
+        t = x + 8'd1;
+        y = t;
+    end
+    if (D) begin
+        always_comb begin : p
+            logic [7:0] t;
+            t = x + 8'd2;
+            z = t;
+        end
+    end else assign z = x;
+endmodule
+module scope_r9(input logic [7:0] x, output logic [7:0] a, b);
+    logic [7:0] y0, z0, y1, z1;
+    scope_r9_leaf #(.D(0)) u (.x(x), .y(y0), .z(z0));
+    scope_r9_leaf #(.D(1)) v (.x(x), .y(y1), .z(z1));
+    assign a = u.p.t ^ y0 ^ z0;
+    assign b = v.p.t ^ z1;
+endmodule
+
+// A generate block inside another and a process of the module with one
+// label: a path from another module reads each of them.
+module scope_r10_leaf(input logic [7:0] x, output logic [7:0] a, b);
+always_comb begin : p logic [7:0] t; t = x + 2; b = t; end
+if (1) begin : g if (1) begin : p logic [7:0] t; assign t = x + 1; assign a = t; end end
+endmodule
+module scope_r10(input logic [7:0] x, output logic [7:0] a, b);
+logic [7:0] a0, b0;
+scope_r10_leaf u(.x(x), .a(a0), .b(b0));
+assign a = u.g.p.t ^ a0; assign b = u.p.t ^ b0 ^ x;
+endmodule
+
+// A block at one path in both arms of a conditional, and a deeper one with
+// its label in one of the arms.
+module scope_r11_leaf #(parameter A = 0)(input logic [7:0] x, output logic [7:0] y);
+if (A) begin : a if (1) begin : s logic [7:0] t; assign t = x + 1; end assign y = s.t; end
+else begin : a
+  if (1) begin : b if (1) begin : s logic [7:0] t; assign t = x + 2; end end
+  if (1) begin : s logic [7:0] t; assign t = x + 3; end
+  assign y = s.t ^ b.s.t;
+end
+endmodule
+module scope_r11(input logic [7:0] x, output logic [7:0] a, b);
+logic [7:0] y0, y1;
+scope_r11_leaf #(.A(0)) u(.x(x), .y(y0));
+scope_r11_leaf #(.A(1)) v(.x(x), .y(y1));
+assign a = u.a.s.t ^ y0 ^ u.a.b.s.t; assign b = v.a.s.t ^ y1 ^ x;
+endmodule
+
+// A generate block in one arm and an instance of the same name in the other:
+// the path reads the one that is selected.
+module scope_r12_inner(input logic [7:0] x, output logic [7:0] y); logic [7:0] d; assign d = x + 5; assign y = d; endmodule
+module scope_r12_leaf #(parameter USE = 0)(input logic [7:0] x, output logic [7:0] y, q);
+if (USE) begin : g if (1) begin : core logic [7:0] d; assign d = x + 2; assign y = d; end end
+else begin : g scope_r12_inner core(.x(x), .y(y)); end
+assign q = g.core.d;
+endmodule
+module scope_r12(input logic [7:0] x, output logic [7:0] a, b);
+logic [7:0] y0, y1, q0, q1;
+scope_r12_leaf #(.USE(0)) u(.x(x), .y(y0), .q(q0));
+scope_r12_leaf #(.USE(1)) v(.x(x), .y(y1), .q(q1));
+assign a = y0 ^ q0 ^ x; assign b = y1 ^ q1 ^ (x+1);
+endmodule
+
+module scope_blocks (input logic [7:0] x, output logic [975:0] q);
     scope_c1 u0 (.x(x), .q(q[7:0]));
     assign q[15:8] = 8'd0;
     scope_c2 u1 (.x(x), .q(q[23:16]));
@@ -870,4 +1111,16 @@ module scope_blocks (input logic [7:0] x, output logic [783:0] q);
     scope_n5 u46 (.x(x), .a(q[743:736]), .b(q[751:744]));
     scope_n6 u47 (.x(x), .a(q[759:752]), .b(q[767:760]));
     scope_n7 u48 (.x(x), .a(q[775:768]), .b(q[783:776]));
+    scope_r1 u49 (.x(x), .a(q[791:784]), .b(q[799:792]));
+    scope_r2 u50 (.x(x), .a(q[807:800]), .b(q[815:808]));
+    scope_r3 u51 (.x(x), .a(q[823:816]), .b(q[831:824]));
+    scope_r4 u52 (.x(x), .a(q[839:832]), .b(q[847:840]));
+    scope_r5 u53 (.x(x), .a(q[855:848]), .b(q[863:856]));
+    scope_r6 u54 (.x(x), .a(q[871:864]), .b(q[879:872]));
+    scope_r7 u55 (.x(x), .a(q[887:880]), .b(q[895:888]));
+    scope_r8 u56 (.x(x), .a(q[903:896]), .b(q[911:904]));
+    scope_r9 u57 (.x(x), .a(q[919:912]), .b(q[927:920]));
+    scope_r10 u58 (.x(x), .a(q[935:928]), .b(q[943:936]));
+    scope_r11 u59 (.x(x), .a(q[951:944]), .b(q[959:952]));
+    scope_r12 u60 (.x(x), .a(q[967:960]), .b(q[975:968]));
 endmodule

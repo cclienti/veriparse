@@ -129,6 +129,42 @@ TEST(PassesTransformation_LocalScopes, variable_kept_by_a_loop)
     EXPECT_HAS(r, "q = ((q + t) + s) + w_i_1;");
 }
 
+// Without a lifetime, Verilator gives an initial value once and Vivado at each
+// iteration (§6.21 does not allow the form): refused in a loop that unrolls.
+TEST(PassesTransformation_LocalScopes, err_initial_value_in_a_loop)
+{
+    const auto r = resolve("always_comb for (int i = 0; i < 2; i++) begin\n"
+                           "  int m = i * 2; q[i] = x[m]; end");
+    EXPECT_NE(r.rc, 0);
+    EXPECT_NE(r.log.find("write 'automatic' or 'static'"), std::string::npos) << r.log;
+    const auto s = resolve("always_comb begin q = 0; for (int i = 0; i < 2; i++) begin\n"
+                           "  if (x[i]) begin static logic [7:0] m = 5; m = m + 1; q = m; end\n"
+                           "end end");
+    EXPECT_NE(s.rc, 0);
+    EXPECT_NE(s.log.find("declare it before the loop"), std::string::npos) << s.log;
+}
+
+// The other forms have one meaning.
+TEST(PassesTransformation_LocalScopes, initial_values_in_a_loop)
+{
+    const auto r = resolve("always_comb begin q = 0; for (int i = 0; i < 2; i++) begin\n"
+                           "  automatic int m = i * 2; const int k = 3; q = q + m + k; end end");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "m_i_0 = 0; q = (q + m_i_0) +");
+    EXPECT_HAS(r, "m_i_1 = 2; q = (q + m_i_1) +");
+}
+
+// A marked process takes the value at each entry (ADR-0014 §6).
+TEST(PassesTransformation_LocalScopes, initial_value_in_a_loop_of_a_machine)
+{
+    const auto r = resolve("(* veriparse_fsm *) initial begin q <= 0; @(posedge x[0]);\n"
+                           "  for (int i = 0; i < 2; i++) begin logic [7:0] m = 5;\n"
+                           "    m = m + x; q <= m; @(posedge x[0]); end end");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "m_i_0 = 5;");
+    EXPECT_HAS(r, "m_i_1 = 5;");
+}
+
 // The blocks a loop copies are in one scope then: their names differ.
 TEST(PassesTransformation_LocalScopes, labels_in_a_loop)
 {
@@ -244,4 +280,171 @@ TEST(PassesTransformation_LocalScopes, label_shared_by_the_arms_of_a_case)
     ASSERT_EQ(r.rc, 0) << r.log;
     EXPECT_HAS(r, "assign g__t = x + 2;");
     EXPECT_HAS(r, "assign q = g__t;");
+}
+
+// The blocks of an unnamed generate region (§27.6): hidden from the module,
+// they may have the label of one of its blocks, and loops of their own.
+TEST(PassesTransformation_LocalScopes, unnamed_generate_region)
+{
+    const auto r = resolve("logic [7:0] a, b;\n"
+                           "for (genvar i = 0; i < 2; i++) begin : g\n"
+                           "  logic [7:0] t; assign t = x + i; end\n"
+                           "if (1) begin for (genvar i = 0; i < 2; i++) begin : g\n"
+                           "  logic [7:0] t; assign t = x - i; end\n"
+                           "  assign b = g[1].t; end\n"
+                           "assign a = g[1].t; assign q = a ^ b;");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "assign t_i_1 = x + 1;");
+    EXPECT_HAS(r, "assign a = t_i_1;");
+    EXPECT_HAS(r, "assign genblk1__t_0_i_1 = x - 1;");
+    EXPECT_HAS(r, "assign b = genblk1__t_0_i_1;");
+}
+
+// A generate block and a process with one label, one of them hidden in an
+// unnamed region: the hidden one takes another label.
+TEST(PassesTransformation_LocalScopes, label_of_a_process_and_of_a_generate_block)
+{
+    const auto r = resolve("logic [7:0] a, b;\n"
+                           "if (1) begin : g logic [7:0] t; assign t = x + 1; assign a = t; end\n"
+                           "if (1) begin always_comb begin : g\n"
+                           "  logic [7:0] t; t = x + 2; b = t; end end\n"
+                           "assign q = a ^ b ^ g.t;");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "assign g__t = x + 1;");
+    EXPECT_HAS(r, "assign q = (a ^ b) ^ g__t;");
+    const auto s = resolve("logic [7:0] a, b;\n"
+                           "always_comb begin : p logic [7:0] t; t = x + 2; b = t; end\n"
+                           "if (1) begin if (1) begin : p\n"
+                           "  logic [7:0] t; assign t = x + 1; assign a = t; end end\n"
+                           "assign q = a ^ b ^ p.t;");
+    ASSERT_EQ(s.rc, 0) << s.log;
+    EXPECT_HAS(s, "assign q = (a ^ b) ^ p.t;");
+}
+
+// Two marked processes in two unnamed regions with the same labels.
+TEST(PassesTransformation_LocalScopes, labels_of_two_machines)
+{
+    const auto r = resolve("logic [7:0] a, b;\n"
+                           "if (1) begin (* veriparse_fsm *) initial begin : main a <= 0;\n"
+                           "  @(posedge x[0]); forever begin : run a <= a + x;\n"
+                           "  @(posedge x[0]); end end end\n"
+                           "if (1) begin (* veriparse_fsm *) initial begin : main b <= 0;\n"
+                           "  @(posedge x[0]); forever begin : run b <= b + x;\n"
+                           "  @(posedge x[0]); end end end\n"
+                           "assign q = a ^ b;");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "begin: main ");
+    EXPECT_HAS(r, "begin: main_0 ");
+}
+
+// A loop that never runs, and a constant that reads nothing, have one
+// meaning without a lifetime.
+TEST(PassesTransformation_LocalScopes, initial_values_with_one_meaning)
+{
+    const auto r = resolve("localparam N = 0;\n"
+                           "always_comb begin q = x; for (int i = 0; i < N; i++) begin\n"
+                           "  int k = i; q = q + k; end end");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    const auto s = resolve("always_comb begin q = 0; for (int i = 0; i < 2; i++) begin\n"
+                           "  const logic [1:0][7:0] c = {8'd1, 8'd2}; q = q + c[i] + x; end end");
+    ASSERT_EQ(s.rc, 0) << s.log;
+    const auto t = resolve("always_comb begin q = 0; for (int i = 0; i < 2; i++) begin\n"
+                           "  const logic [7:0] c = x + i; q = q + c; end end");
+    EXPECT_NE(t.rc, 0);
+}
+
+// A task that only a marked process calls takes the value at each entry, as
+// the process does (ADR-0014 §6). Called by another process too, it is
+// refused.
+TEST(PassesTransformation_LocalScopes, initial_value_in_a_loop_of_a_task_of_a_machine)
+{
+    const std::string task = "task t0(input logic [7:0] v); logic [7:0] s; s = 0;\n"
+                             "  for (int i = 0; i < 2; i++) begin logic [7:0] m = 5;\n"
+                             "    m = m + v; s = s + m; end q <= s; endtask\n"
+                             "(* veriparse_fsm *) initial begin q <= 0; @(posedge x[0]);\n"
+                             "  forever begin t0(x); @(posedge x[0]); end end\n";
+    const auto r = resolve(task);
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "m_i_1 = 5;");
+    const auto s = resolve(task + "logic [7:0] w; always_comb t0(w);");
+    EXPECT_NE(s.rc, 0);
+    EXPECT_NE(s.log.find("write 'automatic' or 'static'"), std::string::npos) << s.log;
+}
+
+// A subroutine is a scope of its own (§23.6): a block in it may have the
+// label of a generate block or of a process of the module.
+TEST(PassesTransformation_LocalScopes, label_of_a_block_of_a_subroutine)
+{
+    const std::string function = "function automatic logic [7:0] f(input logic [7:0] v);\n"
+                                 "  logic [7:0] r; r = v;\n"
+                                 "  if (v[0]) begin : lc logic [7:0] t; t = v + 1; r = t; end\n"
+                                 "  return r; endfunction\n";
+    const auto r = resolve(function + "if (1) begin : lc logic [7:0] t; assign t = x + 3; end\n"
+                                      "assign q = lc.t ^ f(x);");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "assign lc__t_0 = x + 3;");
+    const auto s =
+        resolve(function + "logic [7:0] a;\n"
+                           "always_comb begin : lc logic [7:0] t; t = x + 3; a = t; end\n"
+                           "assign q = a ^ f(x);");
+    ASSERT_EQ(s.rc, 0) << s.log;
+    const auto t = resolve(function + "logic [7:0] a;\n"
+                                      "if (1) begin if (1) begin : lc\n"
+                                      "  logic [7:0] t; assign t = x + 3; end\n"
+                                      "  assign a = lc.t; end\n"
+                                      "assign q = a ^ f(x);");
+    ASSERT_EQ(t.rc, 0) << t.log;
+}
+
+// The alternatives of one path have one label, also when a block of another
+// path took it first.
+TEST(PassesTransformation_LocalScopes, label_of_the_alternatives_of_a_nested_path)
+{
+    const std::string arms = "if (%) begin : g if (1) begin : a if (1) begin : h\n"
+                             "  logic [7:0] t; assign t = x + 1; end end end\n"
+                             "else begin : g\n"
+                             "  if (1) begin : b if (1) begin : h\n"
+                             "    logic [7:0] t; assign t = x + 2; end end\n"
+                             "  if (1) begin : a if (1) begin : h\n"
+                             "    logic [7:0] t; assign t = x + 3; end end\n"
+                             "end\n"
+                             "assign q = g.a.h.t;";
+    for(const char *selected : {"1", "0"}) {
+        std::string body = arms;
+        body.replace(body.find('%'), 1, selected);
+        const auto r = resolve(body);
+        ASSERT_EQ(r.rc, 0) << r.log;
+        EXPECT_HAS(r, "assign q = h__t;");
+        EXPECT_HAS(r, std::string("assign h__t = x + ") + (*selected == '1' ? "1;" : "3;"));
+    }
+}
+
+// The label of a marked process hidden in an unnamed region and a function
+// of that name: the path reads the function.
+TEST(PassesTransformation_LocalScopes, label_of_a_machine_and_a_function)
+{
+    const auto r = resolve("logic [7:0] w;\n"
+                           "if (1) begin (* veriparse_fsm *) initial begin : f w <= 0;\n"
+                           "  @(posedge x[0]); forever begin w <= w + x; @(posedge x[0]); end\n"
+                           "end end\n"
+                           "function [7:0] f(input [7:0] v); reg [7:0] t;\n"
+                           "  begin t = v + 1; f = t; end endfunction\n"
+                           "assign q = f(x) ^ f.t ^ w;");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "begin: f_0 ");
+    EXPECT_HAS(r, "^ f.t)");
+}
+
+// A path written in a task into a block of one of its loops starts in the
+// task.
+TEST(PassesTransformation_LocalScopes, path_in_a_task_into_a_block_of_its_loop)
+{
+    const auto r = resolve("task t0(input logic [7:0] v, output logic [7:0] o); o = 0;\n"
+                           "  for (int i = 0; i < 2; i++) begin : L\n"
+                           "    begin : b logic [7:0] m; m = v + i; end o = o ^ b.m; end\n"
+                           "endtask\n"
+                           "always_comb t0(x, q);");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "o = o ^ b.m_i_0;");
+    EXPECT_HAS(r, "o = o ^ b_i_1.m_i_1;");
 }

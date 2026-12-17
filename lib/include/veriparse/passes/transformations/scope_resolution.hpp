@@ -6,6 +6,7 @@
 #include <veriparse/passes/transformations/transformation_base.hpp>
 
 #include <map>
+#include <set>
 #include <string>
 
 namespace Veriparse
@@ -34,10 +35,21 @@ namespace Transformations
 class ScopeResolution : public TransformationBase
 {
 public:
-    /// The new names by name as written, under the label of the block or of
-    /// the subroutine that declares them. The new name is empty when two
-    /// scopes of that label disagree.
-    using Renamed = std::map<std::string, std::map<std::string, std::string>>;
+    /// A named block or a subroutine: the label it has now, and the new names
+    /// of its declarations by name as written. One is empty when two blocks of
+    /// the same path disagree.
+    struct Block
+    {
+        std::string label;
+        std::map<std::string, std::string> names;
+    };
+    /// The blocks by path: the labels from the module as written, each
+    /// followed by a dot.
+    using Renamed = std::map<std::string, Block>;
+
+    /// @param added the subroutines of the module copied from another text:
+    /// on a collision they take the new name
+    explicit ScopeResolution(const std::set<std::string> &added = {}) : m_added(added) {}
 
     const Renamed &renamed() const { return m_renamed; }
 
@@ -47,6 +59,7 @@ private:
      */
     int process(AST::Node::Ptr node, AST::Node::Ptr parent) override;
 
+    const std::set<std::string> m_added;
     Renamed m_renamed;
 };
 

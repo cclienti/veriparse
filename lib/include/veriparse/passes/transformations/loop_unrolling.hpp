@@ -100,9 +100,25 @@ private:
      * @brief The variables of a loop body that are one variable for all the
      * iterations: a static one that an iteration may read as the one before
      * left it, or that has an initial value (IEEE 1800-2017 §6.21). The
-     * others get one declaration per iteration.
+     * others get one declaration per iteration. The initial values are
+     * checked when the loop has an iteration (@p runs).
+     *
+     * @return zero on success
      */
-    std::set<std::string> kept_variables(const AST::Node::ListPtr &stmts) const;
+    int kept_variables(const AST::Node::ListPtr &stmts, bool runs,
+                       std::set<std::string> &kept) const;
+
+    /**
+     * @brief Refuse the initial values that unrolling a loop would give a
+     * meaning of its own: without a lifetime, which §6.21 does not allow,
+     * Verilator takes the value once and Vivado at each iteration. A static
+     * variable is one for all the iterations only in the body itself
+     * (@p in_body). A marked process takes the value at each entry (ADR-0014
+     * §6).
+     *
+     * @return zero on success
+     */
+    int check_initial_values(const AST::Node::Ptr &node, bool in_body) const;
 
     /**
      * @brief Give the declarations of the copy @p stmts names of their own,
@@ -137,7 +153,8 @@ private:
      * @brief The name a declaration has once the loops on the path @p labels
      * are unrolled.
      */
-    std::string unrolled_name(const AST::HierLabel::ListPtr &labels, const std::string &name) const;
+    std::string unrolled_name(const AST::HierLabel::ListPtr &labels, const std::string &name,
+                              const std::string &from = std::string()) const;
 
     /**
      * @brief Unroll one loop iteration, shared by the for and repeat branches: map
@@ -227,10 +244,19 @@ private:
     /// Inside an `initial` process, where a label names the states of a
     /// machine and the lowering makes them unique (ADR-0014 §10.1).
     bool m_fsm_process = false;
+    /// Inside a marked process or a task that only such processes call: a
+    /// variable takes its initial value at each entry (ADR-0014 §6).
+    bool m_entry_values = false;
+    std::set<std::string> m_lowered_tasks;
 
     /// The blocks, other than the body of an unrolled loop, by their path in
     /// the source, and the labels of each path.
     std::map<std::string, AST::Block::Ptr> m_blocks;
+    /// The paths of the subroutines.
+    std::set<std::string> m_subroutines;
+    std::map<const AST::Node *, std::string> m_subroutine_paths;
+    /// The path of the subroutine whose paths are being rewritten.
+    std::string m_inside;
     std::map<std::string, std::vector<std::string>> m_path_labels;
 
     /// Scope paths of blocks that stand outside every unrolled loop: they

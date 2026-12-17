@@ -43,7 +43,10 @@ public:
     /// Whether any run of this pass spliced a subroutine into a module. The
     /// spliced clone is new text landing after the declaration-normalizing
     /// passes already ran, so the caller must run them again over it.
-    bool spliced() const { return m_spliced; }
+    bool spliced() const { return !m_spliced.empty(); }
+
+    /// The names of the subroutines spliced.
+    const std::set<std::string> &spliced_names() const { return m_spliced; }
 
 private:
     /// One body rewrite: the splice identity plus the VALUE scope stack —
@@ -110,7 +113,7 @@ private:
     /// spliced names.
     Analysis::UniqueDeclaration::IdentifierSet m_declared;
 
-    bool m_spliced = false;
+    std::set<std::string> m_spliced;
 };
 
 } // namespace Transformations

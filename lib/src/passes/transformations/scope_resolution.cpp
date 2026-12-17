@@ -25,6 +25,9 @@ namespace
 
 struct Scope;
 
+/// An arm of a generate conditional: the construct, and the arm in it.
+using Arm = std::pair<const AST::Node *, const AST::Node *>;
+
 /// One declaration, with everything in the tree that spells its name.
 struct Binding
 {
@@ -61,15 +64,24 @@ struct Scope
     /// that names the states of a machine.
     bool moves = false;
     bool stays = false;
+    /// The block of a generate construct.
+    bool generated = false;
+    /// The outermost block of a marked process: its label names states and
+    /// is kept when it can be.
+    bool states = false;
+    /// The arms of generate conditionals around it.
+    std::vector<Arm> arms;
 };
 
 /// The names given to the declarations, or to the blocks, of one path, each
-/// with the generate block it stands in.
+/// with the scope it stands in.
 using SamePath = std::multimap<std::string, const Scope *>;
 
 class ScopeResolver
 {
 public:
+    explicit ScopeResolver(const std::set<std::string> &added) : m_added(added) {}
+
     int run(const AST::Module::Ptr &module);
 
     ScopeResolution::Renamed take_renamed() { return std::move(m_renamed); }
@@ -93,21 +105,29 @@ private:
 
     int visit(const AST::Node::Ptr &node, Scope *scope);
     int visit_children(const AST::Node::Ptr &node, Scope *scope);
+    int visit_arm(const AST::Node::Ptr &construct, const AST::Node::Ptr &arm, Scope *scope);
     int visit_items(const AST::Node::ListPtr &items, Scope *scope);
     int visit_declaration(const AST::Declaration::Ptr &decl, Scope *scope);
     int visit_subroutine(const AST::Node::Ptr &node, Scope *scope);
     int visit_for(const AST::ForStatement::Ptr &node, Scope *scope);
     void visit_identifier(const AST::Identifier::Ptr &id, Scope *scope);
     void collect_members(const AST::Node::Ptr &node);
+    bool is_added(const AST::Node::Ptr &item) const;
 
     Scope *open_block(const AST::Node::Ptr &block, const std::string &label, Scope *scope,
                       std::function<void(const std::string &)> spelling);
     void bind_path(const Path &path);
     void bind_disable(const Path &path) const;
+    void assign_module_labels(const std::set<std::string> &fixed);
+    bool label_is_free(const std::string &label, const Scope *scope) const;
+    static void rename_block(const Scope *scope, const std::string &label);
     std::set<std::string> assign_labels(const std::set<std::string> &fixed);
     int check_undeclared() const;
     void assign_names();
+    void record_block(const Scope *scope, const std::string &label);
 
+    /// The subroutines whose names give way to those of the module.
+    const std::set<std::string> &m_added;
     std::string m_module_name;
     std::vector<std::unique_ptr<Scope>> m_scopes;
     std::vector<std::unique_ptr<Binding>> m_bindings;
@@ -123,12 +143,16 @@ private:
     /// Every name of the module, for freshness.
     Analysis::UniqueDeclaration::IdentifierSet m_used;
     bool m_procedural = false;
+    std::vector<Arm> m_arms;
     /// The number of loops around the node visited.
     unsigned int m_loops = 0;
     /// Inside a marked process, or a task one may call: a label there names
     /// the states of the machine (ADR-0014 §10.1).
     bool m_names_states = false;
     bool m_has_machine = false;
+    /// The generate blocks and the outermost blocks of the processes, by the
+    /// label they are given.
+    std::map<std::string, std::vector<const Scope *>> m_label_users;
     ScopeResolution::Renamed m_renamed;
 };
 
@@ -139,6 +163,19 @@ std::string path_of(const Scope *scope)
         scope = scope->parent;
     }
     return scope ? path_of(scope->label_scope) + scope->label + "." : std::string();
+}
+
+/// The same for a reader of another module: what is in an unnamed generate
+/// block is at no path that can be written.
+std::string recorded_path_of(const Scope *scope)
+{
+    for(const Scope *around = scope->label_scope; around && around->parent;
+        around = around->label_scope ? around->label_scope : around->parent) {
+        if(around->unordered && around->label.empty()) {
+            return std::string();
+        }
+    }
+    return path_of(scope);
 }
 
 /// The innermost generate block around @p scope, or the module.
@@ -157,12 +194,14 @@ Scope *ScopeResolver::open(Scope *parent, const std::string &label, bool unorder
     scope->parent = parent;
     scope->label = label;
     scope->unordered = unordered;
+    scope->arms = m_arms;
     if(!label.empty()) {
-        // A scope without a name adds no label to a path.
+        // A block without a name adds no label to a path, but nothing outside
+        // an unnamed generate block names what is in it (§27.6).
         for(Scope *around = parent; around; around = around->parent) {
             around->labels.emplace(label, scope);
             scope->label_scope = around;
-            if(!around->label.empty()) {
+            if(!around->label.empty() || around->unordered) {
                 break;
             }
         }
@@ -214,23 +253,19 @@ int ScopeResolver::declare_name(const AST::Node::Ptr &item, const std::string &n
 
 void ScopeResolver::declare_enumerators(const AST::DataType::Ptr &type, Scope *scope)
 {
-    if(!type || !type->is_node_type(AST::NodeType::EnumType)) {
-        return;
-    }
-    const auto &items = AST::cast_to<AST::EnumType>(type)->get_items();
-    if(!items) {
-        return;
-    }
-    for(const auto &item : *items) {
+    ScopeTable::for_each_enumerator(type, [&](const std::string &name, const AST::Node::Ptr &node) {
         // `enum {A} x, y;` carries the enumeration once per variable.
-        const auto found = scope->names.find(item->get_name());
-        Binding *binding =
-            found == scope->names.end() ? bind(scope, item->get_name()) : found->second;
+        const auto found = scope->names.find(name);
+        Binding *binding = found == scope->names.end() ? bind(scope, name) : found->second;
         binding->constant = true;
-        // A ranged enumerator stands for names made from it.
+        const auto &item = AST::cast_to<AST::EnumItem>(node);
+        // The names that a ranged enumerator stands for are made from its own.
         binding->fixed = binding->fixed || scope->parent == nullptr || item->get_range();
-        binding->spellings.push_back([item](const std::string &name) { item->set_name(name); });
-    }
+        if(!item->get_range()) {
+            binding->spellings.push_back(
+                [item](const std::string &renamed) { item->set_name(renamed); });
+        }
+    });
 }
 
 int ScopeResolver::declare(const AST::Node::Ptr &item, Scope *scope)
@@ -453,6 +488,15 @@ void ScopeResolver::visit_identifier(const AST::Identifier::Ptr &id, Scope *scop
     binding->spellings.push_back([id](const std::string &name) { id->set_name(name); });
 }
 
+int ScopeResolver::visit_arm(const AST::Node::Ptr &construct, const AST::Node::Ptr &arm,
+                             Scope *scope)
+{
+    m_arms.emplace_back(construct.get(), arm.get());
+    const int ret = visit(arm, scope);
+    m_arms.pop_back();
+    return ret;
+}
+
 int ScopeResolver::visit(const AST::Node::Ptr &node, Scope *scope)
 {
     if(!node) {
@@ -504,6 +548,16 @@ int ScopeResolver::visit(const AST::Node::Ptr &node, Scope *scope)
         --m_loops;
         return ret;
     }
+    case AST::NodeType::IfStatement:
+        if(!m_procedural) {
+            const auto &branch = AST::cast_to<AST::IfStatement>(node);
+            return visit(branch->get_cond(), scope) ||
+                           visit_arm(node, branch->get_true_statement(), scope) ||
+                           visit_arm(node, branch->get_false_statement(), scope)
+                       ? 1
+                       : 0;
+        }
+        break;
     case AST::NodeType::RepeatStatement: {
         ++m_loops;
         const int ret = visit_children(node, scope);
@@ -567,6 +621,20 @@ int ScopeResolver::visit(const AST::Node::Ptr &node, Scope *scope)
     default:
         break;
     }
+    if(!m_procedural && node->is_node_category(AST::NodeType::CaseStatement)) {
+        const auto &cases = AST::cast_to<AST::CaseStatement>(node);
+        if(visit(cases->get_comp(), scope)) {
+            return 1;
+        }
+        if(cases->get_caselist()) {
+            for(const auto &item : *cases->get_caselist()) {
+                if(visit_arm(node, AST::to_node(item), scope)) {
+                    return 1;
+                }
+            }
+        }
+        return 0;
+    }
     if(Analysis::Module::is_fsm_mark(node)) {
         m_names_states = true;
         const int ret = visit_children(node, scope);
@@ -628,6 +696,10 @@ Scope *ScopeResolver::open_block(const AST::Node::Ptr &block, const std::string 
         inner->moves = !m_names_states && (m_loops != 0 || outermost_block_of(inner) != inner ||
                                            generate_block_of(scope) != m_scopes.front().get());
         inner->stays = !m_names_states && !inner->moves;
+        inner->states = m_names_states && scope->unordered;
+        inner->spellings.push_back(std::move(spelling));
+    } else if(inner->unordered && !label.empty()) {
+        inner->generated = true;
         inner->spellings.push_back(std::move(spelling));
     }
     return inner;
@@ -739,19 +811,118 @@ int ScopeResolver::check_undeclared() const
     return ret;
 }
 
-/// The name that another generate block gave to the same path, if any.
-std::string name_of_alternative(const SamePath &same_path, const Scope *region)
+/// Whether only one of the two scopes is left once the generate conditionals
+/// are decided (§27.5): they stand in two arms of one of them.
+bool are_alternatives(const Scope *left, const Scope *right)
+{
+    return std::any_of(left->arms.begin(), left->arms.end(), [right](const Arm &arm) {
+        return std::any_of(right->arms.begin(), right->arms.end(), [&arm](const Arm &other) {
+            return arm.first == other.first && arm.second != other.second;
+        });
+    });
+}
+
+/// The name given to the same path in the alternatives of @p scope, if any.
+std::string name_of_alternative(const SamePath &same_path, const Scope *scope)
 {
     for(auto it = same_path.begin(); it != same_path.end();) {
         const auto range = same_path.equal_range(it->first);
-        const bool here = std::any_of(range.first, range.second,
-                                      [region](const auto &use) { return use.second == region; });
-        if(!here) {
+        if(std::all_of(range.first, range.second,
+                       [scope](const auto &use) { return are_alternatives(use.second, scope); })) {
             return it->first;
         }
         it = range.second;
     }
     return std::string();
+}
+
+void ScopeResolver::rename_block(const Scope *scope, const std::string &label)
+{
+    LOG_DEBUG << "renaming a block '" << scope->label << "' to '" << label << "'";
+    for(const auto &spell : scope->spellings) {
+        spell(label);
+    }
+}
+
+bool ScopeResolver::label_is_free(const std::string &label, const Scope *scope) const
+{
+    const auto users = m_label_users.find(label);
+    return users == m_label_users.end() ||
+           std::all_of(users->second.begin(), users->second.end(), [scope](const Scope *other) {
+               return are_alternatives(other, scope) && path_of(other) == path_of(scope);
+           });
+}
+
+/// The passes that dissolve the blocks find them by label, and an unnamed
+/// generate block adds nothing to a path: a generate block and the outermost
+/// block of a process share one set of labels in the module. Those that the
+/// module sees keep theirs, which names their declarations in the output
+/// (ADR-0018). One inside another block, or hidden in an unnamed region, takes
+/// a new label when it meets another, unless only one of the two is left once
+/// the conditionals are decided.
+void ScopeResolver::assign_module_labels(const std::set<std::string> &fixed)
+{
+    std::multimap<std::string, const Scope *> declared;
+    for(const auto &binding : m_bindings) {
+        if(binding->fixed) {
+            declared.emplace(binding->name, binding->scope);
+        }
+    }
+    // A name of the module, unless it is declared in an alternative only.
+    const auto meets_a_name = [&](const std::string &name, const Scope *scope) {
+        if(!fixed.count(name)) {
+            return false;
+        }
+        const auto range = declared.equal_range(name);
+        return range.first == range.second ||
+               !std::all_of(range.first, range.second, [scope](const auto &use) {
+                   return are_alternatives(use.second, scope);
+               });
+    };
+
+    std::map<std::string, SamePath> alternatives;
+    std::vector<const Scope *> inside;
+    for(const auto &scope : m_scopes) {
+        if(scope->stays || (scope->generated && !scope->label_scope->parent)) {
+            m_label_users[scope->label].push_back(scope.get());
+            if(scope->generated) {
+                alternatives[path_of(scope.get())].emplace(scope->label, scope.get());
+                record_block(scope.get(), scope->label);
+            }
+        } else if(scope->generated || scope->states) {
+            inside.push_back(scope.get());
+        }
+    }
+    // The nearest to the module first: a path from another module reads them
+    // by fewer labels.
+    const auto depth = [](const Scope *scope) {
+        const std::string path = path_of(scope);
+        return std::count(path.begin(), path.end(), '.');
+    };
+    std::stable_sort(inside.begin(), inside.end(), [&depth](const Scope *left, const Scope *right) {
+        return depth(left) < depth(right);
+    });
+
+    std::vector<std::pair<const Scope *, std::string>> renamed;
+    for(const Scope *scope : inside) {
+        SamePath &same_path = alternatives[path_of(scope)];
+        std::string name = name_of_alternative(same_path, scope);
+        if(name.empty() || !label_is_free(name, scope)) {
+            name = scope->label;
+            if(!label_is_free(name, scope) || meets_a_name(name, scope)) {
+                name = Analysis::UniqueDeclaration::get_next_identifier(name, m_used);
+            }
+        }
+        m_label_users[name].push_back(scope);
+        same_path.emplace(name, scope);
+        record_block(scope, name);
+        if(name != scope->label) {
+            renamed.emplace_back(scope, name);
+        }
+    }
+    for(const auto &change : renamed) {
+        rename_block(change.first, change.second);
+    }
 }
 
 /// The blocks inside a process end in its outermost block, or in the module
@@ -776,50 +947,68 @@ std::set<std::string> ScopeResolver::assign_labels(const std::set<std::string> &
             continue;
         }
         const Scope *outermost = outermost_block_of(scope.get());
-        std::set<std::string> &taken =
-            taken_in[outermost == scope.get() || outermost->label.empty() ? nullptr : outermost];
+        const bool in_module = outermost == scope.get() || outermost->label.empty();
+        std::set<std::string> &taken = taken_in[in_module ? nullptr : outermost];
         SamePath &same_path = alternatives[path_of(scope.get())];
-        const Scope *region = generate_block_of(scope.get());
-        std::string name = name_of_alternative(same_path, region);
+        std::string name = name_of_alternative(same_path, scope.get());
         if(name.empty()) {
             name = scope->label;
-            if(taken.count(name) || fixed.count(name)) {
+            if(taken.count(name) || fixed.count(name) ||
+               (in_module && !label_is_free(name, scope.get()))) {
                 name = Analysis::UniqueDeclaration::get_next_identifier(name, m_used);
             }
             taken.insert(name);
             labels.insert(name);
         }
-        same_path.emplace(name, region);
+        if(in_module) {
+            m_label_users[name].push_back(scope.get());
+        }
+        same_path.emplace(name, scope.get());
+        record_block(scope.get(), name);
         if(name != scope->label) {
             renamed.emplace_back(scope.get(), name);
         }
     }
     for(const auto &change : renamed) {
-        LOG_DEBUG << "renaming a block '" << change.first->label << "' to '" << change.second
-                  << "'";
-        for(const auto &spell : change.first->spellings) {
-            spell(change.second);
-        }
+        rename_block(change.first, change.second);
     }
     return labels;
 }
 
+void ScopeResolver::record_block(const Scope *scope, const std::string &label)
+{
+    const std::string path = recorded_path_of(scope);
+    if(path.empty()) {
+        return;
+    }
+    const auto inserted = m_renamed.emplace(path, ScopeResolution::Block{label, {}});
+    if(!inserted.second && inserted.first->second.label != label) {
+        inserted.first->second.label.clear();
+    }
+}
+
 void ScopeResolver::assign_names()
 {
+    for(const auto &scope : m_scopes) {
+        if(!scope->label.empty() && !scope->moves && !scope->generated && !scope->states) {
+            record_block(scope.get(), scope->label);
+        }
+    }
     std::set<std::string> taken = m_free;
     for(const auto &binding : m_bindings) {
         if(binding->fixed) {
             taken.insert(binding->name);
         }
     }
+    assign_module_labels(taken);
     const std::set<std::string> labels = assign_labels(taken);
     taken.insert(labels.begin(), labels.end());
 
     std::set<std::string> indices;
     // The generate blocks of one path are the alternatives of a generate
     // conditional (§27.5): a path reads the one that is selected, so a
-    // declaration has the same name in all of them. Two blocks of one path in
-    // the same generate block are just two blocks.
+    // declaration has the same name in all of them. Two blocks of one path
+    // that are not alternatives are just two blocks.
     std::map<std::pair<std::string, std::string>, SamePath> alternatives;
 
     for(const auto &binding : m_bindings) {
@@ -827,13 +1016,12 @@ void ScopeResolver::assign_names()
             continue;
         }
         const Scope *scope = binding->scope;
-        const Scope *region = generate_block_of(scope);
         std::string name = binding->name;
         SamePath *same_path = nullptr;
         std::string alternative;
         if(!scope->label.empty()) {
             same_path = &alternatives[{path_of(scope), binding->name}];
-            alternative = name_of_alternative(*same_path, region);
+            alternative = name_of_alternative(*same_path, scope);
         }
         if(!alternative.empty()) {
             name = alternative;
@@ -849,11 +1037,13 @@ void ScopeResolver::assign_names()
             taken.insert(name);
         }
         if(!scope->label.empty()) {
-            same_path->emplace(name, region);
-            auto &renamed = m_renamed[scope->label];
-            const auto inserted = renamed.emplace(binding->name, name);
-            if(!inserted.second && inserted.first->second != name) {
-                inserted.first->second.clear();
+            same_path->emplace(name, scope);
+            const auto block = m_renamed.find(recorded_path_of(scope));
+            if(block != m_renamed.end()) {
+                const auto inserted = block->second.names.emplace(binding->name, name);
+                if(!inserted.second && inserted.first->second != name) {
+                    inserted.first->second.clear();
+                }
             }
         }
         if(name != binding->name) {
@@ -877,6 +1067,14 @@ void ScopeResolver::collect_members(const AST::Node::Ptr &node)
     for(const auto &child : *children) {
         collect_members(child);
     }
+}
+
+bool ScopeResolver::is_added(const AST::Node::Ptr &item) const
+{
+    return item && ((item->is_node_type(AST::NodeType::Function) &&
+                     m_added.count(AST::cast_to<AST::Function>(item)->get_name())) ||
+                    (item->is_node_type(AST::NodeType::Task) &&
+                     m_added.count(AST::cast_to<AST::Task>(item)->get_name())));
 }
 
 int ScopeResolver::run(const AST::Module::Ptr &module)
@@ -904,8 +1102,17 @@ int ScopeResolver::run(const AST::Module::Ptr &module)
             }
         }
     }
-    if(declare_all(module->get_items(), root) || visit_children(AST::to_node(module), root)) {
+    if(declare_all(module->get_items(), root)) {
         return 1;
+    }
+    // A name is kept by the first scope that declares it.
+    const AST::Node::ListPtr children = module->get_children();
+    for(const bool added : {false, true}) {
+        for(const auto &child : *children) {
+            if(is_added(child) == added && visit(child, root)) {
+                return 1;
+            }
+        }
     }
     for(const auto &path : m_paths) {
         bind_path(path);
@@ -930,7 +1137,7 @@ int ScopeResolution::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     if(!node->is_node_type(AST::NodeType::Module)) {
         return recurse_in_childs(node);
     }
-    ScopeResolver resolver;
+    ScopeResolver resolver(m_added);
     if(resolver.run(AST::cast_to<AST::Module>(node))) {
         return 1;
     }

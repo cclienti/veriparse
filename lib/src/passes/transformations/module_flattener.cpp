@@ -123,17 +123,30 @@ public:
     void set_locals(const ScopeResolution::Renamed &locals) { m_locals = locals; }
 
     /**
-     * @return the name the module has for @p name, declared in the block or
-     * the subroutine @p scope; empty when two of them disagree.
+     * @return the label the module has for the block or the subroutine at
+     * @p path, written @p label; empty when two blocks have that path.
      */
-    std::string local_name(const std::string &scope, const std::string &name) const
+    std::string block_label(const std::string &path, const std::string &label) const
     {
-        const auto names = m_locals.find(scope);
-        if(names == m_locals.end()) {
+        const auto block = m_locals.find(path);
+        return block == m_locals.end() ? label : block->second.label;
+    }
+
+    /// Whether the module of the instance has a block or a subroutine at @p path.
+    bool is_recorded(const std::string &path) const { return m_locals.count(path) != 0; }
+
+    /**
+     * @return the name the module has for @p name, declared in the block or
+     * the subroutine at @p path; empty when two blocks have that path.
+     */
+    std::string local_name(const std::string &path, const std::string &name) const
+    {
+        const auto block = m_locals.find(path);
+        if(block == m_locals.end()) {
             return name;
         }
-        const auto found = names->second.find(name);
-        return found == names->second.end() ? name : found->second;
+        const auto found = block->second.names.find(name);
+        return found == block->second.names.end() ? name : found->second;
     }
 
     const Dissolved &get_dissolved() const { return m_dissolved; }
@@ -1115,14 +1128,27 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
             const auto &dissolved_blocks = inst->get_dissolved();
             const auto kept = std::make_shared<AST::HierLabel::List>();
             std::string dissolved;
-            std::string last_scope;
+            // The labels so far, as written.
+            std::string path;
+            const auto log_ambiguous = [&](const std::string &name) {
+                LOG_ERROR_N(identifier)
+                    << "hierarchical reference '" << written << "': instance '" << inst_name
+                    << "' has more than one '" << name << "' on that path; it cannot be resolved";
+            };
             bool outside = false;
             auto labelit = std::next(labellist->begin(), first + consumed);
             for(; labelit != labellist->end() && !outside; ++labelit) {
                 const AST::HierLabel::Ptr &label = *labelit;
-                const auto block = scopes.find(label->get_name());
-                const auto decl = names.find(label->get_name());
-                last_scope = label->get_name();
+                const std::string source = label->get_name();
+                path += source + ".";
+                const std::string given = inst->block_label(path, source);
+                if(given.empty()) {
+                    log_ambiguous(source);
+                    return 1;
+                }
+                label->set_name(given);
+                const auto block = scopes.find(given);
+                const auto decl = names.find(given);
                 if(block != scopes.end()) {
                     label->set_name(block->second);
                     kept->push_back(label);
@@ -1148,22 +1174,34 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
                 } else {
                     LOG_ERROR_N(identifier)
                         << "hierarchical reference '" << written << "': instance '" << inst_name
-                        << "' declares no '" << label->get_name() << "'";
+                        << "' declares no '" << source << "'";
                     return 1;
                 }
             }
 
             // A local of the last block or subroutine on the path may have been
             // renamed when the module was resolved.
-            const bool ends_on_local = labelit == labellist->end() && dissolved.empty();
-            const std::string local = ends_on_local && !last_scope.empty()
-                                          ? inst->local_name(last_scope, identifier->get_name())
-                                          : identifier->get_name();
+            // A subroutine is a declaration of the module too: the blocks on
+            // the rest of the path are its own. Those of a kept instance are
+            // not recorded.
+            for(auto inner = labelit; inner != labellist->end(); ++inner) {
+                const std::string source = (*inner)->get_name();
+                path += source + ".";
+                const std::string given = inst->block_label(path, source);
+                if(given.empty()) {
+                    log_ambiguous(source);
+                    return 1;
+                }
+                // A block of a subroutine of the module has the name this
+                // module gave it; one of a kept instance is not recorded.
+                const auto block = scopes.find(given);
+                (*inner)->set_name(inst->is_recorded(path) && block != scopes.end() ? block->second
+                                                                                    : given);
+            }
+            const std::string leaf_written = identifier->get_name();
+            const std::string local = inst->local_name(path, leaf_written);
             if(local.empty()) {
-                LOG_ERROR_N(identifier)
-                    << "hierarchical reference '" << written << "': instance '" << inst_name
-                    << "' has more than one '" << last_scope << "' that declares '"
-                    << identifier->get_name() << "'; it cannot be resolved";
+                log_ambiguous(leaf_written);
                 return 1;
             }
             identifier->set_name(local);
@@ -1171,7 +1209,7 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
             if(outside) {
                 kept->insert(kept->end(), labelit, labellist->end());
             } else {
-                const std::string &leaf = identifier->get_name();
+                const std::string leaf = identifier->get_name();
                 // The name the declaration has in the instance's module:
                 // its own, or the one the dissolved block gave it.
                 std::string declared = leaf;
@@ -1184,7 +1222,7 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
                 if(decl == names.end()) {
                     LOG_ERROR_N(identifier)
                         << "hierarchical reference '" << written << "': instance '" << inst_name
-                        << "' declares no '" << leaf << "'"
+                        << "' declares no '" << leaf_written << "'"
                         << (dissolved.empty() ? "" : " in '" + dissolved + "'");
                     return 1;
                 }
