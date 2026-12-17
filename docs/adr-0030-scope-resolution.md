@@ -1,0 +1,211 @@
+# ADR-0030 — Resolve the local names before any code moves
+
+- **Status**: Accepted (2026-12-16), not implemented yet.
+- **Date**: 2026-12-16
+- **Scope**: SystemVerilog and Verilog; every tool that runs `ResolveModule`
+  (`veriflat`, `verilower`).
+- **Normative reference**: IEEE 1800-2017 §3.13 (name spaces), §6.21 (scope
+  and lifetime), §13.5.3 (default argument values), §20.6.2 and §20.7 (size
+  and array queries), §23.9 (scope rules), A.2.8 and A.6.3 (declarations of
+  a block). Checked against `docs/1800-2017.pdf` (2026-12-16).
+- **Amends**: ADR-0014 §7.4 and §15 (`FsmAlphaRename`), ADR-0018 §2
+  (procedural conditionals), ADR-0025 §3 and §4 (the names a block and an
+  instance record).
+
+## 1. Problem
+
+A begin-end block, a subroutine and a generate block are scopes of their own
+(§23.9): two of them may declare the same name. Most passes do not work on
+scopes. They replace a name by a value, or move statements from one scope to
+another, and take a name for the variable itself.
+
+The 27 small designs below reuse a name in two scopes. They were simulated
+with Verilator 5.054, the source against the output of `veriflat` built from
+`master` (`9daabf18`). 8 are right and 19 are not:
+
+| Result | Number | Example |
+|---|---|---|
+| wrong value, no message | 4 | a `localparam P` in a block or a function, and another in the module or in the next block |
+| output that does not parse | 6 | a block local named as a `localparam` or an enumerator of the module: `3 = x;` |
+| legal source refused, `'t' already defined` | 9 | two blocks, or two `for (int i ...)` loops, that declare `t` |
+
+The first case is ordinary code:
+
+```systemverilog
+localparam P = 3;
+function automatic logic [7:0] f(input logic [7:0] v);
+    localparam P = 9;
+    return v + P;          // v + 3 in the output
+endfunction
+```
+
+In a marked process the lowering moves more code, and more goes wrong with no
+message: a task is read inside its caller, and a register or a temporary is
+declared in the module with a type that names something of the task
+(`logic [$bits(a)-1:0] t`).
+
+The passes involved, in the order they run:
+
+| Pass | What it does to a scope |
+|---|---|
+| `LocalparamInliner`, `EnumInliner` | replace a name in the whole module |
+| `ScopeElevator` | removes the blocks inside a block |
+| `LoopUnrolling` | copies a body next to itself, once per iteration |
+| `BranchSelection` | removes the block of a constant branch |
+| `HierCallResolution` | copies a subroutine of an interface into the module |
+| `FsmTaskInliner` and the lowering | put a task in its caller, and its storage in the module |
+
+`FsmAlphaRename` was written to separate the names (ADR-0014). It runs near
+the end of this list, for the marked processes only, when the scopes it needs
+are already gone. Correcting it case by case did not converge: each review of
+such a correction found another case.
+
+## 2. Decision 1 — one pass makes the names unique, first
+
+A new pass, `ScopeResolution`, runs at the head of `ResolveModule`, after
+`ModuleIONormalizer` and before anything is inlined. After it, **a name
+declared inside a module is declared once in it**, so a pass that works by
+name is right.
+
+- It walks the scopes of §23.9 and binds each simple name by the rule of that
+  clause: from its declaration on, the innermost scope first.
+- The names of the module itself never change: ports, parameters, signals,
+  instances, subroutines. They are its interface, and other modules may
+  refer to them.
+- A declaration of an inner scope keeps its name when nothing else in the
+  module has it. Otherwise it takes the first free one of `t_0`, `t_1`, …,
+  as `FsmAlphaRename` does today. This holds for the variables and
+  localparams of a block, the arguments and locals of a subroutine, the
+  index of a `for` header and the declarations of a generate block.
+- Every reference follows: in expressions, in types and dimensions, in the
+  index expressions of a hierarchical path. A default argument value is read
+  in the scope that declares the subroutine (§13.5.3).
+- Names that belong elsewhere are left alone: the port names of an instance,
+  the members of a structure, `pkg::x`, the end of a hierarchical path that
+  leaves the module.
+- A name declared twice in one scope is illegal (§23.9): an error, which the
+  pass can give exactly since no scope is lost yet.
+
+The map of the functions used for constant evaluation is built after this
+pass.
+
+**Hierarchical names.** `blk.t` names the declaration of one block. The pass
+renames the end of the path with it. It also records the new names per block,
+and `BranchSelection` and `ModuleFlattener` start from that record, so that
+`u.blk.t` written in another module still resolves (ADR-0025 §4).
+
+**Generate blocks.** The convention of ADR-0018 stays: the declarations of a
+dissolved generate block take the name of the block (`blk__x`), whether or not
+they collide. The new pass only comes before: a colliding `x` becomes `x_0`,
+then `blk__x_0`.
+
+## 3. Decision 2 — a copy gets names of its own
+
+Unique names stay so only if the passes that copy code keep them so.
+`LoopUnrolling` (`for`, and `repeat`, which renames nothing today) and
+`HierCallResolution` rename the declarations of each copy.
+
+The fresh names come from one place, a set of the names used in the module,
+shared by these passes and by the lowering. `LoopUnrolling` keeps its suffix
+(`t_i_0`) when the name is free, and takes the next free one otherwise. Today
+each pass builds its own set or none: a signal of the module called `t_i_0`
+is enough to fail.
+
+## 4. Decision 3 — a removed block leaves its declarations at the head
+
+Declarations come before statements in a block (A.6.3) and in a subroutine.
+`ScopeElevator`, `LoopUnrolling` and `BranchSelection` splice a block where it
+stands, which leaves a declaration after a statement: the tools refuse it.
+
+The declarations of a removed block go to the head of the block or of the
+subroutine that receives it. An initial value needs care (§6.21):
+
+- of an automatic variable, it is assigned each time the block is entered: it
+  becomes an assignment, left where the declaration was;
+- of a `static` one, it is assigned once, before time 0: it stays with the
+  declaration.
+
+Names being unique, moving a declaration up cannot hide another one. The
+blocks of a marked process stay in place as today (ADR-0014 §10.1), except
+those that a loop or a constant branch dissolves.
+
+## 5. Decision 4 — a type that moves does not read what stays behind
+
+Unique names make sure that a type never reads the *wrong* variable. One case
+is left: a declaration moved to the module whose type reads an argument or a
+local that has no declaration there.
+
+When the lowering moves such a declaration, a size query (§20.6.2, §20.7) of
+the name is replaced by the size from its **declared type**. This is a number
+when the type is constant, and the expression of the type otherwise (`W` for
+`logic [W-1:0] a`). It is never the size of the value passed, nor the name of
+the storage. Any other read is refused with an error that names both.
+
+## 6. What goes away
+
+- `FsmAlphaRename`: §2 covers shadowing, the names of two sibling blocks and
+  the names a called task takes from the module.
+- The error on a type that reads a renamed argument (ADR-0014 §7.4).
+- The separate renaming code of `BranchSelection` and `AnnotateDeclaration`
+  where the shared binding rule replaces it.
+
+## 7. Evidence
+
+The 19 failing designs were given unique names by hand, as §2 would, and run
+through `veriflat` from `master`, unchanged:
+
+| Step | Right |
+|---|---|
+| unique names (§2) | 11 of 19 |
+| and the declarations moved to the head by a script (§4) | 17 of 19 |
+| the two left (`repeat`, a module signal named `t_i_0`) | need §3 |
+
+§5 and the hierarchical names from another module were not tried.
+
+## 8. Consequences
+
+- Legal designs that are refused today are accepted, and the silent errors of
+  §1 go away.
+- Some output names change: a local that collides gets a suffix. The common
+  case is an argument of a function named as a port. A design with no
+  collision keeps its names. How many reference files change is measured in
+  step 1 of §9, before anything is committed.
+- The output still depends on a collision for these names. ADR-0018 §4
+  rejected that for generate blocks, whose names are found in waveforms and
+  constraints. Block locals mostly are not, and renaming all of them would
+  touch every design.
+
+## 9. Order of the work
+
+Each step is a commit that passes all the tests:
+
+1. `ScopeResolution` with its own tests, then run in `ResolveModule`.
+2. The shared set of names, and the copies of §3.
+3. The declarations at the head (§4).
+4. The types that move (§5), then `FsmAlphaRename` removed.
+
+**Tests.** The designs of §1 become cosimulations. A generator then writes
+small designs that declare the same few names in every kind of scope (block,
+loop, branch, function, task, generate block), with types and constants that
+read them. The source and the output are compared with Verilator. A fixed set
+of seeds runs with the cosimulations. The cases found in the reviews of
+PR #79 are added by hand.
+
+## 10. Alternatives rejected
+
+- **Leave the arguments and locals of a subroutine that keeps its own scope.**
+  An argument named as a port would keep its name in the output, where §2
+  writes `data_0`. But the guarantee of §2 would have an exception, and the
+  passes that replace names in the whole module would each have to know about
+  scopes: the example of §1 is one that did not.
+- **Always rename a local, as `block__t` (ADR-0018).** The output names would
+  not depend on a collision, but the locals of every design would change.
+
+## 11. Not covered
+
+| Case | Behaviour |
+|---|---|
+| a variable without an initial value, read before it is written | in an automatic scope it is new at each entry (§6.21); once its block is removed it keeps its former value, as today |
+| a typedef in a block | refused by the parser, as today |
+| upward and `$root` references | unchanged (ADR-0025 §6) |
+| the limits of ADR-0025 §6 on a path into a generate loop | unchanged; the record of §2 is what they need |
