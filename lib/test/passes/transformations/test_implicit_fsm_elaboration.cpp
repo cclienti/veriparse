@@ -476,6 +476,9 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha6) { TEST_CORE_SV; }
 // by two locals (IEEE 1800-2017 §23.9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha_err2) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_alpha_err3) { TEST_ERROR_SV; }
+// A statement that several states hold: each copy has its own locals and
+// labels, the declarations lead, and an initial value is taken each time.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_copies0) { TEST_CORE_SV; }
 // A type that reads the size of an argument or of a local (ADR-0030 §5): the
 // register, the temporary and the wire in the module have the number, or the
 // parameter that is kept.

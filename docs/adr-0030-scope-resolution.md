@@ -160,6 +160,11 @@ an error. Each call has its own storage, so a path into a task that was
 inlined away (`put.data`) has nothing to read: it is refused, where the
 output named a block that does not exist.
 
+**The states of a machine.** A statement that several states run is written in
+the arm of each of them, all in one process. The emitter gave each arm the
+same labels, which the tools refuse, and the same locals, which the pipeline
+refused. `ScopeResolution` runs again once the machines are written.
+
 ## 4. Decision 3 — a removed block leaves its declarations at the head
 
 Declarations come before statements in a block (A.6.3) and in a subroutine.
@@ -178,7 +183,10 @@ care (§6.21):
 A variable that does not say its lifetime has the one of its subroutine, or
 of its module; in a process it is static, and Verilator gives its value once.
 In a marked process it takes its value at each entry, as the lowering has it
-(ADR-0014 §6).
+(ADR-0014 §6). In the process that the lowering writes the same declaration
+would be static, so the value always becomes an assignment there. The pass
+runs a second time after `FsmTaskInliner`, which declares the locals of a
+task after the copy of its arguments.
 
 Names being unique, moving a declaration up cannot hide another one. The
 blocks of a marked process stay in place as today (ADR-0014 §10.1), except

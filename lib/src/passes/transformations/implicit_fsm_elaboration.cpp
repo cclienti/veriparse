@@ -2,10 +2,12 @@
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/implicit_fsm_elaboration.hpp>
 #include <veriparse/passes/transformations/subroutine_port_normalizer.hpp>
+#include <veriparse/passes/transformations/declaration_hoisting.hpp>
 #include <veriparse/passes/transformations/fsm_local_types.hpp>
 #include <veriparse/passes/transformations/fsm_loop_lowering.hpp>
 #include <veriparse/passes/transformations/fsm_task_inliner.hpp>
 #include <veriparse/passes/transformations/loop_unrolling.hpp>
+#include <veriparse/passes/transformations/scope_resolution.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/generators/verilog_generator.hpp>
@@ -148,6 +150,10 @@ int ImplicitFsmElaboration::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     if(FsmLoopLowering().run(node)) {
         return 1;
     }
+    // An inlined task declares its locals after the copy of its arguments.
+    if(DeclarationHoisting().run(node)) {
+        return 1;
+    }
 
     // §3: veriparse_prefix overrides the default; several processes
     // without hints get an ordinal each. Every prefix must be distinct —
@@ -194,6 +200,13 @@ int ImplicitFsmElaboration::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     }
     for(std::size_t i = 0; i < marked.size(); ++i) {
         ret += compile_process(module, node, marked[i].first, marked[i].second, prefixes[i]);
+    }
+
+    // A statement that several states run is written in the arm of each of
+    // them, with the blocks and the locals it holds: the copies get names
+    // of their own (ADR-0030 §3).
+    if(!ret && ScopeResolution().run(node)) {
+        return 1;
     }
 
     return ret;

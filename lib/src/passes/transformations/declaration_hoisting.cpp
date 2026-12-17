@@ -47,6 +47,9 @@ void DeclarationHoisting::hoist(const AST::Node::ListPtr &items) const
     if(!items) {
         return;
     }
+    if(m_marked) {
+        split_initial_values(items);
+    }
     const auto head = std::find_if(items->begin(), items->end(), [](const AST::Node::Ptr &item) {
         return item && !is_declaration(item);
     });
@@ -83,6 +86,28 @@ void DeclarationHoisting::hoist(const AST::Node::ListPtr &items) const
     }
 }
 
+void DeclarationHoisting::split_initial_values(const AST::Node::ListPtr &items) const
+{
+    const auto takes_value = [](const AST::Node::Ptr &item) {
+        return item && item->is_node_type(AST::NodeType::Var) &&
+               AST::cast_to<AST::Var>(item)->get_init() &&
+               AST::cast_to<AST::Var>(item)->get_lifetime() != AST::Var::LifetimeEnum::STATIC;
+    };
+    // An initial value may read a variable declared before: all of them
+    // become assignments as soon as one has to.
+    if(std::none_of(items->begin(), items->end(), [&](const AST::Node::Ptr &item) {
+           return takes_value(item) &&
+                  AST::cast_to<AST::Var>(item)->get_lifetime() == AST::Var::LifetimeEnum::NONE;
+       })) {
+        return;
+    }
+    for(auto it = items->begin(); it != items->end(); ++it) {
+        if(takes_value(*it)) {
+            it = items->insert(std::next(it), take_initial_value(AST::cast_to<AST::Var>(*it)));
+        }
+    }
+}
+
 int DeclarationHoisting::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 {
     if(!node) {
@@ -90,6 +115,7 @@ int DeclarationHoisting::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     }
     const bool procedural = m_procedural;
     const bool automatic = m_automatic;
+    const bool marked = m_marked;
     switch(node->get_node_type()) {
     case AST::NodeType::Module:
         m_automatic =
@@ -101,7 +127,9 @@ int DeclarationHoisting::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     case AST::NodeType::AlwaysComb:
     case AST::NodeType::AlwaysLatch:
         m_procedural = true;
-        m_automatic = m_automatic || Analysis::Module::is_fsm_mark(parent);
+        m_marked =
+            node->is_node_type(AST::NodeType::Initial) && Analysis::Module::is_fsm_mark(parent);
+        m_automatic = m_automatic || m_marked;
         break;
     case AST::NodeType::Function: {
         const auto &function = AST::cast_to<AST::Function>(node);
@@ -137,6 +165,7 @@ int DeclarationHoisting::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     const int ret = recurse_in_childs(node);
     m_procedural = procedural;
     m_automatic = automatic;
+    m_marked = marked;
     return ret;
 }
 

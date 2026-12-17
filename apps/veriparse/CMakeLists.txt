@@ -517,6 +517,11 @@ if(NOT WIN32)
     add_verilower_sv_cosim(NAME task_types VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC
                            -Wno-UNUSEDSIGNAL -Wno-VARHIDDEN)
 
+    # The locals and the labels of a statement that several states hold
+    # (ADR-0030 §3 §4, IEEE 1800-2017 §6.21).
+    add_verilower_sv_cosim(NAME state_copies VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC
+                           -Wno-UNUSEDSIGNAL)
+
     # The in-flattener slot (ADR-0014 §10.3): veriflat --fsm compiles one
     # marked module instantiated twice with different parameters — the
     # shape a per-module verilower run cannot compile (§15) — each
