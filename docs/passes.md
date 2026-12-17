@@ -400,6 +400,14 @@ Removes unnecessary named or unnamed `begin`/`end` blocks by lifting their conte
 
 ---
 
+### `DeclarationHoisting`
+Puts the declarations of a procedural block or of a subroutine before its statements (IEEE 1800-2017 A.6.3, ADR-0030 §4).
+
+- `ScopeElevator`, `LoopUnrolling` and `BranchSelection` dissolve a block where it stands, which leaves its declarations after a statement. The names are unique by then, so a declaration moved up hides nothing.
+- The initial value of an automatic variable becomes an assignment left in place; that of a static one stays with the declaration (§6.21). A variable that does not say its lifetime has the one of the subroutine, and is static in a process, except a marked one.
+
+---
+
 ### `ModuleIONormalizer`
 Normalizes module port declarations into a canonical form.
 
@@ -614,6 +622,7 @@ HierCallResolution    ← interface subroutine calls splice in (ADR-0015)
      TypedefInliner → StructLowering → ScopeElevator → LoopUnrolling run again
      over the new text, and the function dictionary is rebuilt — spliced bodies lower
      exactly as local text did
+DeclarationHoisting   ← declarations of the dissolved blocks go to the head (ADR-0030)
 ImplicitFsmElaboration ← optional, opt-in (ADR-0014); on in verilower and veriflat --fsm
 ConstantFolding       ← second pass after branch/generate removal
 VariableFolding

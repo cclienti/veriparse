@@ -13,6 +13,7 @@
 #include <veriparse/passes/transformations/struct_lowering.hpp>
 #include <veriparse/passes/transformations/loop_unrolling.hpp>
 #include <veriparse/passes/transformations/scope_elevator.hpp>
+#include <veriparse/passes/transformations/declaration_hoisting.hpp>
 #include <veriparse/passes/transformations/scope_resolution.hpp>
 #include <veriparse/passes/transformations/branch_selection.hpp>
 #include <veriparse/passes/transformations/generate_removal.hpp>
@@ -213,6 +214,12 @@ int ResolveModule::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         if(Analysis::Module::get_function_dictionary(node, function_map)) {
             return 1;
         }
+    }
+
+    // The blocks dissolved above left their declarations where they stood.
+    if(DeclarationHoisting().run(node)) {
+        LOG_ERROR_N(node) << "Failed to order the declarations of the blocks";
+        return 1;
     }
 
     // ADR-0014 §10.3: the FSM lowering sits after the passes that normalise

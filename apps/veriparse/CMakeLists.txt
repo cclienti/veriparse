@@ -322,6 +322,50 @@ if(NOT WIN32)
       HARNESS ${_scope_packages_harness}
     )
 
+    # A source and its flattened design in one bench, the first as the golden
+    # model of the second.
+    function(add_flat_sv_cosim name source bench top)
+      set(_flat ${CMAKE_CURRENT_BINARY_DIR}/${name}_suffixed.v)
+      add_custom_command(
+        OUTPUT ${_flat}
+        COMMAND $<TARGET_FILE:veriflat>
+                --sv --top-module ${top} --suffix _flat
+                --output ${_flat}
+                --log ${CMAKE_CURRENT_BINARY_DIR}/${name}_suffixed.log
+                ${source}
+        DEPENDS veriflat ${source}
+        COMMENT "veriflat ${name} (renamed _flat)"
+        VERBATIM)
+      add_sv_cosim_test(
+        NAME test_cosim_${name}_svbench
+        TOP_MODULE tb_${top}
+        VERILOG_SOURCES ${source} ${_flat} ${bench}
+        VERILATOR_ARGS -Wno-fatal -Wno-lint -Wno-style)
+    endfunction()
+
+    # One design for each way two scopes can declare the same name.
+    add_flat_sv_cosim(scope_blocks
+      ${CMAKE_CURRENT_SOURCE_DIR}/test/scope_blocks/src/scope_blocks.sv
+      ${CMAKE_CURRENT_SOURCE_DIR}/test/scope_blocks/cosim/tb_scope_blocks.sv
+      scope_blocks)
+
+    # Random designs that declare a few names in every kind of scope. The
+    # seeds are fixed: the script writes the same designs everywhere.
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    set(_scope_random ${CMAKE_CURRENT_SOURCE_DIR}/test/scope_random/scope_random.py)
+    foreach(_seed 1 2 3 4)
+      set(_design ${CMAKE_CURRENT_BINARY_DIR}/scope_random_${_seed}.sv)
+      set(_bench ${CMAKE_CURRENT_BINARY_DIR}/tb_scope_random_${_seed}.sv)
+      add_custom_command(
+        OUTPUT ${_design} ${_bench}
+        COMMAND ${Python3_EXECUTABLE} ${_scope_random}
+                --seed ${_seed} --modules 8 -o ${_design} --bench ${_bench}
+        DEPENDS ${_scope_random}
+        COMMENT "Random scopes, seed ${_seed}"
+        VERBATIM)
+      add_flat_sv_cosim(scope_random_${_seed} ${_design} ${_bench} scope_random)
+    endforeach()
+
     # verilower differential cosim (ADR-0014 §11): the behavioural source is
     # the golden model — verilated under --timing, it runs as written — and
     # the lowered machine must match it at the constant offset of the reset

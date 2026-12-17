@@ -20,7 +20,7 @@
 using namespace Veriparse;
 
 // What the passes that copy and dissolve a scope leave: each declaration has
-// a name of its own (ADR-0030 §3).
+// a name of its own (ADR-0030 §3) and stands before the statements (§4).
 namespace
 {
 
@@ -66,6 +66,68 @@ Resolved resolve(const std::string &body, const std::string &before = "",
 #define EXPECT_HAS(r, text) EXPECT_NE((r).verilog.find(text), std::string::npos) << (r).verilog
 
 } // namespace
+
+// Nested blocks and constant branches.
+TEST(PassesTransformation_LocalScopes, dissolved_blocks)
+{
+    const auto r = resolve("always_comb begin logic [7:0] t; t = x;\n"
+                           "  if (1) begin logic [7:0] t; t = x + 1; q = t; end\n"
+                           "  begin localparam P = 4; logic [3:0] u; u = x; q = q + u + P; end\n"
+                           "  q = q ^ t; end");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "begin logic [7:0] t; logic [7:0] t_0; logic [3:0] u; t = x; t_0 = x + 1;");
+}
+
+// An automatic variable takes its initial value at each entry, where the
+// block was; a static one once, with its declaration (§6.21).
+TEST(PassesTransformation_LocalScopes, initial_values)
+{
+    const auto r = resolve("always_comb begin q = x;\n"
+                           "  begin automatic logic [7:0] a = q; q = a + 1; end\n"
+                           "  begin static logic [7:0] s = 5; q = q + s; end\n"
+                           "  begin const automatic logic [7:0] c = q; q = c ^ x; end end");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "begin automatic logic [7:0] a; static logic [7:0] s = 5; "
+                  "automatic logic [7:0] c; q = x; a = q; q = a + 1; q = q + s; c = q;");
+}
+
+// A variable that does not say its lifetime has the one of the subroutine.
+TEST(PassesTransformation_LocalScopes, lifetime_of_the_subroutine)
+{
+    const auto r = resolve("function automatic [7:0] f(input [7:0] v); f = v;\n"
+                           "  if (1) begin logic [7:0] t = f + 1; f = t; end endfunction\n"
+                           "assign q = f(x);");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "logic [7:0] t; f = v; t = f + 1; f = t;");
+}
+
+// The copies of a loop, when a signal has the name one of them would take.
+TEST(PassesTransformation_LocalScopes, loop_copies)
+{
+    const auto r =
+        resolve("logic [7:0] t_i_0; assign t_i_0 = x;\n"
+                "always_comb begin q = t_i_0;\n"
+                "  for (int i = 0; i < 2; i++) begin logic [7:0] t; t = q + i; q = t; end\n"
+                "  repeat (2) begin logic [7:0] u; u = q + 3; q = u; end end");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "logic [7:0] t_i_0_0; logic [7:0] t_i_1; logic [7:0] u_0; logic [7:0] u_1; "
+                  "q = t_i_0; t_i_0_0 = q + 0; q = t_i_0_0; t_i_1 = q + 1; q = t_i_1; "
+                  "u_0 = q + 3; q = u_0; u_1 = q + 3; q = u_1;");
+}
+
+// A static variable read as the iteration before left it is one variable.
+TEST(PassesTransformation_LocalScopes, variable_kept_by_a_loop)
+{
+    const auto r = resolve("always_comb begin q = 0; for (int i = 0; i < 2; i++) begin\n"
+                           "  logic [7:0] t; static logic [7:0] s = 1; logic [7:0] w;\n"
+                           "  if (i == 0) t = x; if (x[0]) w = 1; else w = 2; q = q + t + s + w;\n"
+                           "end end");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "begin logic [7:0] t; static logic [7:0] s = 1; logic [7:0] w_i_0; "
+                  "logic [7:0] w_i_1; q = 0; t = x;");
+    EXPECT_HAS(r, "q = ((q + t) + s) + w_i_0;");
+    EXPECT_HAS(r, "q = ((q + t) + s) + w_i_1;");
+}
 
 // The blocks a loop copies are in one scope then: their names differ.
 TEST(PassesTransformation_LocalScopes, labels_in_a_loop)

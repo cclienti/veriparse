@@ -1,6 +1,6 @@
 # ADR-0030 — Resolve the local names before any code moves
 
-- **Status**: Accepted (2026-12-16). Steps 1 and 2 of §9 are implemented.
+- **Status**: Accepted (2026-12-16). Steps 1 to 3 of §9 are implemented.
 - **Date**: 2026-12-16
 - **Scope**: SystemVerilog and Verilog; every tool that runs `ResolveModule`
   (`veriflat`, `verilower`).
@@ -166,13 +166,19 @@ Declarations come before statements in a block (A.6.3) and in a subroutine.
 `ScopeElevator`, `LoopUnrolling` and `BranchSelection` splice a block where it
 stands, which leaves a declaration after a statement: the tools refuse it.
 
-The declarations of a removed block go to the head of the block or of the
-subroutine that receives it. An initial value needs care (§6.21):
+One pass, `DeclarationHoisting`, runs after the last of them and puts the
+declarations of every block and subroutine at its head. An initial value needs
+care (§6.21):
 
 - of an automatic variable, it is assigned each time the block is entered: it
   becomes an assignment, left where the declaration was;
 - of a `static` one, it is assigned once, before time 0: it stays with the
   declaration.
+
+A variable that does not say its lifetime has the one of its subroutine, or
+of its module; in a process it is static, and Verilator gives its value once.
+In a marked process it takes its value at each entry, as the lowering has it
+(ADR-0014 §6).
 
 Names being unique, moving a declaration up cannot hide another one. The
 blocks of a marked process stay in place as today (ADR-0014 §10.1), except
