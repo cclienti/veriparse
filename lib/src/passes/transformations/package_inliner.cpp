@@ -6,6 +6,7 @@
 #include <veriparse/AST/node_cast.hpp>
 #include <veriparse/logger/logger.hpp>
 
+#include <algorithm>
 #include <list>
 #include <map>
 #include <set>
@@ -153,20 +154,84 @@ void collect_inner_names(const AST::Node::Ptr &node, std::set<std::string> &name
     }
 }
 
-/// Collect the names of the references marked as reading the outermost scope:
-/// a declaration inside `node` does not hide what they need.
-void collect_module_scope_names(const AST::Node::Ptr &node, std::set<std::string> &names)
+/// The names the scope that `node` opens declares, its immediate items only.
+std::set<std::string> names_of_scope(const AST::Node::Ptr &node)
+{
+    std::set<std::string> names;
+    const auto add = [&names](const std::string &name) { names.insert(name); };
+    const auto add_items = [&add](const AST::Node::ListPtr &items) {
+        if(items) {
+            for(const AST::Node::Ptr &item : *items) {
+                ScopeTable::for_each_bound_name(item, add);
+            }
+        }
+    };
+    const auto add_args = [&add](const AST::Arg::ListPtr &args) {
+        if(args) {
+            for(const AST::Arg::Ptr &arg : *args) {
+                add(arg->get_name());
+            }
+        }
+    };
+    switch(node->get_node_type()) {
+    case AST::NodeType::Function: {
+        const auto &function = AST::cast_to<AST::Function>(node);
+        add(function->get_name());
+        add_args(function->get_args());
+        add_items(function->get_statements());
+        break;
+    }
+    case AST::NodeType::Task: {
+        const auto &task = AST::cast_to<AST::Task>(node);
+        add(task->get_name());
+        add_args(task->get_args());
+        add_items(task->get_statements());
+        break;
+    }
+    case AST::NodeType::Block:
+        add_items(AST::cast_to<AST::Block>(node)->get_statements());
+        break;
+    case AST::NodeType::ParallelBlock:
+        add_items(AST::cast_to<AST::ParallelBlock>(node)->get_statements());
+        break;
+    case AST::NodeType::ForStatement: {
+        const auto &loop = AST::cast_to<AST::ForStatement>(node);
+        if(loop->get_var_decl() != AST::ForStatement::Var_declEnum::NONE && loop->get_pre()) {
+            collect_unqualified_names(AST::to_node(loop->get_pre()->get_left()), names);
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    return names;
+}
+
+/// Collect the names `node` reads that no scope around the reference inside
+/// `node` declares (IEEE 1800-2017 §23.9), and those marked as reading the
+/// outermost scope, which none hides.
+void collect_free_names(const AST::Node::Ptr &node, std::vector<std::set<std::string>> &scopes,
+                        std::set<std::string> &names)
 {
     if(!node) {
         return;
     }
-    if(is_reference(node) && ScopeTable::is_module_scope(ref_get_scope(node))) {
-        names.insert(ref_get_name(node));
+    if(is_reference(node)) {
+        const AST::ScopeName::ListPtr scope = ref_get_scope(node);
+        const std::string name = ref_get_name(node);
+        const bool hidden = std::any_of(
+            scopes.begin(), scopes.end(),
+            [&name](const std::set<std::string> &declared) { return declared.count(name) != 0; });
+        if(ScopeTable::is_module_scope(scope) || ((!scope || scope->empty()) && !hidden)) {
+            names.insert(name);
+        }
     }
+    scopes.push_back(names_of_scope(node));
     const AST::Node::ListPtr children = node->get_children();
     for(const AST::Node::Ptr &child : *children) {
-        collect_module_scope_names(child, names);
+        collect_free_names(child, scopes, names);
     }
+    scopes.pop_back();
 }
 
 /// Statement labels (`begin : lbl`, `fork : lbl`, `lbl : stmt`) bind names
@@ -956,14 +1021,12 @@ int PackageInliner::copy_symbol(const std::string &pkgname, const std::string &n
     // within the clone (a subroutine arg/local shadows a same-named package symbol
     // and must not pull it in).
     std::set<std::string> refs;
-    std::set<std::string> bound;
-    collect_unqualified_names(clone, refs);
-    collect_bound_names(clone, bound);
-    std::set<std::string> outer;
-    collect_module_scope_names(clone, outer);
-    refs.insert(outer.begin(), outer.end());
+    std::vector<std::set<std::string>> scopes(1);
+    ScopeTable::for_each_bound_name(
+        clone, [&scopes](const std::string &bound_name) { scopes.front().insert(bound_name); });
+    collect_free_names(clone, scopes, refs);
     for(const std::string &ref : refs) {
-        if(ref == name || (bound.count(ref) && !outer.count(ref))) {
+        if(ref == name) {
             continue;
         }
         auto dit = pit->second.contents.find(ref);

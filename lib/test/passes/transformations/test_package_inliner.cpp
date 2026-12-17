@@ -327,3 +327,34 @@ TEST(PassesTransformation_PackageInliner, qualified_under_a_local)
     ASSERT_EQ(0, Passes::Transformations::ScopeResolution().run(source));
     EXPECT_EQ(0, count_scoped_refs(source));
 }
+
+// A dependency of a package symbol is a name that no scope around the
+// reference declares (IEEE 1800-2017 §23.9): the index of a loop, an
+// argument declared in the body and the local of a block are not, outside
+// their own scope they are.
+TEST(PassesTransformation_PackageInliner, dependencies_by_scope)
+{
+    ENABLE_LOGGER;
+    const auto inlined = [](const std::string &body) {
+        Parser::Verilog verilog;
+        verilog.set_sv_mode(true);
+        std::istringstream stream("package p; localparam i = 3;\n" + body +
+                                  "endpackage\n"
+                                  "module m(output logic [7:0] a);\n"
+                                  "  localparam i = 1;\n"
+                                  "  assign a = p::f(1) + i;\n"
+                                  "endmodule\n");
+        EXPECT_EQ(0, verilog.parse(stream));
+        return Passes::Transformations::PackageInliner().run_units({verilog.get_source()}) == 0;
+    };
+    // The module has an `i` of its own: a dependency on p::i is refused.
+    EXPECT_TRUE(inlined("function automatic int f(input int v);\n"
+                        "  for (int i = 0; i < 2; i++) v = v + i; return v; endfunction\n"));
+    EXPECT_TRUE(inlined("function automatic int f; input int i; f = i + 1; endfunction\n"));
+    EXPECT_TRUE(inlined("function automatic int f(input int v);\n"
+                        "  begin int i; i = v; f = i; end endfunction\n"));
+    EXPECT_FALSE(inlined("function automatic int f(input int v);\n"
+                         "  begin int i; i = v; f = i; end f = f + i; endfunction\n"));
+    EXPECT_FALSE(inlined("function automatic int f(input int v);\n"
+                         "  for (int i = 0; i < 2; i++) v = v + i; return v + i; endfunction\n"));
+}

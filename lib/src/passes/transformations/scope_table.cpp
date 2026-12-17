@@ -138,6 +138,18 @@ void ScopeTable::for_each_bound_name(
         visit(AST::cast_to<AST::Genvar>(item)->get_name(), item);
         return;
 
+    // The direction of a port or of an argument, declared in the body:
+    // `input x;` (IEEE 1800-2017 §13.3, §23.2.2.1).
+    case AST::NodeType::Port: {
+        const auto &port = AST::cast_to<AST::Port>(item);
+        const std::string &name =
+            port->get_decl() ? port->get_decl()->get_name() : port->get_name();
+        if(!name.empty()) {
+            visit(name, port->get_decl() ? AST::to_node(port->get_decl()) : item);
+        }
+        return;
+    }
+
     // An attribute instance decorates what it holds and opens no scope
     // (IEEE 1800-2017 §5.12): the declarations it wraps bind here.
     case AST::NodeType::Pragmalist: {
