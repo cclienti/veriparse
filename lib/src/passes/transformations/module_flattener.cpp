@@ -123,17 +123,14 @@ public:
     void set_locals(const ScopeResolution::Renamed &locals) { m_locals = locals; }
 
     /**
-     * @return the label the module has for the block or the subroutine at
-     * @p path, written @p label; empty when two blocks have that path.
+     * @return the label the module has for the generate block at @p path,
+     * written @p label; empty when two blocks have that path.
      */
     std::string block_label(const std::string &path, const std::string &label) const
     {
         const auto block = m_locals.find(path);
         return block == m_locals.end() ? label : block->second.label;
     }
-
-    /// Whether the module of the instance has a block or a subroutine at @p path.
-    bool is_recorded(const std::string &path) const { return m_locals.count(path) != 0; }
 
     /// Whether @p path names a block of a process or a subroutine.
     bool is_procedural(const std::string &path) const
@@ -143,8 +140,8 @@ public:
     }
 
     /**
-     * @return the name the module has for @p name, declared in the block or
-     * the subroutine at @p path; empty when two blocks have that path.
+     * @return the name the module has for @p name, declared in the generate
+     * block at @p path; empty when two blocks have that path.
      */
     std::string local_name(const std::string &path, const std::string &name) const
     {
@@ -1201,32 +1198,18 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
                 }
             }
 
-            // A local of the last block or subroutine on the path may have been
-            // renamed when the module was resolved.
-            // A subroutine is a declaration of the module too: the blocks on
-            // the rest of the path are its own. Those of a kept instance are
-            // not recorded.
-            for(auto inner = labelit; inner != labellist->end(); ++inner) {
-                const std::string source = (*inner)->get_name();
-                path += source + ".";
-                const std::string given = inst->block_label(path, source);
-                if(given.empty()) {
-                    log_ambiguous(source);
+            // A local of the last generate block on the path may have been
+            // renamed when the module was resolved. What follows a kept
+            // instance belongs to another module and is left as written.
+            const std::string leaf_written = identifier->get_name();
+            if(!outside) {
+                const std::string local = inst->local_name(path, leaf_written);
+                if(local.empty()) {
+                    log_ambiguous(leaf_written);
                     return 1;
                 }
-                // A block of a subroutine of the module has the name this
-                // module gave it; one of a kept instance is not recorded.
-                const auto block = scopes.find(given);
-                (*inner)->set_name(inst->is_recorded(path) && block != scopes.end() ? block->second
-                                                                                    : given);
+                identifier->set_name(local);
             }
-            const std::string leaf_written = identifier->get_name();
-            const std::string local = inst->local_name(path, leaf_written);
-            if(local.empty()) {
-                log_ambiguous(leaf_written);
-                return 1;
-            }
-            identifier->set_name(local);
 
             if(outside) {
                 kept->insert(kept->end(), labelit, labellist->end());
