@@ -160,16 +160,16 @@ TEST(PassesTransformation_ScopeResolution, generate_blocks)
     EXPECT_HAS(r, "assign q = w ^ g.w_0;");
 }
 
-// A path is followed block by block, from the module name or into a
-// subroutine too, and its indices are read where it stands.
+// A path is followed block by block, from the module name too.
 TEST(PassesTransformation_ScopeResolution, paths)
 {
     const auto r = resolve("logic [7:0] t; assign t = x;\n"
-                           "always_comb begin : o begin : blk logic [7:0] t; t = x; end end\n"
+                           "if (1) begin : o if (1) begin : blk logic [7:0] t; assign t = x;\n"
+                           "end end\n"
                            "function [7:0] f(input [7:0] t); f = t; endfunction\n"
-                           "assign q = o.blk.t ^ top.o.blk.t ^ f.t ^ f(t);");
+                           "assign q = o.blk.t ^ top.o.blk.t ^ f(t);");
     ASSERT_EQ(r.rc, 0) << r.log;
-    EXPECT_HAS(r, "assign q = ((o.blk.t_0 ^ top.o.blk.t_0) ^ f.t_1) ^ f(t);");
+    EXPECT_HAS(r, "assign q = (o.blk.t_0 ^ top.o.blk.t_0) ^ f(t);");
     EXPECT_EQ(r.renamed.at("o.blk.").names.at("t"), "t_0");
     EXPECT_EQ(r.renamed.at("f.").names.at("t"), "t_1");
 }

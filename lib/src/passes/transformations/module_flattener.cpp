@@ -135,6 +135,13 @@ public:
     /// Whether the module of the instance has a block or a subroutine at @p path.
     bool is_recorded(const std::string &path) const { return m_locals.count(path) != 0; }
 
+    /// Whether @p path names a block of a process or a subroutine.
+    bool is_procedural(const std::string &path) const
+    {
+        const auto block = m_locals.find(path);
+        return block != m_locals.end() && block->second.procedural;
+    }
+
     /**
      * @return the name the module has for @p name, declared in the block or
      * the subroutine at @p path; empty when two blocks have that path.
@@ -1135,12 +1142,27 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
                     << "hierarchical reference '" << written << "': instance '" << inst_name
                     << "' has more than one '" << name << "' on that path; it cannot be resolved";
             };
+            // A path goes through generate blocks and instances only.
+            const auto refuse_procedural = [&]() {
+                if(!inst->is_procedural(path)) {
+                    return false;
+                }
+                LOG_ERROR_N(identifier)
+                    << "hierarchical reference '" << written << "' goes into a block of a "
+                    << "process or into a subroutine of instance '" << inst_name
+                    << "', which is not supported: declare what it reads in the module or in "
+                    << "a generate block";
+                return true;
+            };
             bool outside = false;
             auto labelit = std::next(labellist->begin(), first + consumed);
             for(; labelit != labellist->end() && !outside; ++labelit) {
                 const AST::HierLabel::Ptr &label = *labelit;
                 const std::string source = label->get_name();
                 path += source + ".";
+                if(refuse_procedural()) {
+                    return 1;
+                }
                 const std::string given = inst->block_label(path, source);
                 if(given.empty()) {
                     log_ambiguous(source);

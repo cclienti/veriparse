@@ -42,6 +42,8 @@ public:
     {
         std::string label;
         std::map<std::string, std::string> names;
+        /// A block of a process, or a subroutine: no path goes into it.
+        bool procedural = false;
     };
     /// The blocks by path: the labels from the module as written, each
     /// followed by a dot.

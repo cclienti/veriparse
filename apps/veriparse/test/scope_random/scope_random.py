@@ -277,12 +277,14 @@ class Module:
             # A path reads the block that is selected: both have the same.
             self.generated(inner, name, reads)
             self.emit(1, "end")
-        values = " ^ ".join(f"{path}.{read}" for read in reads)
+        # From outside, a path does not go into the block of a process.
+        outer = [read for read in reads if not read.startswith("pr.")]
+        values = " ^ ".join(f"{path}.{read}" for read in outer)
         self.emit(1, f"assign {output} = {values} ^ ({self.expr(scope)});")
         if hidden:
             self.emit(1, "end")
         elif not loop:
-            self.paths.extend(f"{label}.{read}" for read in reads)
+            self.paths.extend(f"{label}.{read}" for read in outer)
 
     def generated(self, scope, name, wanted=None):
         """The items of a generate block, and the paths to its variables."""
