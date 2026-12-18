@@ -3,6 +3,9 @@
 - **Status**: Implemented (2026-12-05: `LoopUnrolling`, `BranchSelection`,
   `ModuleFlattener`, `OutputCheck`; tests).
 - **Date**: 2026-12-05
+- **Amended by**: ADR-0030 §2 (2026-12-18): a path into a block of a process
+  has one label and stays in its module; through an instance, or into a
+  subroutine, it is refused. The generate blocks are unchanged.
 - **Scope**: `veriflat`, and every tool that runs `LoopUnrolling` or
   `BranchSelection`.
 - **Normative reference**: IEEE 1800-2017 §23.6 (hierarchical names), §23.8

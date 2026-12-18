@@ -112,9 +112,31 @@ pass.
 renames the end of the path with it. It also records, for each block by its
 full path, its new label and the new names of its declarations.
 `ModuleFlattener` starts from that record, so that `u.g.blk.t` written in
-another module still resolves (ADR-0025 §4). A path may
-also end in a subroutine (`outer.data`, an argument of the task `outer`): it
-follows the same way, as the task may stay in the output.
+another module still resolves (ADR-0025 §4).
+
+**Paths into the procedural code.** A path goes through generate blocks and
+instances. Into the procedural code it has one label only: the block of a
+process, found from where the path is written (`blk.t` beside the process
+`blk`, or inside it for one of its own blocks). Any other is refused with an
+error:
+
+- into a subroutine, its arguments or its blocks (`put.v`, `f.t`,
+  `put.blk.t`), from the module or from the subroutine itself;
+- into a block of a process by more than one label (`p.blk.t`, `g.p.t`,
+  `top.p.t`);
+- from another module into a block of a process or into a subroutine
+  (`u.blk.t`, `u.put.v`).
+
+§23.6 allows all of them. This is a departure from the standard, on what the
+tools read: Vivado 2026.2 synthesizes the one-label form and refuses each of
+the others ("cannot resolve hierarchical name"), and Verilator 5.054 does
+not support a path into a block of a task. What every review of this ADR
+found came from following these paths while the blocks they name are
+copied, renamed and dissolved. Without them a block of the procedural code
+carries nothing once the names are unique, and it can be dissolved freely.
+This withdraws the part of ADR-0025 that read the block of a process through
+an instance. The name of a function inside its own body is its return value
+(`f.field`), not a path.
 
 **Generate blocks.** The convention of ADR-0018 stays: the declarations of a
 dissolved generate block take the name of the block (`blk__x`), whether or not
@@ -166,10 +188,6 @@ to the module is served first. The outermost block of a marked process, whose
 label names states, keeps it unless it meets another one. Nothing outside an
 unnamed region names what is in it (§27.6): a path read from the module does
 not look there.
-
-A subroutine is a scope of the paths (§23.6): `LoopUnrolling` counts its name
-in the path of its blocks, which may then have the label of a block of the
-module. A path written in the subroutine starts in it.
 
 **A path that starts inside a copy** (`s.t` beside the block `s`, in a
 generate loop) does not say which copy it reads: `LoopUnrolling` first
@@ -314,7 +332,9 @@ the name of the storage of a task.
 | an initial value without a lifetime in a loop of a generate arm that is not selected | refused as in a selected arm: the loops are unrolled before the arms are chosen |
 | the same in a task that a marked process and another process both call | refused |
 | a path into a copy of a `repeat` body | it has no name in the source, so nothing can write it |
-| a path from another module into a block inside a block (`u.o1.blk.t`) | refused, as today: `ScopeElevator` removes the inner block without a record |
+| a path into a subroutine, into a block of a process by more than one label, or from another module into a block of a process | refused (§2): legal by §23.6, but Vivado does not read them |
+| a `disable` of a named block inside another block of a process | refused: the block is dissolved and nothing is left to disable |
+| a variable that only a path from another module reads | refused, as today: it is removed with the dead code before the path is followed |
 | the key of an array pattern that is a constant named as a member of some structure of the module | taken for the member: the key is not renamed with the constant |
 | another read of an argument or of a local in the type of a local of a marked process: `$high`, `$low`, `$increment`, a query with a dimension number, a name with unpacked dimensions | refused, naming both |
 | a ranged enumerator (`enum {A[3]}`), read as `A1` | refused, as today: the names made from it are not declared in the output |
