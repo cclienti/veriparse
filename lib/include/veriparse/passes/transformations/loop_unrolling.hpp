@@ -153,8 +153,7 @@ private:
      * @brief The name a declaration has once the loops on the path @p labels
      * are unrolled.
      */
-    std::string unrolled_name(const AST::HierLabel::ListPtr &labels, const std::string &name,
-                              const std::string &from = std::string()) const;
+    std::string unrolled_name(const AST::HierLabel::ListPtr &labels, const std::string &name) const;
 
     /**
      * @brief Unroll one loop iteration, shared by the for and repeat branches: map
@@ -252,11 +251,6 @@ private:
     /// The blocks, other than the body of an unrolled loop, by their path in
     /// the source, and the labels of each path.
     std::map<std::string, AST::Block::Ptr> m_blocks;
-    /// The paths of the subroutines.
-    std::set<std::string> m_subroutines;
-    std::map<const AST::Node *, std::string> m_subroutine_paths;
-    /// The path of the subroutine whose paths are being rewritten.
-    std::string m_inside;
     std::map<std::string, std::vector<std::string>> m_path_labels;
 
     /// Scope paths of blocks that stand outside every unrolled loop: they

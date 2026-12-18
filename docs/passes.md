@@ -315,7 +315,7 @@ Gives the declarations of the inner scopes of a module names that nothing else i
 - The names of the module itself never change. An inner one whose name is taken becomes `t_0`, `t_1`, …, with its references: types, default values, paths (`blk.t`, `f.arg`).
 - The indices of two loops that are not inside one another may share a name.
 - The label of a block inside a process changes too when it would meet another one once the scopes are dissolved, with the paths and the `disable` statements that name it. Not in a marked process, where it names states.
-- `renamed()` gives the new names by block or subroutine: `ModuleFlattener` follows a path written in the parent module with it.
+- `renamed()` gives the new names by block or subroutine: `ModuleFlattener` follows a path written in the parent module through the generate blocks with it, and refuses one into a block of a process or into a subroutine.
 - Errors: a name declared twice in a scope, a local read outside the scope that declares it.
 
 ---
