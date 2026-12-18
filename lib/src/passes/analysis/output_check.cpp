@@ -370,6 +370,29 @@ private:
         }
     }
 
+    /// A `disable` names a block or a task (IEEE 1800-2017 §9.6.2). A named
+    /// block inside another one is dissolved into it, and the statement is
+    /// then left without a target.
+    void check_disable(const AST::Disable::Ptr &disable)
+    {
+        const AST::Node::Ptr dest = disable->get_dest();
+        if(!dest || !dest->is_node_type(AST::NodeType::Identifier)) {
+            walk_children(disable, false);
+            return;
+        }
+        const auto &ident = AST::cast_to<AST::Identifier>(dest);
+        const auto &hier = ident->get_hier();
+        const bool is_hier = hier && hier->get_labellist() && !hier->get_labellist()->empty();
+        if(is_hier || lookup(ident->get_name())) {
+            check_name(ident, false);
+            return;
+        }
+        fail(ident, std::string() + "disable of '" + ident->get_name() +
+                        "': no block or task of that name is in the output; a named block "
+                        "inside another one is dissolved, and a disable statement of it "
+                        "is not supported");
+    }
+
     void walk(const AST::Node::Ptr &node, bool constant)
     {
         if(!node) {
@@ -389,6 +412,9 @@ private:
         }
 
         switch(node->get_node_type()) {
+        case AST::NodeType::Disable:
+            check_disable(AST::cast_to<AST::Disable>(node));
+            break;
         case AST::NodeType::Module:
             walk_definition<AST::Module>(node);
             break;

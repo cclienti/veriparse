@@ -712,6 +712,18 @@ if(NOT WIN32)
                      && ! test -e ${CMAKE_CURRENT_BINARY_DIR}/output_check.sv")
     set_tests_properties(test_veriflat_output_check PROPERTIES LABELS unittest)
 
+    # A `disable` of a named block that is dissolved into the enclosing one
+    # has no target left: the run fails and names the statement.
+    add_test(NAME test_veriflat_disable_dissolved_block
+             COMMAND sh -c "rm -f ${CMAKE_CURRENT_BINARY_DIR}/output_check_disable.sv \
+                     && ! $<TARGET_FILE:veriflat> --sv -t output_check_disable0 \
+                     --log ${CMAKE_CURRENT_BINARY_DIR}/output_check_disable.log \
+                     -o ${CMAKE_CURRENT_BINARY_DIR}/output_check_disable.sv \
+                     ${CMAKE_SOURCE_DIR}/lib/test/passes/analysis/testcases/output_check_disable0.sv \
+                     && grep -q \"disable of 'blk': no block or task of that name\" ${CMAKE_CURRENT_BINARY_DIR}/output_check_disable.log \
+                     && ! test -e ${CMAKE_CURRENT_BINARY_DIR}/output_check_disable.sv")
+    set_tests_properties(test_veriflat_disable_dissolved_block PROPERTIES LABELS unittest)
+
     # A parameter map failure is never silent: malformed YAML, a sequence
     # instead of a map, a non-scalar value, a value the Verilog parser
     # refuses, and a name the top module does not declare each exit
