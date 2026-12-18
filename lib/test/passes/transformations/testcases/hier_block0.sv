@@ -1,6 +1,6 @@
-// Hierarchical names into block scopes (ADR-0025): a named block and a
-// generate block, from the module that holds them and through an instance,
-// a nested generate block, and a block of a nested instance.
+// Hierarchical names into block scopes (ADR-0025): a named block from the
+// module that holds it, a generate block from there and through an instance,
+// and a nested generate block.
 module hier_block0_leaf (input logic clk, input logic [3:0] a, output logic [3:0] y);
   always_ff @(posedge clk) begin : blk
     logic [3:0] tmp;
@@ -46,8 +46,8 @@ module hier_block0 (input logic clk, input logic [3:0] a, output logic [3:0] y,
   hier_block0_sub u (.clk(clk), .a(a), .y(y), .z(z));
   assign p = blk.tmp;
   assign q = g.w;
-  assign r = u.blk.tmp;
+  assign r = blk.tmp ^ a;
   assign s = u.g.w;
   assign t = u.g.inner.v;
-  assign v = u.leaf.blk.tmp ^ ly;
+  assign v = ly;
 endmodule

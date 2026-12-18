@@ -28,6 +28,14 @@ struct Scope;
 /// An arm of a generate conditional: the construct, and the arm in it.
 using Arm = std::pair<const AST::Node *, const AST::Node *>;
 
+/// Whether a type has members: not known for one declared elsewhere.
+enum class Members
+{
+    unknown,
+    yes,
+    no
+};
+
 /// One declaration, with everything in the tree that spells its name.
 struct Binding
 {
@@ -42,6 +50,8 @@ struct Binding
     /// The direction declaration of an argument in the body of a subroutine,
     /// which a second declaration may complete (`input a; reg a;`).
     bool completable = false;
+    /// A type: whether it has members.
+    Members members = Members::unknown;
     std::vector<std::function<void(const std::string &)>> spellings;
 };
 
@@ -69,6 +79,10 @@ struct Scope
     /// The outermost block of a marked process: its label names states and
     /// is kept when it can be.
     bool states = false;
+    /// The body of a subroutine, and for a function whether its return
+    /// value has members: its name followed by another one reads a member.
+    bool subroutine = false;
+    Members returns_members = Members::no;
     /// The arms of generate conditionals around it.
     std::vector<Arm> arms;
 };
@@ -96,6 +110,8 @@ private:
     Scope *open(Scope *parent, const std::string &label, bool unordered);
     Binding *bind(Scope *scope, const std::string &name);
     static Binding *lookup(const Scope *scope, const std::string &name);
+    /// Whether @p type, read in @p scope, has members.
+    static Members members_of(const AST::DataType::Ptr &type, const Scope *scope);
 
     int declare(const AST::Node::Ptr &item, Scope *scope);
     int declare_name(const AST::Node::Ptr &item, const std::string &name, Scope *scope,
@@ -116,7 +132,7 @@ private:
 
     Scope *open_block(const AST::Node::Ptr &block, const std::string &label, Scope *scope,
                       std::function<void(const std::string &)> spelling);
-    void bind_path(const Path &path);
+    int bind_path(const Path &path);
     void bind_disable(const Path &path) const;
     void assign_module_labels(const std::set<std::string> &fixed);
     bool label_is_free(const std::string &label, const Scope *scope) const;
@@ -219,6 +235,24 @@ Binding *ScopeResolver::bind(Scope *scope, const std::string &name)
     return binding;
 }
 
+Members ScopeResolver::members_of(const AST::DataType::Ptr &type, const Scope *scope)
+{
+    if(!type) {
+        return Members::no;
+    }
+    if(type->is_node_type(AST::NodeType::StructType) ||
+       type->is_node_type(AST::NodeType::UnionType)) {
+        return Members::yes;
+    }
+    if(type->is_node_type(AST::NodeType::NamedType)) {
+        const auto &named = AST::cast_to<AST::NamedType>(type);
+        const bool local = !named->get_scope() || named->get_scope()->empty();
+        const Binding *binding = local ? lookup(scope, named->get_name()) : nullptr;
+        return binding ? binding->members : Members::unknown;
+    }
+    return type->is_node_type(AST::NodeType::TypeOpType) ? Members::unknown : Members::no;
+}
+
 Binding *ScopeResolver::lookup(const Scope *scope, const std::string &name)
 {
     for(; scope; scope = scope->parent) {
@@ -294,8 +328,12 @@ int ScopeResolver::declare(const AST::Node::Ptr &item, Scope *scope)
     case AST::NodeType::TypeParam:
     case AST::NodeType::NetTypeDecl: {
         const auto &decl = AST::cast_to<AST::Declaration>(item);
+        const Members members = item->is_node_type(AST::NodeType::Typedef)
+                                    ? members_of(decl->get_type(), scope)
+                                    : Members::unknown;
         Binding *binding = bind(scope, decl->get_name());
         binding->fixed = true;
+        binding->members = members;
         declare_enumerators(decl->get_type(), scope);
         return 0;
     }
@@ -429,6 +467,11 @@ int ScopeResolver::visit_subroutine(const AST::Node::Ptr &node, Scope *scope)
     }
 
     Scope *body = open(scope, name, false);
+    body->subroutine = true;
+    if(is_function) {
+        body->returns_members =
+            members_of(AST::cast_to<AST::Function>(node)->get_return_type(), scope);
+    }
     if(args) {
         for(const auto &arg : *args) {
             // A default value is read where the subroutine is declared
@@ -730,12 +773,38 @@ void ScopeResolver::bind_disable(const Path &path) const
     spelled_by(scopes, spelling);
 }
 
-void ScopeResolver::bind_path(const Path &path)
+/// A path goes through generate blocks and instances. Into the procedural
+/// code it has one label only, the block of a process found from where the
+/// path is written: this is what Vivado reads, where IEEE 1800-2017 §23.6
+/// allows any path, also into a subroutine. The others are refused, and the
+/// blocks they would need can then be dissolved.
+int ScopeResolver::bind_path(const Path &path)
 {
     const auto &labels = path.identifier->get_hier()->get_labellist();
     if(!labels || labels->empty()) {
-        return;
+        return 0;
     }
+    // @p local for the first label: the block of a process is read there. A
+    // label after it that names a block is one too many; a member of a
+    // structure is not a label of a block.
+    const auto is_procedural = [&](const std::vector<Scope *> &scopes, bool local) {
+        const bool refused = std::any_of(scopes.begin(), scopes.end(), [&](const Scope *scope) {
+            return !scope->unordered && (!local || outermost_block_of(scope)->subroutine);
+        });
+        if(!refused) {
+            return false;
+        }
+        std::string written;
+        for(const auto &label : *labels) {
+            written += label->get_name() + ".";
+        }
+        LOG_ERROR_N(path.identifier)
+            << "hierarchical reference '" << written << path.identifier->get_name()
+            << "' goes into a subroutine, or into a block of a process by more than its "
+            << "label, which is not supported: declare what it reads in the module or in a "
+            << "generate block";
+        return true;
+    };
     const auto spell_scopes = [](const std::vector<Scope *> &scopes,
                                  const AST::HierLabel::Ptr &label) {
         spelled_by(scopes, [label](const std::string &name) { label->set_name(name); });
@@ -750,39 +819,79 @@ void ScopeResolver::bind_path(const Path &path)
         scopes = labelled({scope}, (*label)->get_name());
         if(!scopes.empty()) {
             spell_scopes(scopes, *label);
+            // The scope of that label the path is written in, if any.
+            const auto own =
+                std::find_if(scopes.begin(), scopes.end(), [&path](const Scope *found) {
+                    const Scope *around = path.scope;
+                    while(around && around != found) {
+                        around = around->parent;
+                    }
+                    return around == found;
+                });
+            const std::string &next = labels->size() > 1 ? (*std::next(labels->begin()))->get_name()
+                                                         : path.identifier->get_name();
+            // Inside a function its name is the return value: what follows
+            // is a member of it when its type has members, whatever the
+            // function declares by that name. A type declared elsewhere is
+            // not known here: the name is a member unless the function
+            // declares it.
+            if(own != scopes.end() &&
+               ((*own)->returns_members == Members::yes ||
+                ((*own)->returns_members == Members::unknown && !(*own)->names.count(next) &&
+                 !(*own)->labels.count(next)))) {
+                return 0;
+            }
+            if(is_procedural(scopes, true)) {
+                return 1;
+            }
             break;
         }
         const auto found = scope->names.find((*label)->get_name());
         if(found != scope->names.end()) {
             // A member of a structure, or a name of an instance.
             spell_label(found->second, *label);
-            return;
+            return 0;
         }
     }
     if(scopes.empty()) {
         if((*label)->get_name() != m_module_name) {
-            return;
+            return 0;
         }
         scopes.push_back(m_scopes.front().get());
     }
     for(++label; label != labels->end(); ++label) {
         const std::vector<Scope *> next = labelled(scopes, (*label)->get_name());
         if(!next.empty()) {
+            if(is_procedural(next, false)) {
+                return 1;
+            }
             scopes = next;
             spell_scopes(scopes, *label);
             continue;
         }
         for(const Scope *scope : scopes) {
             const auto found = scope->names.find((*label)->get_name());
-            if(found != scope->names.end()) {
-                spell_label(found->second, *label);
-                break;
+            if(found == scope->names.end()) {
+                continue;
             }
+            // A block of a process declares no instance: the name is a
+            // variable, and what follows a member of it, which no later
+            // pass reads through a path.
+            if(!scope->unordered) {
+                LOG_ERROR_N(path.identifier)
+                    << "hierarchical reference to a member of '" << (*label)->get_name()
+                    << "', declared in a block of a process, which is not supported: read "
+                    << "the member in that block, or declare '" << (*label)->get_name()
+                    << "' in the module or in a generate block";
+                return 1;
+            }
+            spell_label(found->second, *label);
+            break;
         }
-        return;
+        return 0;
     }
     if(path.identifier->is_node_category(AST::NodeType::Call)) {
-        return; // a subroutine keeps its name
+        return 0; // a subroutine keeps its name
     }
     for(const Scope *scope : scopes) {
         const auto found = scope->names.find(path.identifier->get_name());
@@ -790,9 +899,10 @@ void ScopeResolver::bind_path(const Path &path)
             const AST::Identifier::Ptr id = path.identifier;
             found->second->spellings.push_back(
                 [id](const std::string &name) { id->set_name(name); });
-            return;
+            return 0;
         }
     }
+    return 0;
 }
 
 /// A name that only an inner scope declares is not declared where it is read:
@@ -981,10 +1091,13 @@ void ScopeResolver::record_block(const Scope *scope, const std::string &label)
     if(path.empty()) {
         return;
     }
-    const auto inserted = m_renamed.emplace(path, ScopeResolution::Block{label, {}});
+    const auto inserted =
+        m_renamed.emplace(path, ScopeResolution::Block{label, {}, !scope->unordered});
     if(!inserted.second && inserted.first->second.label != label) {
         inserted.first->second.label.clear();
     }
+    // Procedural when one of the alternatives of that path is.
+    inserted.first->second.procedural |= !scope->unordered;
 }
 
 void ScopeResolver::assign_names()
@@ -1114,8 +1227,12 @@ int ScopeResolver::run(const AST::Module::Ptr &module)
             }
         }
     }
+    int refused = 0;
     for(const auto &path : m_paths) {
-        bind_path(path);
+        refused += bind_path(path);
+    }
+    if(refused) {
+        return 1;
     }
     for(const auto &path : m_disables) {
         bind_disable(path);

@@ -212,10 +212,10 @@ TEST(PassesTransformation_LocalScopes, process_blocks_in_a_generate_loop)
                            "for (genvar g = 0; g < 2; g++) begin : gl\n"
                            "  always_comb begin : pb logic [7:0] v; v = x + g; end\n"
                            "  assign w[g] = pb.v; end\n"
-                           "assign q = w[0] ^ gl[0].pb.v ^ gl[1].pb.v;");
+                           "assign q = w[0] ^ w[1];");
     ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "assign w[0] = pb.v_g_0;");
     EXPECT_HAS(r, "assign w[1] = pb_g_1.v_g_1;");
-    EXPECT_HAS(r, "assign q = (w[0] ^ pb.v_g_0) ^ pb_g_1.v_g_1;");
 }
 
 // A path that starts inside the copy reads the block of that copy.
@@ -243,14 +243,13 @@ TEST(PassesTransformation_LocalScopes, labels_that_meet)
                 "if (1) begin : s always_comb begin : pb a = x + 1; end end\n"
                 "if (1) begin : t always_comb begin : pb logic [7:0] v; v = x;\n"
                 "  b = v; end end\n"
-                "always_comb begin : pr q = t.pb.v;\n"
+                "always_comb begin : pr q = b;\n"
                 "  for (int i = 0; i < 1; i++) if (x[i]) begin : c q = a; disable c; end\n"
                 "  for (int i = 0; i < 1; i++) if (x[i]) begin : c q = b; disable c; end\n"
                 "end");
     ASSERT_EQ(r.rc, 0) << r.log;
     EXPECT_HAS(r, "begin: pb a = x + 1;");
     EXPECT_HAS(r, "begin: pb_0 logic [7:0] v;");
-    EXPECT_HAS(r, "q = pb_0.v;");
     EXPECT_HAS(r, "begin: c q = a; disable c;");
     EXPECT_HAS(r, "begin: c_0 q = b; disable c_0;");
 }
@@ -420,7 +419,7 @@ TEST(PassesTransformation_LocalScopes, label_of_the_alternatives_of_a_nested_pat
 }
 
 // The label of a marked process hidden in an unnamed region and a function
-// of that name: the path reads the function.
+// of that name: the process takes a new label.
 TEST(PassesTransformation_LocalScopes, label_of_a_machine_and_a_function)
 {
     const auto r = resolve("logic [7:0] w;\n"
@@ -429,22 +428,97 @@ TEST(PassesTransformation_LocalScopes, label_of_a_machine_and_a_function)
                            "end end\n"
                            "function [7:0] f(input [7:0] v); reg [7:0] t;\n"
                            "  begin t = v + 1; f = t; end endfunction\n"
-                           "assign q = f(x) ^ f.t ^ w;");
+                           "assign q = f(x) ^ w;");
     ASSERT_EQ(r.rc, 0) << r.log;
     EXPECT_HAS(r, "begin: f_0 ");
-    EXPECT_HAS(r, "^ f.t)");
+    EXPECT_HAS(r, "assign q = f(x) ^ w;");
 }
 
-// A path written in a task into a block of one of its loops starts in the
-// task.
-TEST(PassesTransformation_LocalScopes, path_in_a_task_into_a_block_of_its_loop)
+// A path into the procedural code has one label, the block of a process
+// found from where the path is written.
+TEST(PassesTransformation_LocalScopes, path_into_a_block_of_a_process)
 {
-    const auto r = resolve("task t0(input logic [7:0] v, output logic [7:0] o); o = 0;\n"
-                           "  for (int i = 0; i < 2; i++) begin : L\n"
-                           "    begin : b logic [7:0] m; m = v + i; end o = o ^ b.m; end\n"
-                           "endtask\n"
-                           "always_comb t0(x, q);");
+    const auto r = resolve("logic [7:0] a, b;\n"
+                           "always_comb begin : p logic [7:0] t; t = x + 1;\n"
+                           "  begin : n logic [7:0] u; u = t + 1; end a = n.u; end\n"
+                           "if (1) begin : g assign b = p.t; end\n"
+                           "assign q = a ^ b ^ p.t;");
     ASSERT_EQ(r.rc, 0) << r.log;
-    EXPECT_HAS(r, "o = o ^ b.m_i_0;");
-    EXPECT_HAS(r, "o = o ^ b_i_1.m_i_1;");
+    EXPECT_HAS(r, "a = n__u;");
+    EXPECT_HAS(r, "assign b = p.t;");
+    EXPECT_HAS(r, "assign q = (a ^ b) ^ p.t;");
+}
+
+// A member of a structure declared in a block of a process is not read
+// through a path: the member select would be left in the output.
+TEST(PassesTransformation_LocalScopes, err_member_of_a_local_of_a_process_block)
+{
+    const auto r = resolve("always_comb begin : p\n"
+                           "  struct packed {logic [3:0] hi; logic [3:0] lo;} s; s = x; end\n"
+                           "assign q = {4'd0, p.s.hi};");
+    ASSERT_NE(r.rc, 0);
+    EXPECT_NE(r.log.find("member of 's'"), std::string::npos) << r.log;
+}
+
+// Inside a function that returns a structure, its name followed by another
+// one is a member of the return value, also when an argument or a block of
+// the function has that name.
+TEST(PassesTransformation_LocalScopes, member_of_the_return_value)
+{
+    const std::string type = "typedef struct packed {logic [3:0] hi; logic [3:0] lo;} pkt_t;\n";
+    const auto r = resolve(type + "function automatic pkt_t make(input logic [3:0] hi,\n"
+                                  "                              input logic [3:0] lo);\n"
+                                  "  make.hi = hi; begin : lo make.lo = lo; end endfunction\n"
+                                  "assign q = make(x[7:4], x[3:0]);");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "make[7:4] = hi;");
+    EXPECT_HAS(r, "make[3:0] = lo_0;");
+}
+
+// Any other path into the procedural code is refused: through a block, a
+// generate block or the name of the module, and into a subroutine.
+TEST(PassesTransformation_LocalScopes, err_path_into_the_procedural_code)
+{
+    const std::string process = "always_comb begin : p logic [7:0] t; t = x;\n"
+                                "  begin : n logic [7:0] u; u = t; end end\n";
+    const std::string task = "task put(input logic [7:0] v, output logic [7:0] o);\n"
+                             "  begin : n logic [7:0] u; u = v; o = u; end endtask\n"
+                             "logic [7:0] w; always_comb put(x, w);\n";
+    const std::string function = "function [7:0] f(input [7:0] v); reg [7:0] t;\n"
+                                 "  begin t = v + 1; f = t; end endfunction\n";
+    const std::vector<std::string> bodies = {
+        process + "assign q = p.n.u;",
+        process + "assign q = top.p.t;",
+        "if (1) begin : g " + process + "end assign q = g.p.t;",
+        task + "assign q = put.v;",
+        task + "assign q = put.n.u;",
+        function + "assign q = f(x) ^ f.t;",
+        // Inside the function too, where its name is else the return value.
+        "function [7:0] f(input [7:0] v); reg [7:0] t;\n"
+        "  begin t = v + 1; f = f.t; end endfunction\n"
+        "assign q = f(x);",
+        // And when its return type is a named one without members.
+        "typedef logic [7:0] byte_t;\n"
+        "function byte_t f(input [7:0] v); reg [7:0] t;\n"
+        "  begin t = v + 1; f = f.t; end endfunction\n"
+        "assign q = f(x);",
+        // In a generate arm that is not selected: the paths are read before
+        // the arms are chosen.
+        process + "if (0) begin : d logic [7:0] w; assign w = p.n.u; end assign q = p.t;",
+        // One of the alternatives of the path is a block of a process.
+        "if (0) begin : g always_comb begin : p logic [7:0] t; t = x; end end\n"
+        "else begin : g if (1) begin : p logic [7:0] t; assign t = x + 1; end end\n"
+        "assign q = g.p.t;",
+        "task put(input logic [7:0] v, output logic [7:0] o);\n"
+        "  begin : n logic [7:0] u; u = v; end o = n.u; endtask\n"
+        "always_comb put(x, q);",
+    };
+    for(const std::string &body : bodies) {
+        const auto r = resolve(body);
+        EXPECT_NE(r.rc, 0) << body;
+        EXPECT_NE(r.log.find("goes into a subroutine, or into a block of a process by more "
+                             "than its label"),
+                  std::string::npos)
+            << body << r.log;
+    }
 }

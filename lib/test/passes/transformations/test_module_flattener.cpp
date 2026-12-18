@@ -333,10 +333,19 @@ TEST(PassesTransformation_ModuleFlattener, rename_collision0) { TEST_CORE_SV; }
 TEST(PassesTransformation_ModuleFlattener, assert0) { TEST_CORE_SV; }
 // A loop that is not unrolled keeps its header declaration (ADR-0024).
 TEST(PassesTransformation_ModuleFlattener, for_kept0) { TEST_CORE_SV; }
-// A path from the parent into a block whose local was renamed (ADR-0030 §2).
+// A path from the parent into a generate block whose local was renamed
+// (ADR-0030 §2).
 TEST(PassesTransformation_ModuleFlattener, hier_renamed_local0) { TEST_CORE_SV; }
-// The same into a task, whose argument has the name of a port.
-TEST(PassesTransformation_ModuleFlattener, hier_subroutine0) { TEST_CORE_SV; }
+// A path from the parent into a task, or into a block of a process, of an
+// instance is refused.
+TEST(PassesTransformation_ModuleFlattener, hier_subroutine0)
+{
+    TEST_ERROR_SV_MSG("goes into a block of a process or into a subroutine of instance 'u'");
+}
+TEST(PassesTransformation_ModuleFlattener, hier_process_block0)
+{
+    TEST_ERROR_SV_MSG("goes into a block of a process or into a subroutine of instance 'u'");
+}
 // Hierarchical names into a named block and into a generate block, in the
 // module and through an instance (ADR-0025).
 TEST(PassesTransformation_ModuleFlattener, hier_block0) { TEST_CORE_SV; }
@@ -676,7 +685,7 @@ TEST(PassesTransformation_ModuleFlattener, hier_kept_instance_and_own_paths)
                                   "    tmp = ~a;\n"
                                   "    y = tmp ^ w;\n"
                                   "  end\n"
-                                  "  assign k = blk.tmp ^ u_bb.inner ^ ch.blk.tmp;\n"
+                                  "  assign k = blk.tmp ^ u_bb.inner ^ ch.w;\n"
                                   "  if (1) begin : g\n"
                                   "    bb kept (.a(a), .y());\n"
                                   "  end\n"
@@ -684,15 +693,14 @@ TEST(PassesTransformation_ModuleFlattener, hier_kept_instance_and_own_paths)
                                   "module t(input logic a, output logic y, output logic z,\n"
                                   "         output logic k, output logic m);\n"
                                   "  ch u (.a(a), .y(y), .k(k));\n"
-                                  "  assign z = u.u_bb.inner ^ t.u.blk.tmp;\n"
+                                  "  assign z = u.u_bb.inner ^ t.u.w;\n"
                                   "  assign m = u.g.kept.z;\n"
                                   "endmodule\n",
                                   true);
     ASSERT_EQ(r.rc, 0);
-    EXPECT_NE(r.text.find("assign u_k = (u_blk.u_tmp ^ u_u_bb.inner) ^ u_blk.u_tmp;"),
-              std::string::npos)
+    EXPECT_NE(r.text.find("assign u_k = (u_blk.u_tmp ^ u_u_bb.inner) ^ u_w;"), std::string::npos)
         << r.text;
-    EXPECT_NE(r.text.find("assign z = u_u_bb.inner ^ u_blk.u_tmp;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign z = u_u_bb.inner ^ u_w;"), std::string::npos) << r.text;
     EXPECT_NE(r.text.find("assign m = u_kept.z;"), std::string::npos) << r.text;
 }
 
