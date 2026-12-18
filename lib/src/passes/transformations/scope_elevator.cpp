@@ -268,6 +268,11 @@ int ScopeElevator::process_scoped_identifiers(const AST::Node::Ptr &node, AST::N
                 }
             }
         }
+        // Every block of the path is dissolved: the name is a simple one,
+        // which the later passes read as such.
+        if(!id->get_hier()->get_labellist() || id->get_hier()->get_labellist()->empty()) {
+            id->set_hier(nullptr);
+        }
     } break;
 
     default:

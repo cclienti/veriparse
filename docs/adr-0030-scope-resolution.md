@@ -135,11 +135,14 @@ found came from following these paths while the blocks they name are
 copied, renamed and dissolved. Without them a block of the procedural code
 carries nothing once the names are unique, and it can be dissolved freely.
 This withdraws the part of ADR-0025 that read the block of a process through
-an instance. Inside a function whose return type has members (a structure, a
-union, a type of the module named after one), its name followed by another
-one is a member of the return value (`f.field`), not a path, whatever the
-function declares by that name. With a type that has none it is a path into
-the subroutine. A type declared elsewhere (a package, a type parameter) is not
+an instance. A path written inside the block it names reads a local that is
+visible there: it is replaced by the name of that local, and no later pass
+has a label to follow; what follows the local is a member of it (`blk.s.hi`).
+Inside a function whose return type has members (a structure, a union, a
+type of the module named after one), its name followed by another one is a
+member of the return value (`f.field`), not a path, whatever the function
+declares by that name. With a type that has none it is a path into the
+subroutine. A type declared elsewhere (a package, a type parameter) is not
 known when the names are resolved: the name is then a member unless the
 function declares it.
 
@@ -341,7 +344,7 @@ the name of the storage of a task.
 | such a path written in a generate arm that is not selected | refused as in a selected arm: the paths are read before the arms are chosen |
 | a path through the alternatives of a generate conditional, one of which is a block of a process (`g.p.t`, `p` a process in one arm and a generate block in the other) | refused, whichever is selected |
 | a path inside a function that starts with its name and reads one of its locals (`f.t`) | refused as a path into a subroutine; when the return type has members it is read as a member of the return value, and refused if there is no such member |
-| a member of a structure declared in a block of a process, read through the label of the block (`p.s.hi`) | refused: the passes that lower the structures do not follow a path. Through a generate block (`g.s.hi`) it is refused too, by the check of the output |
+| a member of a structure declared in a block of a process, read through the label of the block from outside it (`p.s.hi`) | refused: the passes that lower the structures do not follow a path. Through a generate block (`g.s.hi`) it is refused too, by the check of the output |
 | a `disable` of a named block inside another block of a process | refused: the block is dissolved and nothing is left to disable |
 | a variable that only a path from another module reads | refused, as today: it is removed with the dead code before the path is followed |
 | the key of an array pattern that is a constant named as a member of some structure of the module | taken for the member: the key is not renamed with the constant |

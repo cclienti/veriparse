@@ -44,6 +44,8 @@ class Module:
         self.labels = 0
         self.label_scopes = [set()]
         self.named = False
+        self.block_label = ""
+        self.static = []
         self.in_process = False
         # The paths into the module that another one may read.
         self.paths = []
@@ -125,6 +127,7 @@ class Module:
                 self.emit(depth, f"logic [{bound}:0] {name};")
                 scope.names[name] = ("var", width)
                 after.append(name)
+        self.static = after
         for name in after:
             # The value must not read the names still without one.
             hidden = Scope()
@@ -142,17 +145,25 @@ class Module:
     def body(self, scope, depth, target, level, loop=False, forbidden=()):
         inner = Scope(scope)
         named, self.named = self.named, False
+        label, self.block_label = self.block_label, ""
         self.declare(inner, depth + 1, self.rng.randrange(0, 4), forbidden)
+        local = list(self.static)
         # A block without a name is a scope when it has a declaration only.
         self.label_scopes.append(set() if named or inner.names else self.label_scopes[-1])
         if loop and self.breaks and self.rng.random() < 0.25:
             self.emit(depth + 1, f"if (x[{self.rng.randrange(8)}]) break;")
         self.statements(inner, depth + 1, target, level - 1, loop)
+        # A static local of a named block of a process, read by the label of
+        # the block from inside it.
         self.label_scopes.pop()
+        if named and label and local and self.in_process:
+            if self.rng.random() < 0.5:
+                self.emit(depth + 1, f"{target} = {target} ^ {label}.{self.rng.choice(local)};")
 
     def carry(self, scope, depth, target, index):
         """A static variable that keeps its value from one iteration to the next."""
         self.named = False
+        self.block_label = ""
         name = self.rng.choice([n for n in NAMES if n != index])
         self.emit(depth, f"logic [7:0] {name};")
         outer = Scope()
@@ -166,12 +177,17 @@ class Module:
         if self.rng.random() < 0.35:
             here = self.label_scopes[-1]
             label = self.rng.choice(["lb", "lc"])
-            if label in here:
+            # A label no other block has is one a path can use: Verilator
+            # does not tell two blocks of one label apart in a path.
+            self.block_label = ""
+            if label in here or self.rng.random() < 0.3:
                 self.labels += 1
                 label = f"blk{self.labels}"
+                self.block_label = label
             here.add(label)
             self.named = True
             return f" : {label}"
+        self.block_label = ""
         return ""
 
     def statement(self, scope, depth, target, level, loop):

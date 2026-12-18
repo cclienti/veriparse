@@ -844,6 +844,26 @@ int ScopeResolver::bind_path(const Path &path)
             if(is_procedural(scopes, true)) {
                 return 1;
             }
+            // Written inside the block it names, the path reads a local
+            // that is visible there: the unique name it is given is enough,
+            // and no later pass has a label to follow. What comes after the
+            // local is a member of it.
+            if(own != scopes.end() && !(*own)->unordered &&
+               !path.identifier->is_node_category(AST::NodeType::Call)) {
+                const auto local = (*own)->names.find(next);
+                if(local != (*own)->names.end()) {
+                    labels->pop_front();
+                    if(labels->empty()) {
+                        const AST::Identifier::Ptr id = path.identifier;
+                        local->second->spellings.push_back(
+                            [id](const std::string &name) { id->set_name(name); });
+                        id->set_hier(nullptr);
+                    } else {
+                        spell_label(local->second, labels->front());
+                    }
+                    return 0;
+                }
+            }
             break;
         }
         const auto found = scope->names.find((*label)->get_name());

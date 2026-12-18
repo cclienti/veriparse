@@ -312,10 +312,7 @@ Source:
                                       line: 15
                                       name: SCOPE_1__x
                                       hier:
-                                        HierName:
-                                          filename: ../test/passes/transformations/testcases/scope3.v
-                                          line: 15
-                                          labellist: []
+                                        HierName: null
                               delay:
                                 DelayStatement: null
                       - Var:
@@ -388,10 +385,7 @@ Source:
                                           line: 22
                                           name: SCOPE_1__x
                                           hier:
-                                            HierName:
-                                              filename: ../test/passes/transformations/testcases/scope3.v
-                                              line: 22
-                                              labellist: []
+                                            HierName: null
                                   delay:
                                     DelayStatement: null
                               - SingleStatement:
@@ -420,10 +414,7 @@ Source:
                                           line: 23
                                           name: SCOPE_2__x
                                           hier:
-                                            HierName:
-                                              filename: ../test/passes/transformations/testcases/scope3.v
-                                              line: 23
-                                              labellist: []
+                                            HierName: null
                                   delay:
                                     DelayStatement: null
                               - SingleStatement:
@@ -452,10 +443,7 @@ Source:
                                           line: 24
                                           name: SCOPE_2__SCOPE_4__x
                                           hier:
-                                            HierName:
-                                              filename: ../test/passes/transformations/testcases/scope3.v
-                                              line: 24
-                                              labellist: []
+                                            HierName: null
                                   delay:
                                     DelayStatement: null
                               - SingleStatement:

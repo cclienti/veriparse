@@ -449,6 +449,55 @@ TEST(PassesTransformation_LocalScopes, path_into_a_block_of_a_process)
     EXPECT_HAS(r, "assign q = (a ^ b) ^ p.t;");
 }
 
+// A path written inside the block it names is the plain name of the local:
+// in the body of a loop, in a block inside it, and when the label is one
+// that two blocks have.
+TEST(PassesTransformation_LocalScopes, path_written_inside_its_block)
+{
+    const std::vector<std::string> bodies = {
+        "for (int i = 0; i < 2; i++) begin : lb logic [7:0] t; t = x + i; q = q ^ lb.t; end",
+        "for (int i = 0; i < 2; i++) begin : lb logic [7:0] t; t = x + i;\n"
+        "  begin : lc logic [7:0] u; u = lb.t; q = q ^ lc.u; end end",
+        "for (int i = 0; i < 2; i++) begin\n"
+        "  begin : lb logic [7:0] t; t = x + i; q = q ^ lb.t; end end",
+        "begin : lb logic [7:0] t; t = x + 1; q = q ^ lb.t; end\n"
+        "begin : lc begin : lb logic [7:0] t; t = x + 2; q = q ^ lb.t; end end",
+        // A member of a structure of the block.
+        "begin : lb struct packed {logic [3:0] hi; logic [3:0] lo;} s; s = x;\n"
+        "  q = {4'd0, lb.s.hi}; end",
+    };
+    for(const std::string &body : bodies) {
+        const auto r = resolve("always_comb begin q = x;\n" + body + " end");
+        ASSERT_EQ(r.rc, 0) << body << "\n" << r.log;
+        EXPECT_EQ(r.verilog.find("lb."), std::string::npos) << r.verilog;
+        EXPECT_EQ(r.verilog.find("lc."), std::string::npos) << r.verilog;
+    }
+}
+
+// Two processes in the arms of a generate conditional may have blocks of one
+// label: the path is read in the block it is written in.
+TEST(PassesTransformation_LocalScopes, path_written_inside_its_block_in_two_arms)
+{
+    const std::string process = "always_comb begin q = x; for (int i = 0; i < 2; i++)\n"
+                                "  begin : lb logic [7:0] t; t = x + i; q = q ^ lb.t; end end\n";
+    const auto r = resolve("if (1) " + process + "else " + process);
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_EQ(r.verilog.find("lb."), std::string::npos) << r.verilog;
+}
+
+// A path written beside the block it names, both in the body of a loop: the
+// block is dissolved, and each copy reads its own local.
+TEST(PassesTransformation_LocalScopes, path_beside_its_block_in_a_loop)
+{
+    const auto r = resolve("always_comb begin q = x;\n"
+                           "  for (int i = 0; i < 2; i++) begin\n"
+                           "    begin : n logic [7:0] u; u = x + i; end\n"
+                           "    q = q ^ n.u; end end");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_HAS(r, "q = q ^ n__u_i_0;");
+    EXPECT_HAS(r, "q = q ^ n__u_i_1;");
+}
+
 // A member of a structure declared in a block of a process is not read
 // through a path: the member select would be left in the output.
 TEST(PassesTransformation_LocalScopes, err_member_of_a_local_of_a_process_block)
