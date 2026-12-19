@@ -82,24 +82,45 @@ Functional
 #. 2026-12-06: [parser] ``.*`` implicit port connections (IEEE 1800-2017 §23.3.2.4) are a syntax
    error.
 
-#. 2026-12-19: [parser] The type of a ``parameter`` or a ``localparam`` is a fixed list of keywords
-   (``integer``, ``real``, ``logic``, ``int``, ``bit``, ``byte``, ``shortint``, ``longint``, an
-   implicit range), not ``data_type_or_implicit`` (IEEE 1800-2017 A.2.1.1), in a module item and in
-   a header parameter list alike. Syntax errors today: a typedef or a package type (``b_t``,
-   ``pk::b_t``), an enum, a struct, a type parameter (``parameter type T = int, parameter T C``),
-   ``shortreal``, ``realtime``, ``time``, ``reg``, a signing after the type (``logic signed [3:0]``,
-   ``int unsigned``), and unpacked dimensions (``int C [2]``). A named type meets the instance
-   wall of the ``data_type`` rule (a type name followed by a second name). Then the parameter
-   passes must handle these types: ``ParamValue::is_real`` sees a typedef of ``real`` only through
-   ``ParamValue::real_names``, so ``typedef real r_t; parameter r_t P = 3;`` must be tested once it
-   parses (ADR-0029 §4). Needs its own ADR.
+#. 2026-12-19: [parser] Accept any data type in a parameter declaration. IEEE 1800-2017 A.2.1.1
+   gives ``parameter data_type_or_implicit list_of_param_assignments``, and the same for
+   ``localparam``; the grammar has a fixed list of keywords instead (``integer``, ``real``,
+   ``logic``, ``int``, ``bit``, ``byte``, ``shortint``, ``longint``, or an implicit range). In a
+   module item and in a header parameter list alike, these are syntax errors:
 
-#. 2026-12-19: [passes] ``x ? 1 + f(x - 1) : '0`` in a recursive constant function runs to the
-   call depth limit and is not folded. The sized evaluator cannot type an unbased unsized literal,
-   and its fallback evaluates both operands of ``?:`` when the selected one is integral, since the
-   result takes its width from the other one (IEEE 1800-2017 §11.4.11). The literal should take
-   its width from the context (§5.7.1) in the sized evaluator itself; that also covers the
-   comparison and the ``?:`` paths of the fallback.
+   - a named type: a typedef (``localparam b_t C = 3;``), a package type (``pk::b_t``), an enum or
+     a struct typedef, a type parameter (``#(parameter type T = int, parameter T C = 3)``);
+   - an inline ``struct packed { … }`` or ``enum { … }``;
+   - the keywords ``shortreal``, ``realtime``, ``time`` and ``reg``;
+   - a signing after the type: ``logic signed [3:0]``, ``bit signed [3:0]``, ``int unsigned``;
+   - unpacked dimensions: ``localparam int C [2] = '{1, 2};``.
+
+   Grammar: use the ``data_type`` rule. A named type cannot fold into it directly: a type name
+   followed by a second name meets the module-instance form (``m i (…)``), so it needs a dedicated
+   rule, as the other declarations have.
+
+   Passes: ``ParameterInliner``, ``LocalparamInliner`` and ``ParamValue::convert`` run before
+   ``TypedefInliner`` and know only keyword types. Each new form needs a test through the whole
+   pipeline, among them ``typedef real r_t; parameter r_t P = 3; localparam int Q = P / 2 * 2;``,
+   where Q must be 3 (ADR-0029 §4). Write an ADR first.
+
+#. 2026-12-19: [passes] Give an unbased unsized literal its width in the sized evaluator.
+   ``SizedExpression`` (``expression_evaluation.cpp``) cannot type ``'0``, ``'1``, ``'x``, ``'z``,
+   so an expression that holds one goes to the older fallback (``evaluate_grown``). There, a
+   ``?:`` whose selected operand is integral evaluates both operands, since the result takes its
+   width from the other one (IEEE 1800-2017 §11.4.11). In a recursive constant function the call
+   in the operand not selected never ends:
+
+   .. code-block:: systemverilog
+
+      function automatic int f(input int x);
+        return x ? 1 + f(x - 1) : '0;   // f(3) runs to the call depth limit, left unfolded
+      endfunction
+
+   The literal is one bit when self-determined and takes the width of its context otherwise
+   (§5.7.1). Typed that way in ``SizedExpression``, such an expression no longer reaches the
+   fallback; check then whether its special cases for these literals
+   (``evaluate_comparison_operands``, the ``?:`` guard) are still needed.
 
 #. 2026-12-06: [parser] A select written on a concatenation (``{a, b}[i]``, IEEE 1800-2017 A.8.4)
    is a syntax error. Icarus Verilog and Yosys refuse it too; Verilator accepts it.
