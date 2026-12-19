@@ -142,9 +142,9 @@ Inside a function whose return type has members (a structure, a union, a
 type of the module named after one), its name followed by another one is a
 member of the return value (`f.field`), not a path, whatever the function
 declares by that name. With a type that has none it is a path into the
-subroutine. A type declared elsewhere (a package, a type parameter) is not
-known when the names are resolved: the name is then a member unless the
-function declares it.
+subroutine. A type parameter is not known when the names are resolved: the
+name is then taken for a member, whatever the function declares, and the
+lowering of the structures refuses it once the type is known to have none.
 
 **Generate blocks.** The convention of ADR-0018 stays: the declarations of a
 dissolved generate block take the name of the block (`blk__x`), whether or not
@@ -195,7 +195,19 @@ block elsewhere has the same, unless the two are alternatives of one path; the n
 to the module is served first. The outermost block of a marked process, whose
 label names states, keeps it unless it meets another one. Nothing outside an
 unnamed region names what is in it (§27.6): a path read from the module does
-not look there.
+not look there. Since the passes that work by label would find such a block
+all the same, a path whose label names only a block or a subroutine declared
+in a generate block without a name is refused, from the module (`p.t`,
+`g.h.w`) and from another module (`u.p.t`), whatever the block is. The
+record of the blocks marks those for the reader of another module. Inside
+the generate block its labels are read as any other. A name the scope
+declares (a structure, an instance) is read before a block of that label
+which the scope does not see.
+
+From another module a block is read at its own path only: a label after the
+instance names a block the record has at that path, or a declaration of the
+instance. The label of a block that sits deeper (`u.p.t` for `u.g.p.t`) names
+nothing.
 
 **A path that starts inside a copy** (`s.t` beside the block `s`, in a
 generate loop) does not say which copy it reads: `LoopUnrolling` first
@@ -341,10 +353,14 @@ the name of the storage of a task.
 | the same in a task that a marked process and another process both call | refused |
 | a path into a copy of a `repeat` body | it has no name in the source, so nothing can write it |
 | a path into a subroutine, into a block of a process by more than one label, or from another module into a block of a process | refused (§2): legal by §23.6, but Vivado does not read them |
+| a path from outside a generate block without a name to a block or a subroutine it declares (`p.t`, `g.h.w`, `u.p.t`) | refused: §27.6 gives it no name. A label that matches a parent module or instance (an upward reference, §23.8) and such a hidden block is refused too |
+| a declaration of a generate block without a name read from another module by a path that ends on it (`u.w`) | refused, as before: the instance declares no such name |
 | such a path written in a generate arm that is not selected | refused as in a selected arm: the paths are read before the arms are chosen |
 | a path through the alternatives of a generate conditional, one of which is a block of a process (`g.p.t`, `p` a process in one arm and a generate block in the other) | refused, whichever is selected |
-| a path inside a function that starts with its name and reads one of its locals (`f.t`) | refused as a path into a subroutine; when the return type has members it is read as a member of the return value, and refused if there is no such member |
+| a path inside a function that starts with its name and reads one of its locals (`f.t`) | refused as a path into a subroutine; when the return type has members it is read as a member of the return value, and refused if there is no such member. With a type parameter for return type it is read as a member, and refused by the lowering of the structures when the type has none |
+| a path from another module that leaves out a generate block (`u.p.t`, `u.h.w` for a block in `g`) | refused: the instance declares no such block at that path |
 | a member of a structure declared in a block of a process, read through the label of the block from outside it (`p.s.hi`) | refused: the passes that lower the structures do not follow a path. Through a generate block (`g.s.hi`) it is refused too, by the check of the output |
+| a member of a structure of an instance, read from another module (`u.s.hi`) | refused: the structure is a vector once its module is resolved, and its layout is not kept for the reader. The whole of it (`u.s`, `u.s[7:4]`) is read |
 | a `disable` of a named block inside another block of a process | refused: the block is dissolved and nothing is left to disable |
 | a variable that only a path from another module reads | refused, as today: it is removed with the dead code before the path is followed |
 | the key of an array pattern that is a constant named as a member of some structure of the module | taken for the member: the key is not renamed with the constant |

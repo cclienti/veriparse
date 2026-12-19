@@ -815,6 +815,8 @@ int StructLowering::process_subroutine(const AST::Arg::ListPtr &args,
             return 1;
         }
         function->set_return_type(vec);
+    } else if(function) {
+        m_plain_function = function->get_name();
     }
     if(args) {
         for(const AST::Arg::Ptr &arg : *args) {
@@ -824,6 +826,7 @@ int StructLowering::process_subroutine(const AST::Arg::ListPtr &args,
     if(ret == 0) {
         ret = process_items(statements, node);
     }
+    m_plain_function.clear();
     m_scopes.pop_back();
     return ret;
 }
@@ -840,6 +843,17 @@ int StructLowering::rewrite_access(const AST::Identifier::Ptr &ident, const AST:
     const AST::HierLabel::Ptr &root = labels->front();
     const Layout *layout = lookup(root->get_name());
     if(!layout) {
+        // Inside a function its name is the return value, and what follows
+        // a member of it: with a return type that has none, it would be a
+        // path into the subroutine, which no later pass reads.
+        if(!m_plain_function.empty() && root->get_name() == m_plain_function && !root->get_loop()) {
+            const std::string &name =
+                labels->size() > 1 ? (*std::next(labels->begin()))->get_name() : ident->get_name();
+            LOG_ERROR_N(ident) << "'" << root->get_name() << "' has no member '" << name
+                               << "': the type it returns has no members, and a path into a "
+                               << "subroutine is not supported";
+            return 1;
+        }
         // Not a lowered declaration: an interface access or a genuine
         // hierarchical reference — later passes own it.
         return 0;

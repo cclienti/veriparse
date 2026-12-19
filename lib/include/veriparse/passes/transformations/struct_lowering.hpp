@@ -211,6 +211,8 @@ private:
 
 private:
     std::vector<Scope> m_scopes;
+    /// The function being lowered, when the type it returns has no members.
+    std::string m_plain_function;
 };
 
 } // namespace Transformations

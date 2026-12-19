@@ -174,6 +174,34 @@ TEST(PassesTransformation_ScopeResolution, paths)
     EXPECT_EQ(r.renamed.at("f.").names.at("t"), "t_1");
 }
 
+// What the reader of another module is told of the blocks no path goes into:
+// a subroutine, a block of a process, and one declared in a generate block
+// without a name. A name the module declares is not one of them, whatever
+// block has it for a label elsewhere.
+TEST(PassesTransformation_ScopeResolution, record_of_the_refused_blocks)
+{
+    const auto r = resolve("struct packed { logic [3:0] hi; logic [3:0] lo; } s;\n"
+                           "assign s = x;\n"
+                           "logic [7:0] k; assign k = x;\n"
+                           "if (1) begin\n"
+                           "  always_comb begin : s logic [7:0] t; t = x; end\n"
+                           "  if (1) begin : h logic [7:0] w; assign w = x; end\n"
+                           "end\n"
+                           "always_comb begin begin : k logic [7:0] t; t = x; end end\n"
+                           "always_comb begin : p logic [7:0] t; t = x; q = t; end\n"
+                           "task put(input logic [7:0] v); endtask");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_EQ(r.renamed.count("s."), 0u);
+    EXPECT_EQ(r.renamed.count("k."), 0u);
+    ASSERT_EQ(r.renamed.count("h."), 1u);
+    EXPECT_TRUE(r.renamed.at("h.").hidden);
+    ASSERT_EQ(r.renamed.count("p."), 1u);
+    EXPECT_TRUE(r.renamed.at("p.").procedural);
+    EXPECT_FALSE(r.renamed.at("p.").hidden);
+    ASSERT_EQ(r.renamed.count("put."), 1u);
+    EXPECT_TRUE(r.renamed.at("put.").procedural);
+}
+
 // The enumerators of a range, and those of a member of a structure, are
 // declared where the type is (§6.19): a local of that name hides no read.
 TEST(PassesTransformation_ScopeResolution, enumerators)

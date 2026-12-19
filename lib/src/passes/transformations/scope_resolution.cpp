@@ -134,6 +134,9 @@ private:
                       std::function<void(const std::string &)> spelling);
     int bind_path(const Path &path);
     void bind_disable(const Path &path) const;
+    bool refuse_hidden(const Path &path, const std::vector<Scope *> &from,
+                       const std::string &label) const;
+    void record_hidden();
     void assign_module_labels(const std::set<std::string> &fixed);
     bool label_is_free(const std::string &label, const Scope *scope) const;
     static void rename_block(const Scope *scope, const std::string &label);
@@ -192,6 +195,27 @@ std::string recorded_path_of(const Scope *scope)
         }
     }
     return path_of(scope);
+}
+
+/// Whether @p scope is declared in a generate block without a name: nothing
+/// outside that block names it (IEEE 1800-2017 §27.6).
+bool is_hidden(const Scope *scope)
+{
+    const Scope *around = scope->label_scope;
+    return around && around->parent && around->unordered && around->label.empty();
+}
+
+/// Whether the scope a path looks the label of @p scope up in declares that
+/// name: the path then reads the declaration (a member of a structure, an
+/// instance), not the block.
+bool is_shadowed(const Scope *scope)
+{
+    const Scope *around = scope->label_scope;
+    while(around && around->parent && around->label.empty()) {
+        around = around->parent;
+    }
+    // A subroutine is itself the declaration of its name.
+    return !scope->subroutine && around && around->names.count(scope->label) != 0;
 }
 
 /// The innermost generate block around @p scope, or the module.
@@ -778,6 +802,38 @@ void ScopeResolver::bind_disable(const Path &path) const
 /// path is written: this is what Vivado reads, where IEEE 1800-2017 §23.6
 /// allows any path, also into a subroutine. The others are refused, and the
 /// blocks they would need can then be dissolved.
+/// A label that nothing visible answers to may name a block or a subroutine
+/// declared in a generate block without a name, which the passes that work by
+/// label would find: that path is refused. @p from holds the scopes the label
+/// is looked up in, none for the first label of a path.
+bool ScopeResolver::refuse_hidden(const Path &path, const std::vector<Scope *> &from,
+                                  const std::string &label) const
+{
+    for(const auto &scope : m_scopes) {
+        if(scope->label != label || !is_hidden(scope.get())) {
+            continue;
+        }
+        const Scope *around = scope->label_scope;
+        while(around->parent && around->label.empty()) {
+            around = around->parent;
+        }
+        if(!from.empty() && std::find(from.begin(), from.end(), around) == from.end()) {
+            continue;
+        }
+        std::string written;
+        for(const auto &part : *path.identifier->get_hier()->get_labellist()) {
+            written += part->get_name() + ".";
+        }
+        LOG_ERROR_N(path.identifier)
+            << "hierarchical reference '" << written << path.identifier->get_name() << "': '"
+            << label
+            << "' is declared in a generate block without a name, and nothing outside that "
+            << "block can name it (IEEE 1800-2017 §27.6): give the generate block a name";
+        return true;
+    }
+    return false;
+}
+
 int ScopeResolver::bind_path(const Path &path)
 {
     const auto &labels = path.identifier->get_hier()->get_labellist();
@@ -833,12 +889,9 @@ int ScopeResolver::bind_path(const Path &path)
             // Inside a function its name is the return value: what follows
             // is a member of it when its type has members, whatever the
             // function declares by that name. A type declared elsewhere is
-            // not known here: the name is a member unless the function
-            // declares it.
-            if(own != scopes.end() &&
-               ((*own)->returns_members == Members::yes ||
-                ((*own)->returns_members == Members::unknown && !(*own)->names.count(next) &&
-                 !(*own)->labels.count(next)))) {
+            // not known here: the name is taken for a member, and the
+            // lowering of the structures refuses it if the type has none.
+            if(own != scopes.end() && (*own)->returns_members != Members::no) {
                 return 0;
             }
             if(is_procedural(scopes, true)) {
@@ -875,7 +928,7 @@ int ScopeResolver::bind_path(const Path &path)
     }
     if(scopes.empty()) {
         if((*label)->get_name() != m_module_name) {
-            return 0;
+            return refuse_hidden(path, {}, (*label)->get_name()) ? 1 : 0;
         }
         scopes.push_back(m_scopes.front().get());
     }
@@ -889,11 +942,13 @@ int ScopeResolver::bind_path(const Path &path)
             spell_scopes(scopes, *label);
             continue;
         }
+        bool declared = false;
         for(const Scope *scope : scopes) {
             const auto found = scope->names.find((*label)->get_name());
             if(found == scope->names.end()) {
                 continue;
             }
+            declared = true;
             // A block of a process declares no instance: the name is a
             // variable, and what follows a member of it, which no later
             // pass reads through a path.
@@ -908,7 +963,7 @@ int ScopeResolver::bind_path(const Path &path)
             spell_label(found->second, *label);
             break;
         }
-        return 0;
+        return !declared && refuse_hidden(path, scopes, (*label)->get_name()) ? 1 : 0;
     }
     if(path.identifier->is_node_category(AST::NodeType::Call)) {
         return 0; // a subroutine keeps its name
@@ -1108,7 +1163,7 @@ std::set<std::string> ScopeResolver::assign_labels(const std::set<std::string> &
 void ScopeResolver::record_block(const Scope *scope, const std::string &label)
 {
     const std::string path = recorded_path_of(scope);
-    if(path.empty()) {
+    if(path.empty() || (!scope->unordered && is_shadowed(scope))) {
         return;
     }
     const auto inserted =
@@ -1118,6 +1173,21 @@ void ScopeResolver::record_block(const Scope *scope, const std::string &label)
     }
     // Procedural when one of the alternatives of that path is.
     inserted.first->second.procedural |= !scope->unordered;
+}
+
+/// For a reader of another module, the blocks and the subroutines no path
+/// reaches: the path that would name them if their generate block were not
+/// there, unless it names a block that is visible.
+void ScopeResolver::record_hidden()
+{
+    for(const auto &scope : m_scopes) {
+        if(!scope->label.empty() && scope->parent && recorded_path_of(scope.get()).empty() &&
+           !is_shadowed(scope.get())) {
+            ScopeResolution::Block block;
+            block.hidden = true;
+            m_renamed.emplace(path_of(scope.get()), block);
+        }
+    }
 }
 
 void ScopeResolver::assign_names()
@@ -1261,6 +1331,7 @@ int ScopeResolver::run(const AST::Module::Ptr &module)
         return 1;
     }
     assign_names();
+    record_hidden();
     return 0;
 }
 

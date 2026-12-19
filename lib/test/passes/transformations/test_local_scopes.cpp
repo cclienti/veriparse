@@ -524,6 +524,53 @@ TEST(PassesTransformation_LocalScopes, member_of_the_return_value)
     EXPECT_HAS(r, "make[3:0] = lo_0;");
 }
 
+// Nothing outside a generate block without a name names what it declares
+// (IEEE 1800-2017 §27.6): a path to a block or a subroutine in it is refused,
+// whatever the block is, and read from inside it as any other.
+TEST(PassesTransformation_LocalScopes, err_path_into_an_unnamed_generate_block)
+{
+    const std::string hidden = "if (1) begin\n"
+                               "  always_comb begin : p logic [7:0] t; t = x + 1;\n"
+                               "    begin : n logic [7:0] u; u = t; end end\n"
+                               "  function logic [7:0] ff(input logic [7:0] v); logic [7:0] k;\n"
+                               "    k = v; ff = k; endfunction\n"
+                               "  if (1) begin : h logic [7:0] w; assign w = ff(x); end\n"
+                               "end\n";
+    const std::vector<std::string> readers = {
+        "assign q = p.t;", "assign q = p.n.u;",   "assign q = ff.k;",
+        "assign q = h.w;", "assign q = top.p.t;", "if (1) begin : r assign q = h.w; end",
+    };
+    for(const std::string &reader : readers) {
+        const auto r = resolve(hidden + reader);
+        EXPECT_NE(r.rc, 0) << reader;
+        EXPECT_NE(r.log.find("is declared in a generate block without a name, and nothing "
+                             "outside that block can name it (IEEE 1800-2017 §27.6)"),
+                  std::string::npos)
+            << reader << r.log;
+    }
+    // Through a generate block that has a name.
+    const auto g = resolve("if (1) begin : g if (1) begin\n"
+                           "  if (1) begin : h logic [7:0] w; assign w = x; end\n"
+                           "end end\n"
+                           "assign q = g.h.w;");
+    EXPECT_NE(g.rc, 0);
+    EXPECT_NE(g.log.find("'h' is declared in a generate block without a name"), std::string::npos)
+        << g.log;
+    // A block the module sees is the one the path names.
+    const auto v = resolve("if (1) begin if (1) begin : h logic [7:0] w; assign w = x; end end\n"
+                           "if (1) begin : h logic [7:0] w; assign w = x + 1; end\n"
+                           "assign q = h.w;");
+    EXPECT_EQ(v.rc, 0) << v.log;
+    // Inside the generate block the labels are visible.
+    const auto s = resolve("if (1) begin\n"
+                           "  always_comb begin : p logic [7:0] t; t = x + 1; end\n"
+                           "  if (1) begin : h logic [7:0] w; assign w = p.t; end\n"
+                           "  assign q = p.t ^ h.w;\n"
+                           "end");
+    EXPECT_EQ(s.rc, 0) << s.log;
+    EXPECT_HAS(s, "assign q = p.t ^ h__w;");
+}
+
 // Any other path into the procedural code is refused: through a block, a
 // generate block or the name of the module, and into a subroutine.
 TEST(PassesTransformation_LocalScopes, err_path_into_the_procedural_code)
