@@ -727,6 +727,32 @@ TEST(PassesTransformation_ModuleFlattener, hier_err_unresolved)
     EXPECT_NE(flatten_design(child + top + "  assign z = u.gl[1].v;\nendmodule\n", true).rc, 0);
 }
 
+// A call to a function whose return type is a typedef has the width of that
+// type, wherever it is folded: in a concatenation, in an untyped parameter
+// (IEEE 1800-2017 §6.20.2, §11.4.12) and in a size query.
+TEST(PassesTransformation_ModuleFlattener, typedef_return_width)
+{
+    const auto r = flatten_design("module t(output logic [15:0] o, output logic [15:0] p,\n"
+                                  "         output logic [15:0] q);\n"
+                                  "  typedef logic [7:0] byte_t;\n"
+                                  "  function automatic byte_t tf(input logic [7:0] v);\n"
+                                  "    return v;\n"
+                                  "  endfunction\n"
+                                  "  localparam P = ~{tf(3), 1'b0};\n"
+                                  "  localparam W = $bits({tf(3), 1'b0});\n"
+                                  "  logic [W-1:0] z;\n"
+                                  "  assign z = '1;\n"
+                                  "  assign o = P;\n"
+                                  "  assign p = {tf(3), 1'b0};\n"
+                                  "  assign q = z;\n"
+                                  "endmodule\n",
+                                  true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("assign o = ~{ 8'd3, 1'b0 };"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign p = { 8'd3, 1'b0 };"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("$bits({8'd3,1'b0})"), std::string::npos) << r.text;
+}
+
 // A block of an instance is read at its own path: the label of one that sits
 // in a generate block does not name it from the instance.
 TEST(PassesTransformation_ModuleFlattener, hier_err_skipped_label)
