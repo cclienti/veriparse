@@ -253,6 +253,17 @@ private:
                                           AST::Node::Ptr *written = nullptr);
 
     /**
+     * The constant a real variable holds once assigned @p rvalue, as
+     * ExpressionEvaluation::evaluate_as_real() gives it.
+     *
+     * @param single true for a shortreal, which holds it in single precision
+     * @param written receives the constant to write in the statement
+     * @return nullptr when the value is not constant
+     */
+    AST::Node::Ptr analyze_real_rvalue(AST::Rvalue::Ptr rvalue, bool single,
+                                       AST::Node::Ptr *written);
+
+    /**
      * @return the declared type of the variable @p lvalue writes whole, or
      * nullptr when it writes a part of it or the type is not known
      */

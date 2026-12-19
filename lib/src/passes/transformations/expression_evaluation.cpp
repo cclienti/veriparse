@@ -1102,6 +1102,12 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_assigned(const AST::Node::Ptr &nod
     return as_operand(evaluate(node, Context::assigned));
 }
 
+AST::Node::Ptr ExpressionEvaluation::evaluate_as_real(const AST::Node::Ptr &node)
+{
+    const AST::Node::Ptr real = ParamValue::as_real(evaluate_node(node));
+    return real && real->is_node_type(AST::NodeType::FloatConst) ? real : nullptr;
+}
+
 AST::Node::Ptr ExpressionEvaluation::evaluate_any_context(const AST::Node::Ptr &node)
 {
     return evaluate(node, Context::any);
@@ -1441,9 +1447,27 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_grown(const AST::Node::Ptr &node)
                 const auto &fargs = fcall->get_args();
                 if(fargs) {
                     const auto &fargs_resolved = std::make_shared<AST::Node::List>();
-                    for(const auto &farg : *fargs) {
-                        // An argument is assigned to its formal.
-                        const auto &resolved = evaluate_assigned(farg);
+                    const std::vector<AST::DataType::Ptr> formals =
+                        FunctionEvaluation::formal_types(fcall, m_function_map);
+                    std::size_t index = 0;
+                    for(const AST::Node::Ptr &farg : *fargs) {
+                        // An argument is assigned to its formal (IEEE
+                        // 1800-2017 §10.8): a real one converts it, an
+                        // integral one gives it its width.
+                        const AST::DataType::Ptr type =
+                            index < formals.size() ? formals[index] : nullptr;
+                        ++index;
+                        std::uint64_t width = 0;
+                        bool is_signed = false;
+                        AST::Node::Ptr resolved;
+                        if(ParamValue::is_real(type)) {
+                            resolved = evaluate_as_real(farg);
+                        } else if(type && UnbasedUnsized::type_width(type, width, is_signed) &&
+                                  width != 0 && width <= max_width) {
+                            resolved = evaluate_node_at(farg, width);
+                        } else {
+                            resolved = evaluate_assigned(farg);
+                        }
                         if(!resolved) {
                             return nullptr;
                         }

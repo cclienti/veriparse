@@ -34,12 +34,22 @@ public:
         bool is_signed;
         /// True for a real, which has no width and no sign.
         bool is_real = false;
+        /// True for a shortreal, a real held in single precision.
+        bool is_single = false;
 
         /// True for the type of an integer: 32 bits, signed.
         bool is_integer() const { return width == 32 && is_signed; }
     };
 
     void clear();
+
+    /**
+     * The type @p declared gives what it declares: a real, or an integral
+     * type of a width known here.
+     *
+     * @return false when @p declared gives neither
+     */
+    static bool type_of(const AST::DataType::Ptr &declared, Type &type);
 
     /**
      * Record the declarations under @p node, in addition to the ones
@@ -64,6 +74,9 @@ public:
      * @return true when @p name is known to be a real
      */
     bool is_real(const std::string &name) const;
+
+    /// True when @p name is a shortreal of this scope.
+    bool is_single(const std::string &name) const;
 
     /**
      * @return true when @p name is a variable whose packed width does not

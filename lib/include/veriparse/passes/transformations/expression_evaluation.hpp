@@ -99,6 +99,14 @@ public:
     AST::Node::Ptr evaluate_assigned(const AST::Node::Ptr &node);
 
     /**
+     * The constant a real variable holds once assigned the expression: an
+     * integral value is evaluated at its own width, then converted (IEEE
+     * 1800-2017 §6.12.2, §11.8.2), so `-(8'd200)` gives 56.0. nullptr when
+     * the expression has no constant value.
+     */
+    AST::Node::Ptr evaluate_as_real(const AST::Node::Ptr &node);
+
+    /**
      * Evaluate the expression into a constant that may replace it wherever
      * it stands, or return nullptr.
      *

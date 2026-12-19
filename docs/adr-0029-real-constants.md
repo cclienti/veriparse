@@ -121,6 +121,17 @@ written: `localparam int N = 2.6` holds 3.
 `realtime` is a synonym of `real` (§6.12). A `shortreal` is rounded to
 single precision when it is stored.
 
+The conversion to a real is `ExpressionEvaluation::evaluate_as_real`: the
+value is evaluated at its own width and sign, then converted, as §11.8.2
+reads an integral operand of a real operator. A real variable, a real loop
+variable, a real formal (bound as a variable initialised to its argument)
+and the result of a real function take their value through it, and a
+`shortreal` rounds it to single precision. An integral formal evaluates its
+argument at its own width (§10.8), as an integral variable does.
+`DeclaredTypes::type_of` reads the type of a declaration and of a function
+result alike. An `int` parameter given a call that returns a real holds the
+integer that rounds it, since no cast is written for an `int`.
+
 ## 5. Decision 4 — what is printed is legal and exact
 
 - A real is printed with the fewest digits that read back as the same

@@ -382,8 +382,12 @@ int VariableFolding::execute_blocking_substitution(AST::BlockingSubstitution::Pt
         }
     }
     AST::Node::Ptr written;
+    const AST::Identifier::Ptr written_name = written_variable(subst->get_left());
+    const bool single = written_name && m_types.is_single(written_name->get_name());
     AST::Node::Ptr const_node =
-        analyze_rvalue(subst->get_right(), written_type(subst->get_left()), &written);
+        writes_real(subst->get_left())
+            ? analyze_real_rvalue(subst->get_right(), single, &written)
+            : analyze_rvalue(subst->get_right(), written_type(subst->get_left()), &written);
     // The statement keeps the integer constant, which its variable converts.
     if(writes_real(subst->get_left())) {
         const_node = ParamValue::as_real(const_node);
@@ -798,6 +802,24 @@ AST::Node::Ptr VariableFolding::analyze_rvalue(AST::Rvalue::Ptr rvalue,
     }
     // The type of the variable is not known: it is taken as an integer.
     const AST::Node::Ptr value = evaluation.evaluate_assigned(rvalue->get_var());
+    if(written) {
+        *written = value;
+    }
+    return value;
+}
+
+AST::Node::Ptr VariableFolding::analyze_real_rvalue(AST::Rvalue::Ptr rvalue, bool single,
+                                                    AST::Node::Ptr *written)
+{
+    ASTReplace::replace_identifier(AST::to_node(rvalue), m_state_map);
+    AST::Node::Ptr value = ExpressionEvaluation(m_function_map).evaluate_as_real(rvalue->get_var());
+    if(value && single) {
+        // A shortreal holds the value in single precision (IEEE 1800-2017
+        // §6.12).
+        const double real = AST::cast_to<AST::FloatConst>(value)->get_value();
+        value = std::make_shared<AST::FloatConst>(static_cast<double>(static_cast<float>(real)),
+                                                  value->get_filename(), value->get_line());
+    }
     if(written) {
         *written = value;
     }

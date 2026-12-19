@@ -3,6 +3,7 @@
 #ifndef VERIPARSE_PASSES_TRANSFORMATIONS_LOCALPARAM_INLINER
 #define VERIPARSE_PASSES_TRANSFORMATIONS_LOCALPARAM_INLINER
 
+#include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/AST/nodes.hpp>
 #include <veriparse/passes/transformations/transformation_base.hpp>
 #include <map>
@@ -53,6 +54,8 @@ private:
                           const AST::Node::Ptr &parent);
 
 private:
+    /// The functions of the module, to evaluate a value that calls one.
+    Analysis::Module::FunctionMap m_functions;
     AST::Param::ListPtr m_localparamlist;
     /// The localparams that stay declared: their type cannot be given to
     /// their value here (ADR-0026).
