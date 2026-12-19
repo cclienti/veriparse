@@ -56,6 +56,7 @@ private:
     int lower_repeat(const AST::RepeatStatement::Ptr &loop, bool kept_rolled,
                      AST::Node::ListPtr &out);
     int lower_for(const AST::ForStatement::Ptr &loop, bool kept_rolled, AST::Node::ListPtr &out);
+    int rotate_do_while(const AST::DoWhileStatement::Ptr &loop, AST::Node::Ptr &rotated);
     int check_rolled(const AST::Node::Ptr &loop, bool kept_rolled) const;
 
     /// Depth d's countdown register name for the current process.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/fsm_loop_lowering.hpp>
+#include <veriparse/passes/transformations/jump_helpers.hpp>
 #include "implicit_fsm_detail.hpp"
 
 namespace Veriparse
@@ -34,6 +35,7 @@ void rewrite_continues(const AST::Node::Ptr &node,
         }
         switch(child->get_node_type()) {
         case AST::NodeType::WhileStatement:
+        case AST::NodeType::DoWhileStatement:
         case AST::NodeType::ForStatement:
         case AST::NodeType::RepeatStatement:
         case AST::NodeType::ForeverStatement:
@@ -285,6 +287,14 @@ int FsmLoopLowering::lower_list(const AST::Node::ListPtr &stmts)
                 return 1;
             }
             loop_stmt->set_statement(body);
+            break;
+        }
+        case AST::NodeType::DoWhileStatement: {
+            AST::Node::Ptr rotated;
+            if(rotate_do_while(AST::cast_to<AST::DoWhileStatement>(s), rotated)) {
+                return 1;
+            }
+            *it = rotated;
             break;
         }
         case AST::NodeType::ForeverStatement: {
@@ -548,6 +558,55 @@ int FsmLoopLowering::lower_for(const AST::ForStatement::Ptr &loop, bool kept_rol
     rolled->set_cond(cond->clone());
     rolled->set_statement(block_of(lap, fn, ln));
     out->push_back(AST::to_node(rolled));
+    return 0;
+}
+
+/// `do S while (c);` becomes `forever begin S' if (c) continue; else break; end`
+/// (ADR-0031 §4): the test ends every lap, and a continue of the loop goes to
+/// the test (IEEE 1800-2017 §12.8). The test sits in the `if`, so an X
+/// condition leaves the loop as it does in the source.
+int FsmLoopLowering::rotate_do_while(const AST::DoWhileStatement::Ptr &loop,
+                                     AST::Node::Ptr &rotated)
+{
+    const std::string &fn = loop->get_filename();
+    const int ln = loop->get_line();
+    const AST::Node::Ptr cond = loop->get_cond();
+    if(check_impure_calls(cond)) {
+        return 1;
+    }
+
+    // A jump is a statement as the parser builds it: wrapped, with its `;`.
+    const auto jump = [](const AST::Node::Ptr &inner) {
+        auto single =
+            std::make_shared<AST::SingleStatement>(inner->get_filename(), inner->get_line());
+        single->set_statement(inner);
+        return AST::to_node(single);
+    };
+    const auto test = [&cond, &jump](const std::string &tfn, int tln) {
+        return AST::to_node(std::make_shared<AST::IfStatement>(
+            cond->clone(), jump(AST::to_node(std::make_shared<AST::Continue>(tfn, tln))),
+            jump(AST::to_node(std::make_shared<AST::Break>(tfn, tln))), tfn, tln));
+    };
+
+    AST::Node::Ptr body = loop->get_statement();
+    if(lower_slot(body)) {
+        return 1;
+    }
+    if(is_jump_statement(body, AST::NodeType::Continue)) {
+        body = nullptr; // `do continue; while (c);`: the test is the whole lap
+    }
+    auto lap = std::make_shared<AST::Node::List>();
+    if(body) {
+        rewrite_continues(body, [&test](const AST::Node::Ptr &jump) {
+            return test(jump->get_filename(), jump->get_line());
+        });
+        lap->push_back(body);
+    }
+    lap->push_back(test(fn, ln));
+
+    auto forever = std::make_shared<AST::ForeverStatement>(fn, ln);
+    forever->set_statement(block_of(lap, fn, ln));
+    rotated = AST::to_node(forever);
     return 0;
 }
 
