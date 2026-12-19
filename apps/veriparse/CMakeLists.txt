@@ -366,6 +366,24 @@ if(NOT WIN32)
       add_flat_sv_cosim(scope_random_${_seed} ${_design} ${_bench} scope_random)
     endforeach()
 
+    # Random constant expressions that mix real and integral values, in each
+    # place a value is received, checked against the value of the standard the
+    # script computes (ADR-0029 §9). The places veriflat still gets wrong are
+    # listed in the script, for these seeds.
+    set(_real_random ${CMAKE_CURRENT_SOURCE_DIR}/test/real_random/real_random.py)
+    foreach(_seed 1 2 3 5 16)
+      set(_design ${CMAKE_CURRENT_BINARY_DIR}/real_random_${_seed}.sv)
+      set(_bench ${CMAKE_CURRENT_BINARY_DIR}/tb_real_random_${_seed}.sv)
+      add_custom_command(
+        OUTPUT ${_design} ${_bench}
+        COMMAND ${Python3_EXECUTABLE} ${_real_random}
+                --seed ${_seed} -o ${_design} --bench ${_bench}
+        DEPENDS ${_real_random}
+        COMMENT "Random real constants, seed ${_seed}"
+        VERBATIM)
+      add_flat_sv_cosim(real_random_${_seed} ${_design} ${_bench} real_random)
+    endforeach()
+
     # verilower differential cosim (ADR-0014 §11): the behavioural source is
     # the golden model — verilated under --timing, it runs as written — and
     # the lowered machine must match it at the constant offset of the reset
