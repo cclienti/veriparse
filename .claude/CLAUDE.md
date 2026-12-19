@@ -24,6 +24,25 @@ make dev-test CTEST_LABELS=cosim    # or: make dev-test-cosim  (Verilator)
 - Single cosim binary: `./build/apps/veriparse/test_cosim_<name>` (supports `--gtest_filter`).
 - Windows uses `dev.ps1` (same `meta.yaml` as source of truth); don't edit one without the other.
 
+### Resource limits — half the cores, one heavy job at a time
+
+A full-parallel build has exhausted the memory of the machine and frozen it.
+
+- **Use at most half of the cores** (`N = nproc / 2`) to build or test.
+  `make dev-build` lets Ninja take every core, so build first with an explicit
+  job count, then test (the build step of `make dev-test` is then a no-op):
+
+  ```sh
+  micromamba run -p build/env cmake --build build -j N
+  make dev-test CTEST_PARALLEL_LEVEL=N
+  ```
+
+- **Never run memory-heavy jobs in parallel**: one build at a time, and no
+  build beside a test run, a cosim (Verilator compiles C++), a Vivado run, a
+  random-design campaign or a second build in another worktree or agent. Run
+  them one after the other, and check that no earlier one is still running
+  before starting the next (a command moved to the background keeps running).
+
 ## Code generation — the AST is generated
 
 AST node classes, the YAML/dot generators, the importers, and their tests are
