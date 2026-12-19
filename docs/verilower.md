@@ -558,6 +558,21 @@ substituted bound is constant, roll under `(* veriparse_no_unroll *)`
 (dynamic counts included), and the inlined-away task definition is
 dropped when nothing else calls it. Recursion is refused.
 
+Each call costs a copy of the task's states, which `--fsm-merge` does
+not fold: the copies go on to different statements. To share one copy,
+call the task once in a loop that does not unroll, and tell the calls
+apart with a register:
+
+```systemverilog
+second <= 1'b0;
+forever begin
+    burst();                        // one copy of burst's states
+    if (!second) a <= acc;
+    else begin b <= acc; break; end
+    second <= 1'b1;
+end
+```
+
 Two uses of static storage are refused:
 
 - a static task that holds a wait and has arguments or locals, called
