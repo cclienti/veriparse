@@ -372,6 +372,17 @@ int VariableFolding::execute_blocking_substitution(AST::BlockingSubstitution::Pt
                        << " = " << Generators::VerilogGenerator().render(subst->get_right()) << "]";
 
     const std::string lvalue_str = fold_lvalue_indices(subst->get_left());
+    // A value held at no known width could be any value of that variable:
+    // nothing is folded from here on.
+    {
+        const AST::Identifier::Ptr target = written_variable(subst->get_left());
+        if(target && m_types.has_unknown_width(target->get_name())) {
+            LOG_WARNING_N(subst) << "the width of '" << target->get_name()
+                                 << "' does not evaluate here: what it holds is not folded";
+            give_up();
+            return 0;
+        }
+    }
     AST::Node::Ptr written;
     AST::Node::Ptr const_node =
         analyze_rvalue(subst->get_right(), written_type(subst->get_left()), &written);

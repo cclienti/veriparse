@@ -66,6 +66,12 @@ public:
     bool is_real(const std::string &name) const;
 
     /**
+     * @return true when @p name is a variable whose packed width does not
+     * evaluate here: a value written to it cannot be held at its width
+     */
+    bool has_unknown_width(const std::string &name) const;
+
+    /**
      * The constant a variable of @p type holds once assigned @p value: a
      * plain number for an integer that is not negative, the sized constant
      * otherwise. A real value is rounded to an integer first.
@@ -81,6 +87,7 @@ private:
 
     std::map<std::string, Type> m_types;
     std::set<std::string> m_ambiguous;
+    std::set<std::string> m_unknown_width;
 };
 
 } // namespace Transformations
