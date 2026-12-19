@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/scope_resolution.hpp>
+#include <veriparse/passes/transformations/path_rules.hpp>
 #include <veriparse/passes/transformations/scope_table.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/passes/analysis/unique_declaration.hpp>
@@ -134,8 +135,23 @@ private:
                       std::function<void(const std::string &)> spelling);
     int bind_path(const Path &path);
     void bind_disable(const Path &path) const;
-    bool refuse_hidden(const Path &path, const std::vector<Scope *> &from,
-                       const std::string &label) const;
+    /// What a path is, with what it names in the module.
+    struct Judged
+    {
+        PathVerdict verdict = PathVerdict::not_of_the_module;
+        /// The label or the declaration a refusal is about.
+        std::string name;
+        /// The blocks each label names, none for a label that names no block.
+        std::vector<std::vector<Scope *>> blocks;
+        /// The declaration a label names, and that label; for a path written
+        /// inside the block it names, the local it reads.
+        Binding *declaration = nullptr;
+        std::size_t declared_at = 0;
+        /// The declaration the name after the labels reads.
+        Binding *leaf = nullptr;
+    };
+    Judged judge_path(const Path &path) const;
+    bool names_hidden(const std::vector<Scope *> &from, const std::string &label) const;
     void record_hidden();
     void assign_module_labels(const std::set<std::string> &fixed);
     bool label_is_free(const std::string &label, const Scope *scope) const;
@@ -802,79 +818,48 @@ void ScopeResolver::bind_disable(const Path &path) const
 /// path is written: this is what Vivado reads, where IEEE 1800-2017 §23.6
 /// allows any path, also into a subroutine. The others are refused, and the
 /// blocks they would need can then be dissolved.
-/// A label that nothing visible answers to may name a block or a subroutine
-/// declared in a generate block without a name, which the passes that work by
-/// label would find: that path is refused. @p from holds the scopes the label
-/// is looked up in, none for the first label of a path.
-bool ScopeResolver::refuse_hidden(const Path &path, const std::vector<Scope *> &from,
-                                  const std::string &label) const
+/// Whether a label that nothing visible answers to names a block or a
+/// subroutine declared in a generate block without a name, which the passes
+/// that work by label would find. @p from holds the scopes the label is
+/// looked up in, none for the first label of a path.
+bool ScopeResolver::names_hidden(const std::vector<Scope *> &from, const std::string &label) const
 {
-    for(const auto &scope : m_scopes) {
+    return std::any_of(m_scopes.begin(), m_scopes.end(), [&](const auto &scope) {
         if(scope->label != label || !is_hidden(scope.get())) {
-            continue;
+            return false;
         }
         const Scope *around = scope->label_scope;
         while(around->parent && around->label.empty()) {
             around = around->parent;
         }
-        if(!from.empty() && std::find(from.begin(), from.end(), around) == from.end()) {
-            continue;
-        }
-        std::string written;
-        for(const auto &part : *path.identifier->get_hier()->get_labellist()) {
-            written += part->get_name() + ".";
-        }
-        LOG_ERROR_N(path.identifier)
-            << "hierarchical reference '" << written << path.identifier->get_name() << "': '"
-            << label
-            << "' is declared in a generate block without a name, and nothing outside that "
-            << "block can name it (IEEE 1800-2017 §27.6): give the generate block a name";
-        return true;
-    }
-    return false;
+        return from.empty() || std::find(from.begin(), from.end(), around) != from.end();
+    });
 }
 
-int ScopeResolver::bind_path(const Path &path)
+/// What @p path is, and what it names: nothing in the tree changes here.
+ScopeResolver::Judged ScopeResolver::judge_path(const Path &path) const
 {
     const auto &labels = path.identifier->get_hier()->get_labellist();
-    if(!labels || labels->empty()) {
-        return 0;
-    }
-    // @p local for the first label: the block of a process is read there. A
-    // label after it that names a block is one too many; a member of a
-    // structure is not a label of a block.
-    const auto is_procedural = [&](const std::vector<Scope *> &scopes, bool local) {
-        const bool refused = std::any_of(scopes.begin(), scopes.end(), [&](const Scope *scope) {
-            return !scope->unordered && (!local || outermost_block_of(scope)->subroutine);
-        });
-        if(!refused) {
-            return false;
-        }
-        std::string written;
-        for(const auto &label : *labels) {
-            written += label->get_name() + ".";
-        }
-        LOG_ERROR_N(path.identifier)
-            << "hierarchical reference '" << written << path.identifier->get_name()
-            << "' goes into a subroutine, or into a block of a process by more than its "
-            << "label, which is not supported: declare what it reads in the module or in a "
-            << "generate block";
-        return true;
+    Judged judged;
+    judged.blocks.resize(labels->size());
+    const auto refused = [&judged](PathVerdict verdict, const std::string &name) {
+        judged.verdict = verdict;
+        judged.name = name;
+        return judged;
     };
-    const auto spell_scopes = [](const std::vector<Scope *> &scopes,
-                                 const AST::HierLabel::Ptr &label) {
-        spelled_by(scopes, [label](const std::string &name) { label->set_name(name); });
-    };
-    const auto spell_label = [](Binding *binding, const AST::HierLabel::Ptr &label) {
-        binding->spellings.push_back([label](const std::string &name) { label->set_name(name); });
+    const auto accepted = [&judged](PathVerdict verdict) {
+        judged.verdict = verdict;
+        return judged;
     };
 
     auto label = labels->begin();
+    std::size_t index = 0;
     std::vector<Scope *> scopes;
+    bool process = false;
     for(Scope *scope = path.scope; scope; scope = scope->parent) {
         scopes = labelled({scope}, (*label)->get_name());
         if(!scopes.empty()) {
-            spell_scopes(scopes, *label);
+            judged.blocks[0] = scopes;
             // The scope of that label the path is written in, if any.
             const auto own =
                 std::find_if(scopes.begin(), scopes.end(), [&path](const Scope *found) {
@@ -884,18 +869,20 @@ int ScopeResolver::bind_path(const Path &path)
                     }
                     return around == found;
                 });
-            const std::string &next = labels->size() > 1 ? (*std::next(labels->begin()))->get_name()
-                                                         : path.identifier->get_name();
             // Inside a function its name is the return value: what follows
             // is a member of it when its type has members, whatever the
             // function declares by that name. A type declared elsewhere is
             // not known here: the name is taken for a member, and the
             // lowering of the structures refuses it if the type has none.
             if(own != scopes.end() && (*own)->returns_members != Members::no) {
-                return 0;
+                return accepted(PathVerdict::return_value);
             }
-            if(is_procedural(scopes, true)) {
-                return 1;
+            // The block of a process is read by its label; a subroutine is
+            // not.
+            if(std::any_of(scopes.begin(), scopes.end(), [](const Scope *found) {
+                   return !found->unordered && outermost_block_of(found)->subroutine;
+               })) {
+                return refused(PathVerdict::into_procedural_code, (*label)->get_name());
             }
             // Written inside the block it names, the path reads a local
             // that is visible there: the unique name it is given is enough,
@@ -903,79 +890,123 @@ int ScopeResolver::bind_path(const Path &path)
             // local is a member of it.
             if(own != scopes.end() && !(*own)->unordered &&
                !path.identifier->is_node_category(AST::NodeType::Call)) {
+                const std::string &next = labels->size() > 1
+                                              ? (*std::next(labels->begin()))->get_name()
+                                              : path.identifier->get_name();
                 const auto local = (*own)->names.find(next);
                 if(local != (*own)->names.end()) {
-                    labels->pop_front();
-                    if(labels->empty()) {
-                        const AST::Identifier::Ptr id = path.identifier;
-                        local->second->spellings.push_back(
-                            [id](const std::string &name) { id->set_name(name); });
-                        id->set_hier(nullptr);
-                    } else {
-                        spell_label(local->second, labels->front());
-                    }
-                    return 0;
+                    judged.declaration = local->second;
+                    return accepted(PathVerdict::own_block);
                 }
             }
+            process = std::any_of(scopes.begin(), scopes.end(),
+                                  [](const Scope *found) { return !found->unordered; });
             break;
         }
         const auto found = scope->names.find((*label)->get_name());
         if(found != scope->names.end()) {
-            // A member of a structure, or a name of an instance.
-            spell_label(found->second, *label);
-            return 0;
+            judged.declaration = found->second;
+            judged.declared_at = 0;
+            return accepted(PathVerdict::declaration);
         }
     }
     if(scopes.empty()) {
         if((*label)->get_name() != m_module_name) {
-            return refuse_hidden(path, {}, (*label)->get_name()) ? 1 : 0;
+            return names_hidden({}, (*label)->get_name())
+                       ? refused(PathVerdict::hidden_in_unnamed_generate, (*label)->get_name())
+                       : accepted(PathVerdict::not_of_the_module);
         }
         scopes.push_back(m_scopes.front().get());
     }
-    for(++label; label != labels->end(); ++label) {
-        const std::vector<Scope *> next = labelled(scopes, (*label)->get_name());
+    for(++label, ++index; label != labels->end(); ++label, ++index) {
+        const std::string &name = (*label)->get_name();
+        const std::vector<Scope *> next = labelled(scopes, name);
         if(!next.empty()) {
-            if(is_procedural(next, false)) {
-                return 1;
+            // A label after the first that names a block of the procedural
+            // code is one too many.
+            if(std::any_of(next.begin(), next.end(),
+                           [](const Scope *found) { return !found->unordered; })) {
+                return refused(PathVerdict::into_procedural_code, name);
             }
             scopes = next;
-            spell_scopes(scopes, *label);
+            judged.blocks[index] = next;
             continue;
         }
-        bool declared = false;
         for(const Scope *scope : scopes) {
-            const auto found = scope->names.find((*label)->get_name());
+            const auto found = scope->names.find(name);
             if(found == scope->names.end()) {
                 continue;
             }
-            declared = true;
             // A block of a process declares no instance: the name is a
             // variable, and what follows a member of it, which no later
             // pass reads through a path.
             if(!scope->unordered) {
-                LOG_ERROR_N(path.identifier)
-                    << "hierarchical reference to a member of '" << (*label)->get_name()
-                    << "', declared in a block of a process, which is not supported: read "
-                    << "the member in that block, or declare '" << (*label)->get_name()
-                    << "' in the module or in a generate block";
-                return 1;
+                return refused(PathVerdict::member_of_a_process_local, name);
             }
-            spell_label(found->second, *label);
-            break;
+            judged.declaration = found->second;
+            judged.declared_at = index;
+            return accepted(PathVerdict::declaration);
         }
-        return !declared && refuse_hidden(path, scopes, (*label)->get_name()) ? 1 : 0;
+        return names_hidden(scopes, name) ? refused(PathVerdict::hidden_in_unnamed_generate, name)
+                                          : accepted(PathVerdict::not_of_the_module);
     }
-    if(path.identifier->is_node_category(AST::NodeType::Call)) {
-        return 0; // a subroutine keeps its name
-    }
-    for(const Scope *scope : scopes) {
-        const auto found = scope->names.find(path.identifier->get_name());
-        if(found != scope->names.end()) {
-            const AST::Identifier::Ptr id = path.identifier;
-            found->second->spellings.push_back(
-                [id](const std::string &name) { id->set_name(name); });
-            return 0;
+    if(!path.identifier->is_node_category(AST::NodeType::Call)) { // a subroutine keeps its name
+        for(const Scope *scope : scopes) {
+            const auto found = scope->names.find(path.identifier->get_name());
+            if(found != scope->names.end()) {
+                judged.leaf = found->second;
+                break;
+            }
         }
+    }
+    return accepted(process ? PathVerdict::process_block : PathVerdict::generate_block);
+}
+
+/// Refuse @p path, or record what spells the names it goes through.
+int ScopeResolver::bind_path(const Path &path)
+{
+    const auto &labels = path.identifier->get_hier()->get_labellist();
+    if(!labels || labels->empty()) {
+        return 0;
+    }
+    const Judged judged = judge_path(path);
+    if(is_refused(judged.verdict)) {
+        std::string written;
+        for(const auto &label : *labels) {
+            written += label->get_name() + ".";
+        }
+        LOG_ERROR_N(path.identifier)
+            << path_error(judged.verdict, written + path.identifier->get_name(), judged.name);
+        return 1;
+    }
+
+    const auto spell_label = [](Binding *binding, const AST::HierLabel::Ptr &label) {
+        binding->spellings.push_back([label](const std::string &name) { label->set_name(name); });
+    };
+    const AST::Identifier::Ptr id = path.identifier;
+    const auto spell_identifier = [&id](Binding *binding) {
+        binding->spellings.push_back([id](const std::string &name) { id->set_name(name); });
+    };
+
+    std::size_t index = 0;
+    for(const AST::HierLabel::Ptr &label : *labels) {
+        spelled_by(judged.blocks[index],
+                   [label](const std::string &name) { label->set_name(name); });
+        if(judged.verdict == PathVerdict::declaration && index == judged.declared_at) {
+            spell_label(judged.declaration, label);
+        }
+        ++index;
+    }
+    if(judged.verdict == PathVerdict::own_block) {
+        labels->pop_front();
+        if(labels->empty()) {
+            spell_identifier(judged.declaration);
+            id->set_hier(nullptr);
+        } else {
+            spell_label(judged.declaration, labels->front());
+        }
+    } else if(judged.leaf) {
+        spell_identifier(judged.leaf);
     }
     return 0;
 }
