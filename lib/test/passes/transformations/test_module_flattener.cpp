@@ -797,6 +797,69 @@ TEST(PassesTransformation_ModuleFlattener, value_takes_declared_type)
     EXPECT_NE(r.text.find("assign w = 16777216;"), std::string::npos) << r.text;
 }
 
+// A size cast does not convert a real (IEEE 1800-2017 §6.24.1): a pass that
+// writes one in place of a cast to a typedef or of a member of a pattern
+// rounds a real constant (§6.12.2), and refuses a real computed at run time.
+TEST(PassesTransformation_ModuleFlattener, size_cast_of_a_real)
+{
+    const auto r = flatten_design(
+        "module t(output logic [7:0] o, output logic [15:0] p, output logic [15:0] q);\n"
+        "  typedef logic [7:0] b_t;\n"
+        "  typedef struct packed { logic [7:0] a; logic [7:0] b; } s_t;\n"
+        "  function automatic real fr(input real a); return a * 2; endfunction\n"
+        "  s_t st;\n"
+        "  s_t sd;\n"
+        "  assign st = '{a: 2.5, b: 8'd1};\n"
+        "  assign sd = '{default: fr(1.25)};\n"
+        "  assign o = b_t'(1.5 * 3);\n"
+        "  assign p = st;\n"
+        "  assign q = sd;\n"
+        "endmodule\n",
+        true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("assign st = { 8'sd3, 8'd1 };"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign sd = { 8'sd3, 8'sd3 };"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign o = 8'sd5;"), std::string::npos) << r.text;
+
+    const std::string head = "module t(input logic [7:0] i, output logic [15:0] o);\n"
+                             "  typedef logic [7:0] b_t;\n"
+                             "  typedef struct packed { logic [7:0] a; logic [7:0] b; } s_t;\n"
+                             "  real v;\n"
+                             "  s_t st;\n"
+                             "  assign v = i * 1.5;\n";
+    EXPECT_NE(flatten_design(head + "  assign o = b_t'(v * 2);\nendmodule\n", true).rc, 0);
+    EXPECT_NE(flatten_design(head + "  assign o = b_t'($itor(i));\nendmodule\n", true).rc, 0);
+    EXPECT_NE(flatten_design(head + "  assign st = '{a: v, b: 8'd1};\n  assign o = st;\n"
+                                    "endmodule\n",
+                             true)
+                  .rc,
+              0);
+    EXPECT_EQ(flatten_design(head + "  assign o = b_t'(i);\nendmodule\n", true).rc, 0);
+    // A variable of a real type named by a typedef is a real too.
+    const std::string named = "  typedef real r_t;\n  r_t w;\n  assign w = i * 2.5;\n";
+    EXPECT_NE(flatten_design(head + named + "  assign o = b_t'(w);\nendmodule\n", true).rc, 0);
+    EXPECT_NE(flatten_design(head + named +
+                                 "  assign st = '{a: w, b: 8'd1};\n  assign o = st;\n"
+                                 "endmodule\n",
+                             true)
+                  .rc,
+              0);
+}
+
+// A real parameter whose value reads a parameter kept declared is inlined
+// under a cast to real: the value is converted (IEEE 1800-2017 §6.20.2),
+// and what reads it computes on reals.
+TEST(PassesTransformation_ModuleFlattener, real_reads_kept_parameter)
+{
+    const auto r = flatten_design("module t #(parameter int Q) (output logic y);\n"
+                                  "  localparam real P = Q;\n"
+                                  "  assign y = P / 2 > 3;\n"
+                                  "endmodule\n",
+                                  true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("assign y = real'(Q) / 2 > 3;"), std::string::npos) << r.text;
+}
+
 // An unbased unsized literal compared with a real is self-determined, one
 // bit, then converted (IEEE 1800-2017 §5.7.1, §11.8.2).
 TEST(PassesTransformation_ModuleFlattener, real_compared_with_unbased_unsized)
@@ -811,6 +874,34 @@ TEST(PassesTransformation_ModuleFlattener, real_compared_with_unbased_unsized)
     ASSERT_EQ(r.rc, 0);
     EXPECT_NE(r.text.find("assign y = 5;"), std::string::npos) << r.text;
     EXPECT_NE(r.text.find("assign z = 6;"), std::string::npos) << r.text;
+}
+
+// A real is printed with the fewest digits that read back as the same value,
+// as a legal literal (IEEE 1800-2017 §5.7.2), a large whole number with zeros
+// after them; one that is not finite is given by its bits (§20.5).
+TEST(PassesTransformation_ModuleFlattener, real_printing)
+{
+    const auto r = flatten_design(
+        "module t(input logic [7:0] i, output logic [63:0] o, output logic [63:0] p,\n"
+        "         output logic [63:0] q, output logic [63:0] s, output logic [63:0] u);\n"
+        "  localparam real P = 2.6;\n"
+        "  localparam real Q = 150;\n"
+        "  assign o = $realtobits(P * i);\n"
+        "  assign p = $realtobits(Q * i);\n"
+        "  assign q = $realtobits(1e-20 * i);\n"
+        "  assign s = $realtobits(1e400 * i);\n"
+        "  assign u = $realtobits(123456789012345680000.0 * i);\n"
+        "endmodule\n",
+        true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("$realtobits((2.6 * i))"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("$realtobits((150.0 * i))"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("$realtobits((1e-20 * i))"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("$realtobits((123456789012345680000.0 * i))"), std::string::npos)
+        << r.text;
+    EXPECT_NE(r.text.find("$realtobits(($bitstoreal(64'h7ff0000000000000) * i))"),
+              std::string::npos)
+        << r.text;
 }
 
 // A block of an instance is read at its own path: the label of one that sits

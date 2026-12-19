@@ -82,6 +82,8 @@ private:
 private:
     /// The functions of the module, to evaluate a value that calls one.
     Analysis::Module::FunctionMap m_functions;
+    /// The names declared real in the module: no size cast converts one.
+    std::set<std::string> m_real_names;
     AST::Param::ListPtr m_paramlist;
     AST::ParamArg::ListPtr m_paramlist_inst;
     /// The parameters that stay declared: their type cannot be given to

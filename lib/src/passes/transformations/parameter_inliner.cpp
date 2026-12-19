@@ -30,6 +30,7 @@ int ParameterInliner::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     m_paramlist = Analysis::Module::get_parameter_nodes(node);
     m_functions.clear();
     Analysis::Module::get_function_dictionary(node, m_functions);
+    m_real_names = ParamValue::real_names(node);
     if(!m_paramlist) {
         return 0;
     }
@@ -204,7 +205,7 @@ int ParameterInliner::resolve_paramlist()
             // been spread into it: its value can take the parameter's type.
             // One that cannot stays declared, and a name in the others.
             if(m_declared.count(pa->get_name()) != 0 ||
-               ParamValue::convert(pa, kept_names(), m_functions)) {
+               ParamValue::convert(pa, kept_names(), m_functions, m_real_names)) {
                 m_declared.insert(pa->get_name());
                 continue;
             }

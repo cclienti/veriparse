@@ -3,11 +3,13 @@
 #ifndef VERIPARSE_PASSES_TRANSFORMATIONS_STRUCT_LOWERING
 #define VERIPARSE_PASSES_TRANSFORMATIONS_STRUCT_LOWERING
 
+#include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/AST/nodes.hpp>
 #include <veriparse/passes/transformations/transformation_base.hpp>
 
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -213,6 +215,10 @@ private:
     std::vector<Scope> m_scopes;
     /// The function being lowered, when the type it returns has no members.
     std::string m_plain_function;
+    /// The names declared real in the definition, and its functions: a
+    /// real operand of a size cast this pass writes is rounded or refused.
+    std::set<std::string> m_real_names;
+    Analysis::Module::FunctionMap m_functions;
 };
 
 } // namespace Transformations

@@ -3,6 +3,7 @@
 #include <veriparse/passes/transformations/struct_lowering.hpp>
 
 #include <veriparse/AST/node_cast.hpp>
+#include <veriparse/passes/transformations/param_value.hpp>
 #include <veriparse/passes/analysis/dimensions.hpp>
 #include <veriparse/misc/math.hpp>
 #include <veriparse/logger/logger.hpp>
@@ -69,11 +70,17 @@ int StructLowering::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     switch(node->get_node_type()) {
     case AST::NodeType::Module: {
         const auto &module = AST::cast_to<AST::Module>(node);
+        m_real_names = ParamValue::real_names(node);
+        m_functions.clear();
+        Analysis::Module::get_function_dictionary(node, m_functions);
         return process_definition(module->get_ports(), module->get_items(), node);
     }
 
     case AST::NodeType::Interface: {
         const auto &interface = AST::cast_to<AST::Interface>(node);
+        m_real_names = ParamValue::real_names(node);
+        m_functions.clear();
+        Analysis::Module::get_function_dictionary(node, m_functions);
         return process_definition(interface->get_ports(), interface->get_items(), node);
     }
 
@@ -416,10 +423,15 @@ AST::Node::Ptr StructLowering::apply_default(const AST::Node::Ptr &value, const 
     // substructure" — a nested aggregate takes the default in every one of
     // its own members, not once over its total width.
     if(info.members.empty()) {
+        const AST::Node::Ptr operand =
+            ParamValue::integral_operand(value, m_real_names, m_functions, "'" + path + "'");
+        if(!operand) {
+            return nullptr;
+        }
         const auto &sized =
             std::make_shared<AST::SizeCast>(value->get_filename(), value->get_line());
         sized->set_size(make_const(info.msb - info.lsb + 1, value));
-        sized->set_expr(value->clone());
+        sized->set_expr(operand->clone());
         return AST::to_node(sized);
     }
 
@@ -460,9 +472,14 @@ AST::Node::Ptr StructLowering::lower_member_value(const AST::Node::Ptr &value,
 
     // §10.9: a pattern entry assigns — extended or truncated to the member —
     // whereas a concat element keeps its own width.
+    const AST::Node::Ptr operand =
+        ParamValue::integral_operand(value, m_real_names, m_functions, "'" + path + "'");
+    if(!operand) {
+        return nullptr;
+    }
     const auto &sized = std::make_shared<AST::SizeCast>(value->get_filename(), value->get_line());
     sized->set_size(make_const(info.msb - info.lsb + 1, value));
-    sized->set_expr(value->clone());
+    sized->set_expr(operand->clone());
     return AST::to_node(sized);
 }
 

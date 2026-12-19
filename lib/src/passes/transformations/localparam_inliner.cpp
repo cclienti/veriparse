@@ -28,6 +28,7 @@ int LocalparamInliner::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     }
     m_functions.clear();
     Analysis::Module::get_function_dictionary(node, m_functions);
+    m_real_names = ParamValue::real_names(node);
 
     // The parameters still declared are the kept ones.
     m_parameters.clear();
@@ -95,7 +96,7 @@ int LocalparamInliner::resolve_localparamlist()
             std::set<std::string> kept = m_parameters;
             kept.insert(m_declared.cbegin(), m_declared.cend());
             if(m_declared.count(pa->get_name()) != 0 ||
-               ParamValue::convert(pa, kept, m_functions)) {
+               ParamValue::convert(pa, kept, m_functions, m_real_names)) {
                 m_declared.insert(pa->get_name());
                 continue;
             }

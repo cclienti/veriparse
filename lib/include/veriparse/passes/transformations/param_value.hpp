@@ -75,6 +75,35 @@ AST::Node::Ptr as_real(const AST::Node::Ptr &value);
 AST::Node::Ptr as_integral(const AST::Node::Ptr &value);
 
 /**
+ * The names declared real under @p node: variables, nets, parameters,
+ * the formals of its functions, and the typedefs of a real type, whose
+ * names make real what they declare. Each name is one declaration once
+ * the inner scopes are resolved.
+ */
+std::set<std::string> real_names(const AST::Node::Ptr &node);
+
+/**
+ * True when @p expr is a real expression (IEEE 1800-2017 §11.8.1): a real
+ * literal, a name in @p names, a call that returns a real, a cast to a real
+ * type, or an arithmetic operator or a condition that has one as an
+ * operand.
+ */
+bool is_real_expression(const AST::Node::Ptr &expr, const std::set<std::string> &names,
+                        const Analysis::Module::FunctionMap &functions);
+
+/**
+ * The operand a pass puts under a size cast it writes in place of
+ * @p target: @p expr itself when it is integral, the integer that rounds
+ * it when it is a real constant (§6.12.2). A size cast pads or truncates
+ * an integral value and does not convert a real (§6.24.1).
+ *
+ * @return nullptr, with an error, when @p expr is real and not constant
+ */
+AST::Node::Ptr integral_operand(const AST::Node::Ptr &expr, const std::set<std::string> &names,
+                                const Analysis::Module::FunctionMap &functions,
+                                const std::string &target);
+
+/**
  * What a condition or a logical operator reads of @p value: a real constant
  * is one bit, 0 when it is 0.0 and 1 otherwise (IEEE 1800-2017 §11.4.7,
  * §12.4).
@@ -100,11 +129,15 @@ AST::Node::Ptr as_condition(const AST::Node::Ptr &value);
  * that rounds it (§6.12.2), as no cast is written for it.
  *
  * @param kept the names of the parameters that stay declared in the module
+ * A real value is not cast: a size cast does not convert it (§6.24.1).
+ *
  * @param functions the functions of the module, to evaluate such a call
+ * @param reals the names declared real in the module
  * @return true when the parameter must stay declared and not be inlined
  */
 bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept,
-             const Analysis::Module::FunctionMap &functions = {});
+             const Analysis::Module::FunctionMap &functions = {},
+             const std::set<std::string> &reals = {});
 
 } // namespace ParamValue
 
