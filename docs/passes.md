@@ -346,7 +346,7 @@ Propagates constant values of local variables through a procedural block.
 - Maintains a `StateMap` (variable name → current constant value).
 - A variable holds a value at its declared width and sign (`DeclaredTypes`, ADR-0027 §3); a variable whose type is not known is taken as an integer.
 - Replaces rvalues with their folded constant when the state is known.
-- Handles `if`, `for`, `while`, `repeat` statements. No `case` form is folded.
+- Handles `if`, `for`, `while`, `do … while`, `repeat` statements. No `case` form is folded.
 - Jump-aware (ADR-0005): `break`, `continue` and `return` set an interpreter
   flow state that halts the enclosing sequence, so constants are not
   propagated past a jump.
@@ -539,11 +539,12 @@ explicit synthesizable FSM (ADR-0014). The user-facing reference is
   declared in a task body join its argument list), `FsmLocalTypes` (a size query
   of a local in a type becomes the size of its declared type — ADR-0030 §5), `FsmTaskInliner` (a task call expands to one labelled
   block per call site, formals lowered per kind, cut-spanning static locals
-  hoisted — ADR-0014 §7.4), `FsmLoopLowering` (rolled-loop countdowns).
+  hoisted — ADR-0014 §7.4), `FsmLoopLowering` (rolled-loop countdowns,
+  `do … while` as a `forever` — ADR-0031).
 - Bounded loops arrive unrolled (`LoopUnrolling`); `(* veriparse_no_unroll *)`
   loops get an induced countdown or drive the author's index register, one
   counter per nesting depth. `break`/`continue` are CFG edges;
-  `forever`/`while` form real back-edges.
+  `forever`/`while`/`do … while` form real back-edges.
 - Blocking temporaries (`=` on in-process declarations) materialize as typed
   wires substituted at their uses. A module-level `=` is a decoded output,
   moved to an `always_comb` over the state register (ADR-0014 §6.2).

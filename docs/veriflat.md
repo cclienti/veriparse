@@ -53,8 +53,8 @@ SystemVerilog (IEEE 1800-2017 keywords and constructs); without it the input
 is parsed as Verilog (IEEE 1364-2005). The `--seed` value makes the generated
 unique names reproducible from run to run.
 
-`--max-unroll-iterations` bounds the loops the flattener unrolls: a `for`,
-`while` or `repeat` loop that takes more iterations is left as written and a
+`--max-unroll-iterations` bounds the loops the flattener unrolls: a loop
+that takes more iterations is left as written and a
 warning names it. The bound keeps a loop that never ends from running the
 tool out of memory; raise it for a design that really unrolls a longer loop
 (a 131072-entry memory, say). A loop that comes back to a state it was in
@@ -237,7 +237,8 @@ AST after flattening (unrolled):
 
 The parser and passes support a significant subset of *synthesizable*
 Verilog (IEEE 1364-2005) and SystemVerilog (IEEE 1800-2017): generate
-blocks, `always_ff`/`always_comb`/`always_latch`, `logic` and 2/4-state
+blocks, `always_ff`/`always_comb`/`always_latch`, loops and their jumps,
+`logic` and 2/4-state
 integer types, packages and `import`, interfaces with modports, packed
 structs/unions, enums, typedefs, type parameters, and casts. Design
 decisions and their exact boundaries are recorded per feature in the
