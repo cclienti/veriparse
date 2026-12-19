@@ -5,6 +5,7 @@
   sizing, tests. 2026-12-01, after review: nested and unresolved parameter
   values cast to the parameter's width, comparisons and generate `case`
   items evaluated, `genvar i = '0`, task arguments sized, output ports).
+  Amended 2026-12-19: §6.1, the literal folded outside a comparison.
 - **Date**: 2026-11-30
 - **Scope**: the SystemVerilog parse mode and every tool built on it —
   `verilower`, `veriflat`, `veriobf`, `veridump`. Verilog-1364 has no such
@@ -135,6 +136,34 @@ actual first takes the formal's width (`put('1)` with `input logic [7:0]
 a` reads `8'hff` in the body); when that width is unknown, the formal
 keeps its capture register.
 
+### 6.1 Amended 2026-12-19 — folded where its context is known
+
+The sized evaluator of ADR-0027 types `'0` and `'1` as any other operand:
+one unsigned bit when self-determined, every bit of its context set to
+its value otherwise (§5.7.1). `'0` is 0 in every context and folds
+anywhere a number does. `'1` folds where the width of its context is
+known, an assignment to a declared destination, a cast, a typed parameter,
+or a self-determined operand, and is left as written beside a signal
+and where the destination's width is not known.
+A bare literal is not an expression of the evaluator and stays where it
+is written. In a self-determined position inside an expression, a
+condition, a shift amount or an exponent, it is one bit. `'x` and `'z` are not evaluated.
+
+The reason §7 gave for not folding is gone: `ConstantFolding` no longer
+evaluates every operand self-determined, but replaces an expression by a
+constant only where that constant holds in every context, or else at the
+width of the destination (ADR-0027). `~'0` assigned to 16 bits folds to
+`16'hffff`.
+
+A conditional operator evaluates only the operand it selects
+(§11.4.11). An expression the sized evaluator cannot type goes to the
+older one; there, when the operand selected has no value, the call in
+the other one is not evaluated and the expression is left as written: a
+recursive function such as `x ? 1 + f(x - 1) : 'x` stops at once instead
+of running to the call depth limit. When the operand selected has a
+value, the other one is still evaluated, as the result takes its width
+from it.
+
 ## 7. Consequences
 
 - The 83 FSM goldens whose sources wrote `'0` now hold
@@ -146,7 +175,8 @@ keeps its capture register.
   such as `~'0` to `ConstantFolding`, which evaluates every operand
   self-determined: `~'0` in a 16-bit context would become `1'b1` (the
   same happens today to `~1'b0`). The size casts of Decision 3 are not
-  folded either, and stay in the output.
+  folded either, and stay in the output. *Superseded by §6.1 for `'0`
+  and `'1`: `8'(~'0)` folds to `8'hff`.*
 
 ## 8. Alternatives rejected
 
@@ -172,7 +202,8 @@ keeps its capture register.
   is measured as 1 bit and rejected by the §23.3.3.5 width rule. Whether
   it should connect to each instance is not settled by the clause.
 - A literal nested in the value of an untyped parameter (Decision 3).
-- Folding outside comparisons, and of size casts, as explained in §7.
+- Folding `'x` and `'z` outside comparisons: the evaluator has no
+  unknown value (§6.1). `'1` beside a signal, whose width is not known.
 
 ## 10. Tests
 
@@ -191,3 +222,15 @@ keeps its capture register.
 - `test_flat_param_map_unbased` — a `--sv` `-p` value `'1`.
 - The `verilower`/`veriflat` cosim designs that reset with `'0` build and
   pass again.
+- §6.1: `PassesTransformation_ExpressionWidths.unbased_unsized_operand` —
+  `~'0` and `'1 - 8'd3` at the width of the destination, `'0` beside a
+  signal, `'1` left there, a self-determined operand, a shift amount and
+  an exponent;
+  `PassesTransformation_ExpressionEvaluation.unbased_unsized_unknown_width`
+  — `'1` not folded where the width is not known;
+  `PassesTransformation_FunctionEvaluation.conditional_recursion_unbased_unsized`
+  and `.conditional_recursion_unknown_operand` — a recursion that ends on
+  `'0`, `'1` or `'x`, and on a `?:` with the literal as its condition; `.conditional_unselected_named_type` — a call not
+  selected, of a return type the evaluator does not size, still gives the
+  result its width, and a literal compared with it takes that width; `PassesTransformation_UnbasedUnsized.nested_literal_cast`
+  — the size casts of Decision 3 folded.
