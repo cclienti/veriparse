@@ -14,6 +14,7 @@
 
 #include <sstream>
 #include <string>
+#include <vector>
 
 using namespace Veriparse;
 
@@ -382,4 +383,48 @@ TEST(PassesTransformation_FunctionEvaluation, narrow_local_of_an_inner_block)
                      "  localparam P = f(1);\n"
                      "endmodule\n"),
               "13");
+}
+
+// A local whose width is a size query of an argument or of another local
+// holds no more than that width (IEEE 1800-2017 §20.6.2, §20.7): 37 is 5 in
+// four bits, whichever query gives them.
+TEST(PassesTransformation_FunctionEvaluation, local_sized_by_a_query)
+{
+    ENABLE_LOGGER;
+    const std::vector<std::string> types = {
+        "logic [$bits(P)-1:0] t;",
+        "logic [$size(P)-1:0] t;",
+        "logic [$left(P):$right(P)] t;",
+        "logic [3:0] u; logic [$bits(u)-1:0] t;",
+    };
+    for(const std::string &type : types) {
+        EXPECT_EQ(folded(in_module("  function automatic logic [7:0] f(input logic [3:0] P,\n"
+                                   "                                   input logic [7:0] x);\n"
+                                   "    " +
+                                       type +
+                                       "\n"
+                                       "    t = 37; return x ^ t;\n"
+                                       "  endfunction",
+                                   "f(1, 0)"),
+                         true),
+                  "8'd5")
+            << type;
+    }
+}
+
+// A width that does not evaluate in the function leaves the call as written:
+// the value cannot be held at it.
+TEST(PassesTransformation_FunctionEvaluation, local_of_unknown_width)
+{
+    ENABLE_LOGGER;
+    EXPECT_EQ(folded("module t;\n"
+                     "  logic [3:0] a;\n"
+                     "  function automatic logic [7:0] f(input logic [7:0] x);\n"
+                     "    logic [$bits(a)-1:0] t;\n"
+                     "    t = 37; return x ^ t;\n"
+                     "  endfunction\n"
+                     "  localparam P = f(0);\n"
+                     "endmodule\n",
+                     true),
+              "");
 }

@@ -331,6 +331,41 @@ AST::Node::Ptr cast_to_type(const AST::Node::Ptr &expr, const AST::DataType::Ptr
     return cast_to_width(width_node, expr, is_signed);
 }
 
+AST::Node::Ptr size_query(const AST::SystemCall::Ptr &query, const AST::Declaration::Ptr &local)
+{
+    const AST::DataType::Ptr type = local->get_type();
+    if(query->get_args()->size() != 1 ||
+       (local->get_unpacked_dims() && !local->get_unpacked_dims()->empty())) {
+        return nullptr;
+    }
+    const std::string &name = query->get_syscall();
+    const AST::Dimension::ListPtr dims = type ? type->get_packed_dims() : nullptr;
+    const std::size_t count = dims ? dims->size() : 0;
+    if(name == "bits" || (name == "size" && count <= 1)) {
+        return UnbasedUnsized::width_expression(type, AST::to_node(query));
+    }
+    // The other queries read the bounds of the leftmost dimension (§20.7).
+    if(name != "left" && name != "right") {
+        return nullptr;
+    }
+    if(count == 0) {
+        std::uint64_t width = 0;
+        bool is_signed = false;
+        if(!UnbasedUnsized::type_width(type, width, is_signed) || width == 0) {
+            return nullptr;
+        }
+        return std::make_shared<AST::IntConstN>(
+            10, -1, true, Misc::Math::u64_to_mpz(name == "left" ? width - 1 : 0),
+            query->get_filename(), query->get_line());
+    }
+    if(!dims->front() || !dims->front()->is_node_type(AST::NodeType::RangeDim)) {
+        return nullptr;
+    }
+    const auto &range = AST::cast_to<AST::RangeDim>(dims->front());
+    const AST::Node::Ptr bound = name == "left" ? range->get_left() : range->get_right();
+    return bound ? bound->clone() : nullptr;
+}
+
 } // namespace UnbasedUnsized
 } // namespace Transformations
 } // namespace Passes

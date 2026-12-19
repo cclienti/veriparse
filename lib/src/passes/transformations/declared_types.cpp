@@ -16,6 +16,7 @@ void DeclaredTypes::clear()
 {
     m_types.clear();
     m_ambiguous.clear();
+    m_unknown_width.clear();
 }
 
 void DeclaredTypes::record(const std::string &name, const Type &type)
@@ -59,6 +60,13 @@ void DeclaredTypes::collect(const AST::Node::Ptr &node)
             record(decl->get_name(), type);
         } else {
             exclude(decl->get_name());
+            const AST::DataType::Ptr &declared = decl->get_type();
+            if((node->is_node_category(AST::NodeType::Var) ||
+                node->is_node_category(AST::NodeType::Net)) &&
+               !unpacked && !type.is_real && declared && declared->get_packed_dims() &&
+               !declared->get_packed_dims()->empty()) {
+                m_unknown_width.insert(decl->get_name());
+            }
         }
     } else if(node->is_node_type(AST::NodeType::Genvar)) {
         // A genvar is an integer (IEEE 1800-2017 §27.4).
@@ -88,6 +96,7 @@ void DeclaredTypes::collect(const AST::Node::Ptr &node)
 void DeclaredTypes::set(const std::string &name, const Type &type)
 {
     m_ambiguous.erase(name);
+    m_unknown_width.erase(name);
     m_types[name] = type;
 }
 
@@ -101,6 +110,11 @@ bool DeclaredTypes::is_real(const std::string &name) const
 {
     const auto known = m_types.find(name);
     return known != m_types.end() && known->second.is_real;
+}
+
+bool DeclaredTypes::has_unknown_width(const std::string &name) const
+{
+    return m_unknown_width.count(name) != 0;
 }
 
 AST::Node::Ptr DeclaredTypes::held(const AST::Node::Ptr &value, const Type &type)

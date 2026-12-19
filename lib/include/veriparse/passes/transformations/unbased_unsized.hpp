@@ -55,6 +55,15 @@ bool type_width(const AST::DataType::Ptr &type, std::uint64_t &width, bool &is_s
 AST::Node::Ptr width_expression(const AST::DataType::Ptr &type, const AST::Node::Ptr &where);
 
 /**
+ * What the size query @p query (`$bits`, `$size`, `$left`, `$right`) gives
+ * for the declaration @p local, whose type is fixed where it is declared
+ * (IEEE 1800-2017 §20.6.2, §20.7).
+ *
+ * @return nullptr when it is no such query of a packed type
+ */
+AST::Node::Ptr size_query(const AST::SystemCall::Ptr &query, const AST::Declaration::Ptr &local);
+
+/**
  * The sized literal of @p width bits, every bit set to the value of @p lit:
  * '0 -> W'd0, '1 -> W ones (hex when W is a multiple of 4, binary otherwise;
  * the value -1 when signed), 'x/'z -> W'bx / W'bz (a leading x or z pads to

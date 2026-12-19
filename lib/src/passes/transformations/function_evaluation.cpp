@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -41,6 +42,65 @@ std::string port_name(const AST::Port::Ptr &p)
         return p->get_decl()->get_name();
     }
     return std::string();
+}
+
+using Declarations = std::map<std::string, AST::Declaration::Ptr>;
+
+/// Put in place of a size query of a declaration in @p known (`$bits(P)`)
+/// what it gives: the type of an argument or a local is fixed where it is
+/// declared (IEEE 1800-2017 §20.6.2, §20.7).
+void resolve_queries(const AST::Node::Ptr &node, const AST::Node::Ptr &parent,
+                     const Declarations &known)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::SystemCall)) {
+        const auto &query = AST::cast_to<AST::SystemCall>(node);
+        const auto &args = query->get_args();
+        const AST::Node::Ptr arg = args && args->size() == 1 ? args->front() : nullptr;
+        if(arg && arg->is_node_type(AST::NodeType::Identifier) &&
+           !AST::cast_to<AST::Identifier>(arg)->get_hier() &&
+           !AST::cast_to<AST::Identifier>(arg)->get_scope()) {
+            const auto found = known.find(AST::cast_to<AST::Identifier>(arg)->get_name());
+            const AST::Node::Ptr size =
+                found == known.end() ? nullptr : UnbasedUnsized::size_query(query, found->second);
+            if(size && parent) {
+                parent->replace(node, size);
+                return;
+            }
+        }
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        resolve_queries(child, node, known);
+    }
+}
+
+/// The same in the types of the declarations under @p node, in their order:
+/// a type reads the arguments and the locals declared before it.
+void resolve_declared_queries(const AST::Node::Ptr &node, Declarations &known)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::Var) || node->is_node_category(AST::NodeType::Net)) {
+        const auto &decl = AST::cast_to<AST::Declaration>(node);
+        if(decl->get_type()) {
+            resolve_queries(AST::to_node(decl->get_type()), node, known);
+        }
+        if(decl->get_unpacked_dims()) {
+            for(const auto &dim : *decl->get_unpacked_dims()) {
+                resolve_queries(AST::to_node(dim), node, known);
+            }
+        }
+        known[decl->get_name()] = decl;
+        return;
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        resolve_declared_queries(child, known);
+    }
 }
 
 } // namespace
@@ -247,6 +307,18 @@ AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &functi
         }
     }
 
+    // The sizes the types read of the arguments and the locals.
+    Declarations known;
+    for(const auto &stmt : *main_stmts) {
+        resolve_declared_queries(stmt, known);
+    }
+    if(function_copy->get_return_type()) {
+        resolve_queries(AST::to_node(function_copy->get_return_type()), function_copy, known);
+    }
+    for(const auto &stmt : *fct_stmts) {
+        resolve_declared_queries(stmt, known);
+    }
+
     // Append function statements with grabbed declarations.
     main_stmts->splice(main_stmts->end(), *fct_stmts);
     main_block->set_statements(main_stmts);
@@ -260,7 +332,7 @@ AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &functi
     // The function-name variable has the return type of the function.
     {
         DeclaredTypes::Type type{0, false};
-        const AST::DataType::Ptr &return_type = it_function->second->get_return_type();
+        const AST::DataType::Ptr &return_type = function_copy->get_return_type();
         type.is_real = ParamValue::is_real(return_type);
         if(type.is_real || (UnbasedUnsized::type_width(return_type, type.width, type.is_signed) &&
                             type.width != 0)) {

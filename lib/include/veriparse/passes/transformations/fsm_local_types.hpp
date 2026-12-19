@@ -51,11 +51,6 @@ private:
     int process_dimension(const AST::Node::Ptr &node, const AST::Node::Ptr &parent,
                           const std::string &name);
 
-    /// What @p query gives for the local @p local, nullptr when it is no
-    /// size query of a packed type.
-    static AST::Node::Ptr size_of(const AST::SystemCall::Ptr &query,
-                                  const AST::Declaration::Ptr &local);
-
     /// The local or the argument that @p node reads, nullptr if none.
     AST::Declaration::Ptr local_read(const AST::Node::Ptr &node) const;
 

@@ -148,11 +148,3 @@ Functional
 #. 2026-12-17: [verilower] A static task of an interface or of a package called from processes of
    several modules shares one storage in the source (IEEE 1800-2017 §13.3.1) and not in the lowered
    modules. The check of ADR-0014 §7.4 sees one module at a time.
-
-#. 2026-12-18: [veriflat] A constant call of a function gives a wrong value, with no error, when a
-   local of the function has a width written with ``$bits`` of an argument: in
-   ``function logic [7:0] f(input logic [3:0] P, input logic [7:0] x); logic [$bits(P)-1:0] t;
-   t = 37; return x ^ t; endfunction``, ``f(1, 0)`` is folded to ``8'd37`` where the simulator
-   gives 5: ``t`` is not truncated to its 4 bits (IEEE 1800-2017 §10.7). A width written as a
-   number is right. Found by ``scope_random.py``, seed 2141; older than ADR-0030. To look at in
-   ``function_evaluation.cpp``.
