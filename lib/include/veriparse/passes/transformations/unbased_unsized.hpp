@@ -94,9 +94,18 @@ AST::Node::Ptr sized_to(const AST::UnbasedUnsizedConst::Ptr &lit, const AST::Dat
 int size_param_value(const AST::Param::Ptr &param);
 
 /**
- * @p expr as a value of the integral type @p type: `W'(expr)`, inside
- * `signed'( )` for a signed type (§6.24.1). The width is a number when the
- * packed ranges fold, an expression over them otherwise.
+ * @p expr as a value of an integral type of @p width bits and of the sign
+ * @p is_signed: `W'(expr)` inside `signed'( )` or `unsigned'( )`, since a
+ * size cast keeps the sign of its operand (§6.24.1). The signing cast is
+ * left out for an unsigned type when @p expr is unsigned by its form.
+ */
+AST::Node::Ptr cast_to_width(const AST::Node::Ptr &width, const AST::Node::Ptr &expr,
+                             bool is_signed);
+
+/**
+ * @p expr as a value of the integral type @p type, by cast_to_width. The
+ * width is a number when the packed ranges fold, an expression over them
+ * otherwise.
  *
  * @return nullptr when @p type is not integral or has a non-range dimension
  */

@@ -467,15 +467,8 @@ bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept,
         return false;
     }
     if(is_sv_keyword_type(type) && !is_real_expression(var, reals, functions)) {
-        AST::Node::Ptr cast = UnbasedUnsized::cast_to_type(var, type);
+        const AST::Node::Ptr cast = UnbasedUnsized::cast_to_type(var, type);
         if(cast) {
-            // A size cast keeps the sign of its operand (§6.24.1): an
-            // unsigned type is stated too.
-            if(!is_signed) {
-                cast = std::make_shared<AST::SigningCast>(cast,
-                                                          AST::SigningCast::SigningEnum::UNSIGNED,
-                                                          var->get_filename(), var->get_line());
-            }
             rvalue->set_var(cast);
             return false;
         }
