@@ -461,6 +461,9 @@ std::ostream &operator<<(std::ostream &os, const Node &p)
     case NodeType::WhileStatement:
         os << static_cast<const AST::WhileStatement &>(p);
         break;
+    case NodeType::DoWhileStatement:
+        os << static_cast<const AST::DoWhileStatement &>(p);
+        break;
     case NodeType::CaseStatement:
         os << static_cast<const AST::CaseStatement &>(p);
         break;

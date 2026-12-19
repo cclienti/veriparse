@@ -1030,3 +1030,32 @@ TEST(PassesTransformation_ModuleFlattener, assert_empty_else)
         << r.text;
     EXPECT_NE(r.text.find("assert(u_a != u_b);"), std::string::npos) << r.text;
 }
+
+// A do-while that does not fold is written back: a single statement on a
+// line of its own, a block with the test on its `end` line, and the null
+// statement, which is no empty loop to remove — it runs its test.
+TEST(PassesTransformation_ModuleFlattener, do_while_written_back)
+{
+    const auto r = flatten_design("module t(input logic clk, input logic [7:0] a,\n"
+                                  "         output logic [7:0] y, output logic z);\n"
+                                  "  always_ff @(posedge clk) begin\n"
+                                  "    logic [7:0] i;\n"
+                                  "    i = a;\n"
+                                  "    do i = i - 8'd1; while (i > 8'd3);\n"
+                                  "    do begin i = i + 8'd2; end while (i < a);\n"
+                                  "    y <= i;\n"
+                                  "  end\n"
+                                  "  always_comb begin\n"
+                                  "    z = a[0];\n"
+                                  "    do ; while (a[1]);\n"
+                                  "  end\n"
+                                  "endmodule\n",
+                                  true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("    do\n      i = i - 8'd1;\n    while(i>8'd3);\n"), std::string::npos)
+        << r.text;
+    EXPECT_NE(r.text.find("    do begin\n      i = i + 8'd2;\n    end while(i<a);\n"),
+              std::string::npos)
+        << r.text;
+    EXPECT_NE(r.text.find("    do; while(a[1]);\n"), std::string::npos) << r.text;
+}

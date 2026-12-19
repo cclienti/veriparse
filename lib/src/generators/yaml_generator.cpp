@@ -4328,6 +4328,28 @@ YAML::Node YAMLGenerator::render_whilestatement(const AST::WhileStatement::Ptr n
     return node_whilestatement;
 }
 
+YAML::Node YAMLGenerator::render_dowhilestatement(const AST::DoWhileStatement::Ptr node) const
+{
+    YAML::Node node_dowhilestatement;
+    YAML::Node content;
+
+    if(node) {
+        if(node->get_node_type() != AST::NodeType::DoWhileStatement) {
+            return render(AST::cast_to<AST::Node>(node));
+        }
+
+        content["filename"] = node->get_filename();
+        content["line"] = node->get_line();
+
+        content["statement"] = render(node->get_statement());
+
+        content["cond"] = render(node->get_cond());
+    }
+
+    node_dowhilestatement["DoWhileStatement"] = content;
+    return node_dowhilestatement;
+}
+
 YAML::Node YAMLGenerator::render_casestatement(const AST::CaseStatement::Ptr node) const
 {
     YAML::Node node_casestatement;

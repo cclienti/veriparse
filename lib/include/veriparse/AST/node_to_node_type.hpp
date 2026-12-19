@@ -191,6 +191,10 @@ template <> constexpr NodeType get_node_type<RepeatStatement>()
 }
 template <> constexpr NodeType get_node_type<ForStatement>() { return NodeType::ForStatement; }
 template <> constexpr NodeType get_node_type<WhileStatement>() { return NodeType::WhileStatement; }
+template <> constexpr NodeType get_node_type<DoWhileStatement>()
+{
+    return NodeType::DoWhileStatement;
+}
 template <> constexpr NodeType get_node_type<CaseStatement>() { return NodeType::CaseStatement; }
 template <> constexpr NodeType get_node_type<CasexStatement>() { return NodeType::CasexStatement; }
 template <> constexpr NodeType get_node_type<CasezStatement>() { return NodeType::CasezStatement; }

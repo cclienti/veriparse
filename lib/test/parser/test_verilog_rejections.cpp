@@ -272,6 +272,32 @@ TEST(VerilogParserRejection, sv_end_label_without_name)
                        "the end label 'b' closes a block that has no name");
 }
 
+// IEEE 1800-2017 A.6.8: `do statement_or_null while ( expression ) ;`, in a
+// process as in a subroutine body, the null statement included. `do` is not
+// an IEEE 1364-2005 keyword: a Verilog source may name a signal so.
+TEST(VerilogParserRejection, sv_do_while_accepted)
+{
+    EXPECT_EQ(parse_sv("module t(input clk, input a, output reg y);\n"
+                       "  function automatic int f(input int n);\n"
+                       "    int k = 0;\n"
+                       "    do k++; while (k < n);\n"
+                       "    return k;\n"
+                       "  endfunction\n"
+                       "  task automatic w;\n"
+                       "    do @(posedge clk); while (!a);\n"
+                       "  endtask\n"
+                       "  always @(posedge clk) begin\n"
+                       "    do begin y = !y; if (a) continue; end while (y);\n"
+                       "    do ; while (0);\n"
+                       "  end\n"
+                       "endmodule\n"),
+              0);
+    EXPECT_EQ(parse_verilog("module t(input do, output y);\n"
+                            "  assign y = do;\n"
+                            "endmodule\n"),
+              0);
+}
+
 TEST(VerilogParserRejection, verilog_end_label)
 {
     EXPECT_PARSE_FATAL(parse_verilog("module t;\n  task a;\n  endtask : a\nendmodule\n"),

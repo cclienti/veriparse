@@ -505,6 +505,9 @@ AST::Node::Ptr YAMLImporter::convert(const YAML::Node node) const
         if(node["WhileStatement"]) {
             return convert_whilestatement(node["WhileStatement"]);
         }
+        if(node["DoWhileStatement"]) {
+            return convert_dowhilestatement(node["DoWhileStatement"]);
+        }
         if(node["CaseStatement"]) {
             return convert_casestatement(node["CaseStatement"]);
         }
@@ -11166,6 +11169,58 @@ AST::Node::Ptr YAMLImporter::convert_whilestatement(const YAML::Node node) const
 
     // Return the result
     return AST::cast_to<AST::WhileStatement>(result);
+}
+
+AST::Node::Ptr YAMLImporter::convert_dowhilestatement(const YAML::Node node) const
+{
+    AST::DoWhileStatement::Ptr result;
+    if(node.IsMap()) {
+        if(node["filename"]) {
+            if(node["filename"].IsScalar()) {
+                if(!result) {
+                    result = std::make_shared<AST::DoWhileStatement>();
+                }
+                result->set_filename(node["filename"].as<std::string>());
+            }
+        }
+        if(node["line"]) {
+            if(node["line"].IsScalar()) {
+                if(!result) {
+                    result = std::make_shared<AST::DoWhileStatement>();
+                }
+                result->set_line(node["line"].as<int>());
+            }
+        }
+
+        // Manage Child statement
+        if(node["statement"]) {
+            const YAML::Node node_statement = node["statement"];
+            // Set the child
+            AST::Node::Ptr child = convert(node_statement);
+            if(child) {
+                if(!result) {
+                    result = std::make_shared<AST::DoWhileStatement>();
+                }
+                result->set_statement(child);
+            }
+        }
+
+        // Manage Child cond
+        if(node["cond"]) {
+            const YAML::Node node_cond = node["cond"];
+            // Set the child
+            AST::Node::Ptr child = convert(node_cond);
+            if(child) {
+                if(!result) {
+                    result = std::make_shared<AST::DoWhileStatement>();
+                }
+                result->set_cond(child);
+            }
+        }
+    }
+
+    // Return the result
+    return AST::cast_to<AST::DoWhileStatement>(result);
 }
 
 AST::Node::Ptr YAMLImporter::convert_casestatement(const YAML::Node node) const

@@ -167,6 +167,7 @@ class YAMLGenerator : public GeneratorBase<YAML::Node>
     virtual YAML::Node render_repeatstatement(const AST::RepeatStatement::Ptr node) const;
     virtual YAML::Node render_forstatement(const AST::ForStatement::Ptr node) const;
     virtual YAML::Node render_whilestatement(const AST::WhileStatement::Ptr node) const;
+    virtual YAML::Node render_dowhilestatement(const AST::DoWhileStatement::Ptr node) const;
     virtual YAML::Node render_casestatement(const AST::CaseStatement::Ptr node) const;
     virtual YAML::Node render_casexstatement(const AST::CasexStatement::Ptr node) const;
     virtual YAML::Node render_casezstatement(const AST::CasezStatement::Ptr node) const;

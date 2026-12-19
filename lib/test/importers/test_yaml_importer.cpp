@@ -3549,6 +3549,27 @@ TEST(YAMLImporter, WhileStatement)
     ASSERT_TRUE(yaml["WhileStatement"]["statement"]);
 }
 
+TEST(YAMLImporter, DoWhileStatement)
+{
+    Logger::remove_all_sinks();
+    Logger::add_text_sink("YAMLImporter.DoWhileStatement.log");
+    Logger::add_stderr_sink();
+    std::string str("DoWhileStatement:\n"
+                    "  filename: dowhilestatement.v\n"
+                    "  line: 16\n"
+                    "  statement:\n"
+                    "  cond:\n");
+
+    AST::Node::Ptr ast = Importers::YAMLImporter().import(str);
+    YAML::Node yaml = Generators::YAMLGenerator().render(ast);
+
+    ASSERT_TRUE(yaml["DoWhileStatement"]);
+    ASSERT_TRUE(yaml["DoWhileStatement"]["filename"].as<std::string>() == "dowhilestatement.v");
+    ASSERT_TRUE(yaml["DoWhileStatement"]["line"].as<int>() == 16);
+    ASSERT_TRUE(yaml["DoWhileStatement"]["statement"]);
+    ASSERT_TRUE(yaml["DoWhileStatement"]["cond"]);
+}
+
 TEST(YAMLImporter, CaseStatement)
 {
     Logger::remove_all_sinks();

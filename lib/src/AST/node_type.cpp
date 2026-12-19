@@ -313,6 +313,8 @@ const char *NodeTypeToString(NodeType node_type)
         return "ForStatement";
     case NodeType::WhileStatement:
         return "WhileStatement";
+    case NodeType::DoWhileStatement:
+        return "DoWhileStatement";
     case NodeType::CaseStatement:
         return "CaseStatement";
     case NodeType::CasexStatement:
