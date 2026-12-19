@@ -2,6 +2,7 @@
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/transformations/module_flattener.hpp>
 #include <veriparse/passes/transformations/resolve_module.hpp>
+#include <veriparse/passes/transformations/path_rules.hpp>
 #include <veriparse/passes/transformations/annotate_declaration.hpp>
 #include <veriparse/passes/transformations/annotate_scope.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
@@ -123,15 +124,9 @@ public:
      */
     void set_locals(const ScopeResolution::Renamed &locals) { m_locals = locals; }
 
-    /**
-     * @return the label the module has for the generate block at @p path,
-     * written @p label; empty when two blocks have that path.
-     */
-    std::string block_label(const std::string &path, const std::string &label) const
-    {
-        const auto block = m_locals.find(path);
-        return block == m_locals.end() ? label : block->second.label;
-    }
+    /// @return the label the module has for the generate block at @p path;
+    /// empty when two blocks have that path.
+    std::string block_label(const std::string &path) const { return m_locals.at(path).label; }
 
     /// The variables and the nets of the instance's module, by the name the
     /// module gives them.
@@ -140,24 +135,11 @@ public:
         m_variables.insert(names.begin(), names.end());
     }
 
-    bool is_variable(const std::string &name) const { return m_variables.count(name) != 0; }
-
-    /// Whether the module has a block or a subroutine at @p path.
-    bool has_block(const std::string &path) const { return m_locals.count(path) != 0; }
-
-    /// Whether @p path names what is declared in a generate block without a
-    /// name, which no path reaches.
-    bool is_hidden(const std::string &path) const
+    /// The verdict for the label @p name that ends @p path, the labels after
+    /// the instance so far.
+    PathVerdict judge(const std::string &path, bool declared, const std::string &name) const
     {
-        const auto block = m_locals.find(path);
-        return block != m_locals.end() && block->second.hidden;
-    }
-
-    /// Whether @p path names a block of a process or a subroutine.
-    bool is_procedural(const std::string &path) const
-    {
-        const auto block = m_locals.find(path);
-        return block != m_locals.end() && block->second.procedural;
+        return judge_instance_label(m_locals, path, declared, m_variables.count(name) != 0);
     }
 
     /**
@@ -1163,70 +1145,39 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
                     << "hierarchical reference '" << written << "': instance '" << inst_name
                     << "' has more than one '" << name << "' on that path; it cannot be resolved";
             };
-            // A path goes through generate blocks and instances only.
-            const auto refuse_procedural = [&]() {
-                if(!inst->is_procedural(path)) {
-                    return false;
-                }
-                LOG_ERROR_N(identifier)
-                    << "hierarchical reference '" << written << "' goes into a block of a "
-                    << "process or into a subroutine of instance '" << inst_name
-                    << "', which is not supported: declare what it reads in the module or in "
-                    << "a generate block";
-                return true;
-            };
             bool outside = false;
             auto labelit = std::next(labellist->begin(), first + consumed);
             for(; labelit != labellist->end() && !outside; ++labelit) {
                 const AST::HierLabel::Ptr &label = *labelit;
                 const std::string source = label->get_name();
                 path += source + ".";
-                if(inst->is_hidden(path)) {
-                    LOG_ERROR_N(identifier)
-                        << "hierarchical reference '" << written << "': '" << source
-                        << "' is declared in a generate block without a name of instance '"
-                        << inst_name << "', and nothing outside that block can name it (IEEE "
-                        << "1800-2017 §27.6): give the generate block a name";
+                // What the label is, by the rule the paths follow: a block
+                // of the instance at that path, a declaration of it, or a
+                // refusal.
+                const auto decl = names.find(source);
+                const PathVerdict verdict = inst->judge(path, decl != names.end(), source);
+                if(is_refused(verdict)) {
+                    LOG_ERROR_N(identifier) << path_error(verdict, written, source, inst_name);
                     return 1;
                 }
-                if(refuse_procedural()) {
-                    return 1;
+                if(verdict == PathVerdict::instance_declaration) {
+                    label->set_name(decl->second);
+                    kept->push_back(label);
+                    outside = true;
+                    continue;
                 }
-                const std::string given = inst->block_label(path, source);
+                // A generate block: where it is now.
+                const std::string given = inst->block_label(path);
                 if(given.empty()) {
                     log_ambiguous(source);
                     return 1;
                 }
                 label->set_name(given);
-                const auto decl = names.find(given);
-                // A block is read at its own path only: one that sits deeper
-                // in the instance does not answer to its label alone.
-                if(!inst->has_block(path) && decl == names.end()) {
-                    LOG_ERROR_N(identifier)
-                        << "hierarchical reference '" << written << "': instance '" << inst_name
-                        << "' declares no '" << source << "'"
-                        << (path == source + "." ? "" : " on that path");
-                    return 1;
-                }
                 const auto block = scopes.find(given);
                 if(block != scopes.end()) {
                     label->set_name(block->second);
                     kept->push_back(label);
                     dissolved.clear();
-                } else if(decl != names.end()) {
-                    // What follows a variable is a member of it, and the
-                    // structures of the instance are vectors by now.
-                    if(inst->is_variable(source)) {
-                        LOG_ERROR_N(identifier)
-                            << "hierarchical reference '" << written << "' reads a member of '"
-                            << source << "' of instance '" << inst_name
-                            << "', which is not supported: read the whole of '" << source
-                            << "', or the member in the module that declares it";
-                        return 1;
-                    }
-                    label->set_name(decl->second);
-                    kept->push_back(label);
-                    outside = true;
                 } else if(label->get_loop()) {
                     LOG_ERROR_N(identifier)
                         << "hierarchical reference '" << written << "' goes through '"
@@ -1243,8 +1194,7 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
                     dissolved = label->get_name();
                 } else {
                     LOG_ERROR_N(identifier)
-                        << "hierarchical reference '" << written << "': instance '" << inst_name
-                        << "' declares no '" << source << "'";
+                        << path_error(PathVerdict::instance_unknown, written, source, inst_name);
                     return 1;
                 }
             }

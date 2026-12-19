@@ -127,6 +127,13 @@ error:
 - from another module into a block of a process or into a subroutine
   (`u.blk.t`, `u.put.v`).
 
+In the code the rule is stated once, in `path_rules.hpp`: a verdict for each
+form of path, read or refused, with the error of each refusal.
+`ScopeResolution` gives the verdict of a path written in the module it
+resolves, `ModuleFlattener` that of each label after an instance, from the
+record of that instance's module. `test_path_rules.cpp` holds one row for
+each form, and fails for a verdict that has none.
+
 §23.6 allows all of them. This is a departure from the standard, on what the
 tools read: Vivado 2026.2 synthesizes the one-label form and refuses each of
 the others ("cannot resolve hierarchical name"), and Verilator 5.054 does
