@@ -753,6 +753,22 @@ TEST(PassesTransformation_ModuleFlattener, typedef_return_width)
     EXPECT_NE(r.text.find("$bits({8'd3,1'b0})"), std::string::npos) << r.text;
 }
 
+// An unbased unsized literal compared with a real is self-determined, one
+// bit, then converted (IEEE 1800-2017 §5.7.1, §11.8.2).
+TEST(PassesTransformation_ModuleFlattener, real_compared_with_unbased_unsized)
+{
+    const auto r = flatten_design("module t(output logic [7:0] y, output logic [7:0] z);\n"
+                                  "  localparam real R = 1.0;\n"
+                                  "  localparam real S = 2.0;\n"
+                                  "  assign y = (R == '1) ? 5 : 6;\n"
+                                  "  assign z = (S == '1) ? 5 : 6;\n"
+                                  "endmodule\n",
+                                  true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("assign y = 5;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign z = 6;"), std::string::npos) << r.text;
+}
+
 // A block of an instance is read at its own path: the label of one that sits
 // in a generate block does not name it from the instance.
 TEST(PassesTransformation_ModuleFlattener, hier_err_skipped_label)

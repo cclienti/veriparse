@@ -82,10 +82,6 @@ template <> struct clog2<double> : public unary_operator<double>
 {
     double operator()(const double x) const override;
 };
-template <> struct clog2<AST::FloatConst::Ptr> : public unary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(const AST::FloatConst::Ptr x) const override;
-};
 template <> struct clog2<AST::IntConstN::Ptr> : public unary_operator<AST::IntConstN::Ptr>
 {
     AST::IntConstN::Ptr operator()(const AST::IntConstN::Ptr x) const override;
@@ -98,10 +94,6 @@ template <class T> struct uplus : public unary_operator<T>
 {
     T operator()(const T x) const { return x; }
 };
-template <> struct uplus<AST::FloatConst::Ptr> : public unary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(const AST::FloatConst::Ptr x) const override;
-};
 template <> struct uplus<AST::IntConstN::Ptr> : public unary_operator<AST::IntConstN::Ptr>
 {
     AST::IntConstN::Ptr operator()(const AST::IntConstN::Ptr x) const override;
@@ -113,10 +105,6 @@ template <> struct uplus<AST::IntConstN::Ptr> : public unary_operator<AST::IntCo
 template <class T> struct uminus : public unary_operator<T>
 {
     T operator()(const T x) const { return -x; }
-};
-template <> struct uminus<AST::FloatConst::Ptr> : public unary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(const AST::FloatConst::Ptr x) const override;
 };
 template <> struct uminus<AST::IntConstN::Ptr> : public unary_operator<AST::IntConstN::Ptr>
 {
@@ -317,10 +305,6 @@ template <> struct power<double> : public binary_operator<double>
 {
     double operator()(double x, double y) const override;
 };
-template <> struct power<AST::FloatConst::Ptr> : public binary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(AST::FloatConst::Ptr x, AST::FloatConst::Ptr y) const override;
-};
 template <> struct power<AST::IntConstN::Ptr> : public binary_operator<AST::IntConstN::Ptr>
 {
     AST::IntConstN::Ptr operator()(AST::IntConstN::Ptr x, AST::IntConstN::Ptr y) const override;
@@ -333,10 +317,6 @@ template <class T> struct times : public binary_operator<T>
 {
     T operator()(const T x, const T y) const { return x * y; }
 };
-template <> struct times<AST::FloatConst::Ptr> : public binary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(AST::FloatConst::Ptr x, AST::FloatConst::Ptr y) const override;
-};
 template <> struct times<AST::IntConstN::Ptr> : public binary_operator<AST::IntConstN::Ptr>
 {
     AST::IntConstN::Ptr operator()(AST::IntConstN::Ptr x, AST::IntConstN::Ptr y) const override;
@@ -348,10 +328,6 @@ template <> struct times<AST::IntConstN::Ptr> : public binary_operator<AST::IntC
 template <class T> struct divide : public binary_operator<T>
 {
     T operator()(const T x, const T y) const { return x / y; }
-};
-template <> struct divide<AST::FloatConst::Ptr> : public binary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(AST::FloatConst::Ptr x, AST::FloatConst::Ptr y) const override;
 };
 template <> struct divide<AST::IntConstN::Ptr> : public binary_operator<AST::IntConstN::Ptr>
 {
@@ -369,10 +345,6 @@ template <> struct mod<double> : public binary_operator<double>
 {
     double operator()(double x, double y) const override;
 };
-template <> struct mod<AST::FloatConst::Ptr> : public binary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(AST::FloatConst::Ptr x, AST::FloatConst::Ptr y) const override;
-};
 template <> struct mod<AST::IntConstN::Ptr> : public binary_operator<AST::IntConstN::Ptr>
 {
     AST::IntConstN::Ptr operator()(AST::IntConstN::Ptr x, AST::IntConstN::Ptr y) const override;
@@ -385,10 +357,6 @@ template <class T> struct plus : public binary_operator<T>
 {
     T operator()(const T x, const T y) const { return x + y; }
 };
-template <> struct plus<AST::FloatConst::Ptr> : public binary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(AST::FloatConst::Ptr x, AST::FloatConst::Ptr y) const override;
-};
 template <> struct plus<AST::IntConstN::Ptr> : public binary_operator<AST::IntConstN::Ptr>
 {
     AST::IntConstN::Ptr operator()(AST::IntConstN::Ptr x, AST::IntConstN::Ptr y) const override;
@@ -400,10 +368,6 @@ template <> struct plus<AST::IntConstN::Ptr> : public binary_operator<AST::IntCo
 template <class T> struct minus : public binary_operator<T>
 {
     T operator()(const T x, const T y) const { return x - y; }
-};
-template <> struct minus<AST::FloatConst::Ptr> : public binary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(AST::FloatConst::Ptr x, AST::FloatConst::Ptr y) const override;
 };
 template <> struct minus<AST::IntConstN::Ptr> : public binary_operator<AST::IntConstN::Ptr>
 {
@@ -470,10 +434,6 @@ template <class T> struct less_than : public binary_operator<T>
 {
     T operator()(const T x, const T y) const { return x < y ? 1 : 0; }
 };
-template <> struct less_than<AST::FloatConst::Ptr> : public binary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(AST::FloatConst::Ptr x, AST::FloatConst::Ptr y) const override;
-};
 template <> struct less_than<AST::IntConstN::Ptr> : public binary_operator<AST::IntConstN::Ptr>
 {
     AST::IntConstN::Ptr operator()(AST::IntConstN::Ptr x, AST::IntConstN::Ptr y) const override;
@@ -485,10 +445,6 @@ template <> struct less_than<AST::IntConstN::Ptr> : public binary_operator<AST::
 template <class T> struct greater_than : public binary_operator<T>
 {
     T operator()(const T x, const T y) const { return x > y ? 1 : 0; }
-};
-template <> struct greater_than<AST::FloatConst::Ptr> : public binary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(AST::FloatConst::Ptr x, AST::FloatConst::Ptr y) const override;
 };
 template <> struct greater_than<AST::IntConstN::Ptr> : public binary_operator<AST::IntConstN::Ptr>
 {
@@ -502,10 +458,6 @@ template <class T> struct less_equal : public binary_operator<T>
 {
     T operator()(const T x, const T y) const { return x <= y ? 1 : 0; }
 };
-template <> struct less_equal<AST::FloatConst::Ptr> : public binary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(AST::FloatConst::Ptr x, AST::FloatConst::Ptr y) const override;
-};
 template <> struct less_equal<AST::IntConstN::Ptr> : public binary_operator<AST::IntConstN::Ptr>
 {
     AST::IntConstN::Ptr operator()(AST::IntConstN::Ptr x, AST::IntConstN::Ptr y) const override;
@@ -517,11 +469,6 @@ template <> struct less_equal<AST::IntConstN::Ptr> : public binary_operator<AST:
 template <class T> struct greater_equal : public binary_operator<T>
 {
     T operator()(const T x, const T y) const { return x >= y ? 1 : 0; }
-};
-template <>
-struct greater_equal<AST::FloatConst::Ptr> : public binary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(AST::FloatConst::Ptr x, AST::FloatConst::Ptr y) const override;
 };
 template <> struct greater_equal<AST::IntConstN::Ptr> : public binary_operator<AST::IntConstN::Ptr>
 {
@@ -539,11 +486,6 @@ template <> struct equal<AST::IntConstN::Ptr> : public binary_operator<AST::IntC
 {
     AST::IntConstN::Ptr operator()(AST::IntConstN::Ptr x, AST::IntConstN::Ptr y) const override;
 };
-template <> struct equal<AST::FloatConst::Ptr> : public binary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(AST::FloatConst::Ptr x, AST::FloatConst::Ptr y) const override;
-};
-
 /**
  * Binary not equal operator x!=y
  */
@@ -555,11 +497,6 @@ template <> struct not_equal<AST::IntConstN::Ptr> : public binary_operator<AST::
 {
     AST::IntConstN::Ptr operator()(AST::IntConstN::Ptr x, AST::IntConstN::Ptr y) const override;
 };
-template <> struct not_equal<AST::FloatConst::Ptr> : public binary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(AST::FloatConst::Ptr x, AST::FloatConst::Ptr y) const override;
-};
-
 /**
  * Binary case equal operator x===y
  */
@@ -661,11 +598,6 @@ template <> struct logical_and<AST::IntConstN::Ptr> : public binary_operator<AST
 {
     AST::IntConstN::Ptr operator()(AST::IntConstN::Ptr x, AST::IntConstN::Ptr y) const override;
 };
-template <> struct logical_and<AST::FloatConst::Ptr> : public binary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(AST::FloatConst::Ptr x, AST::FloatConst::Ptr y) const override;
-};
-
 /**
  * Binary logical and operator x||y
  */
@@ -677,11 +609,6 @@ template <> struct logical_or<AST::IntConstN::Ptr> : public binary_operator<AST:
 {
     AST::IntConstN::Ptr operator()(AST::IntConstN::Ptr x, AST::IntConstN::Ptr y) const override;
 };
-template <> struct logical_or<AST::FloatConst::Ptr> : public binary_operator<AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(AST::FloatConst::Ptr x, AST::FloatConst::Ptr y) const override;
-};
-
 /**
  * Ternary operator
  */
@@ -694,32 +621,11 @@ template <> struct ternary<AST::IntConstN::Ptr, AST::Node::Ptr>
     AST::Node::Ptr operator()(const AST::IntConstN::Ptr x, const AST::Node::Ptr y,
                               const AST::Node::Ptr z) const;
 };
-template <> struct ternary<AST::FloatConst::Ptr, AST::Node::Ptr>
-{
-    AST::Node::Ptr operator()(const AST::FloatConst::Ptr x, const AST::Node::Ptr y,
-                              const AST::Node::Ptr z) const;
-};
 template <> struct ternary<AST::IntConstN::Ptr, AST::IntConstN::Ptr>
 {
     AST::IntConstN::Ptr operator()(const AST::IntConstN::Ptr x, const AST::IntConstN::Ptr y,
                                    const AST::IntConstN::Ptr z) const;
 };
-template <> struct ternary<AST::IntConstN::Ptr, AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(const AST::IntConstN::Ptr x, const AST::FloatConst::Ptr y,
-                                    const AST::FloatConst::Ptr z) const;
-};
-template <> struct ternary<AST::FloatConst::Ptr, AST::IntConstN::Ptr>
-{
-    AST::IntConstN::Ptr operator()(const AST::FloatConst::Ptr x, const AST::IntConstN::Ptr y,
-                                   const AST::IntConstN::Ptr z) const;
-};
-template <> struct ternary<AST::FloatConst::Ptr, AST::FloatConst::Ptr>
-{
-    AST::FloatConst::Ptr operator()(const AST::FloatConst::Ptr x, const AST::FloatConst::Ptr y,
-                                    const AST::FloatConst::Ptr z) const;
-};
-
 /**
  * Partselect (bits read)
  *

@@ -217,16 +217,106 @@ bool has_call(const AST::Node::Ptr &node)
 // operators are used.
 constexpr std::uint64_t max_width = 1U << 20;
 
+// An operator that takes a real operand (IEEE 1800-2017 §11.3.1, Table
+// 11-1); a comparison and a logical operator do too, and give one bit.
+bool takes_reals(AST::NodeType type)
+{
+    switch(type) {
+    case AST::NodeType::Plus:
+    case AST::NodeType::Minus:
+    case AST::NodeType::Times:
+    case AST::NodeType::Divide:
+    case AST::NodeType::Power:
+    case AST::NodeType::Uplus:
+    case AST::NodeType::Uminus:
+    case AST::NodeType::Cond:
+    case AST::NodeType::LessThan:
+    case AST::NodeType::GreaterThan:
+    case AST::NodeType::LessEq:
+    case AST::NodeType::GreaterEq:
+    case AST::NodeType::Eq:
+    case AST::NodeType::NotEq:
+    case AST::NodeType::Land:
+    case AST::NodeType::Lor:
+    case AST::NodeType::Ulnot:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// The operator as it is written, for a message.
+std::string written(AST::NodeType type)
+{
+    switch(type) {
+    case AST::NodeType::Mod:
+        return "operator '%'";
+    case AST::NodeType::And:
+        return "operator '&'";
+    case AST::NodeType::Or:
+        return "operator '|'";
+    case AST::NodeType::Xor:
+        return "operator '^'";
+    case AST::NodeType::Xnor:
+        return "operator '~^'";
+    case AST::NodeType::Unot:
+        return "operator '~'";
+    case AST::NodeType::Sll:
+        return "operator '<<'";
+    case AST::NodeType::Srl:
+        return "operator '>>'";
+    case AST::NodeType::Sra:
+        return "operator '>>>'";
+    case AST::NodeType::Eql:
+        return "operator '==='";
+    case AST::NodeType::NotEql:
+        return "operator '!=='";
+    case AST::NodeType::Uand:
+        return "reduction operator '&'";
+    case AST::NodeType::Unand:
+        return "reduction operator '~&'";
+    case AST::NodeType::Uor:
+        return "reduction operator '|'";
+    case AST::NodeType::Unor:
+        return "reduction operator '~|'";
+    case AST::NodeType::Uxor:
+        return "reduction operator '^'";
+    case AST::NodeType::Uxnor:
+        return "reduction operator '~^'";
+    default:
+        return std::string("operator '") + AST::NodeTypeToString(type) + "'";
+    }
+}
+
+// Log that @p operation is given a real operand it does not take, at
+// @p where, and throw.
+[[noreturn]] void throw_refused(AST::NodeType operation, const AST::Node::Ptr &where)
+{
+    LOG_ERROR_N(where) << "the " << written(operation)
+                       << " does not take a real operand (IEEE 1800-2017 §11.3.1, Table 11-1)";
+    throw IllegalExpression("an operator that does not take a real is given one");
+}
+
 } // namespace
 
+void ExpressionEvaluation::refuse_real(const AST::Node::Ptr &node)
+{
+    throw_refused(node->get_node_type(), node);
+}
+
 /**
- * A constant integer expression, evaluated as IEEE 1800-2017 §11.6 and
- * §11.8 define it: the width and the sign of the expression are found from
- * its operands, then given to them, and each operator works at that width.
+ * A constant expression, evaluated as IEEE 1800-2017 §11.6 and §11.8 define
+ * it: the type of the expression is found from its operands, then given to
+ * them, and each operator works at that type.
  *
- * An unsized number is an operand of the width of an integer, 32 bits
- * (§5.7.1, Table 11-21): signed when it is a plain decimal number or
- * carries the `s` designator, unsigned otherwise.
+ * An integral type is a width and a sign. An unsized number is an operand
+ * of the width of an integer, 32 bits (§5.7.1, Table 11-21): signed when it
+ * is a plain decimal number or carries the `s` designator, unsigned
+ * otherwise.
+ *
+ * An operator with a real operand is real when it takes reals (§11.3.1);
+ * any other is an error. An integral operand of it is evaluated at its own
+ * type, then converted (§11.8.2), so `4'd15 + 4'd1 + 1.5` is 1.5.
  */
 class SizedExpression
 {
@@ -235,6 +325,8 @@ public:
     {
         std::uint64_t width = 0;
         bool is_signed = false;
+        /// The type real: no width, no sign.
+        bool is_real = false;
     };
 
     struct Value
@@ -273,28 +365,32 @@ public:
             if(!type_of(op->get_left(), left) || !type_of(op->get_right(), right)) {
                 return false;
             }
-            type.width = std::max(left.width, right.width);
-            type.is_signed = left.is_signed && right.is_signed;
-            return true;
+            return combine(node, left, right, type);
         }
         if(is_shift_or_power(kind)) {
             const auto &op = AST::cast_to<AST::Operator>(node);
-            return type_of(op->get_left(), type) && operand(op->get_right()) != nullptr;
+            const AST::Node::Ptr amount = operand(op->get_right());
+            return type_of(op->get_left(), type) && amount && shifted(node, amount, type);
         }
         if(is_context_unary(kind)) {
-            return type_of(AST::cast_to<AST::UnaryOperator>(node)->get_right(), type);
+            if(!type_of(AST::cast_to<AST::UnaryOperator>(node)->get_right(), type)) {
+                return false;
+            }
+            if(type.is_real && !takes_reals(kind)) {
+                ExpressionEvaluation::refuse_real(node);
+            }
+            return true;
         }
         if(kind == AST::NodeType::Cond) {
             const auto &cond = AST::cast_to<AST::Cond>(node);
-            const AST::IntConstN::Ptr selector = operand(cond->get_cond());
-            if(!selector) {
+            bool first = false;
+            if(!truth(cond->get_cond(), first)) {
                 return false;
             }
             // Only the operand selected is evaluated (IEEE 1800-2017
             // §11.4.11): the other one gives its type to the result, and
             // may hold a call that does not end at these values, as in
             // `v <= 1 ? 0 : 1 + f(v >> 1)`.
-            const bool first = selector->get_value() != 0;
             Type left, right;
             if(!(first ? type_of(cond->get_left(), left)
                        : type_of_unselected(cond->get_left(), left)) ||
@@ -302,15 +398,21 @@ public:
                        : type_of(cond->get_right(), right))) {
                 return false;
             }
-            type.width = std::max(left.width, right.width);
-            type.is_signed = left.is_signed && right.is_signed;
-            return true;
+            return combine(node, left, right, type);
         }
-        const AST::IntConstN::Ptr leaf = operand(node);
-        if(!leaf || !type_of_number(leaf, type)) {
+        const AST::Node::Ptr leaf = operand(node);
+        if(!leaf) {
             return false;
         }
-        if(leaf->get_size() < 0) {
+        if(leaf->is_node_type(AST::NodeType::FloatConst)) {
+            type = Type{0, false, true};
+            return true;
+        }
+        const auto &number = AST::cast_to<AST::IntConstN>(leaf);
+        if(!type_of_number(number, type)) {
+            return false;
+        }
+        if(number->get_size() < 0) {
             m_unsized = true;
         }
         return true;
@@ -336,17 +438,28 @@ public:
                !type_of_unselected(op->get_right(), right)) {
                 return false;
             }
-            type.width = std::max(left.width, right.width);
-            type.is_signed = left.is_signed && right.is_signed;
-            return true;
+            return combine(node, left, right, type);
         }
         if(is_shift_or_power(kind)) {
             const auto &op = AST::cast_to<AST::Operator>(node);
-            return type_of_unselected(op->get_left(), type) &&
-                   (has_call(op->get_right()) || operand(op->get_right()) != nullptr);
+            if(!type_of_unselected(op->get_left(), type)) {
+                return false;
+            }
+            // An amount with a call is not evaluated: its type is not known.
+            if(has_call(op->get_right())) {
+                return true;
+            }
+            const AST::Node::Ptr amount = operand(op->get_right());
+            return amount && shifted(node, amount, type);
         }
         if(is_context_unary(kind)) {
-            return type_of_unselected(AST::cast_to<AST::UnaryOperator>(node)->get_right(), type);
+            if(!type_of_unselected(AST::cast_to<AST::UnaryOperator>(node)->get_right(), type)) {
+                return false;
+            }
+            if(type.is_real && !takes_reals(kind)) {
+                ExpressionEvaluation::refuse_real(node);
+            }
+            return true;
         }
         if(kind == AST::NodeType::Cond) {
             const auto &cond = AST::cast_to<AST::Cond>(node);
@@ -356,9 +469,7 @@ public:
                !type_of_unselected(cond->get_right(), right)) {
                 return false;
             }
-            type.width = std::max(left.width, right.width);
-            type.is_signed = left.is_signed && right.is_signed;
-            return true;
+            return combine(node, left, right, type);
         }
         if(is_one_bit(kind)) {
             // One unsigned bit, whatever its operands are (Table 11-21).
@@ -366,8 +477,12 @@ public:
             return true;
         }
         if(kind == AST::NodeType::FunctionCall) {
-            if(!m_evaluator.return_type(AST::cast_to<AST::FunctionCall>(node), type.width,
-                                        type.is_signed)) {
+            const auto &call = AST::cast_to<AST::FunctionCall>(node);
+            if(m_evaluator.returns_real(call)) {
+                type = Type{0, false, true};
+                return true;
+            }
+            if(!m_evaluator.return_type(call, type.width, type.is_signed)) {
                 return false;
             }
             // An integer returned is a plain number.
@@ -405,6 +520,18 @@ public:
         if(!type_of(node->get_left(), left_type) || !type_of(node->get_right(), right_type)) {
             return false;
         }
+        if(left_type.is_real || right_type.is_real) {
+            // The operands are of the type real; an integral one is
+            // evaluated at its own type, then converted (§11.8.2).
+            if(!takes_reals(node->get_node_type())) {
+                ExpressionEvaluation::refuse_real(node);
+            }
+            double left = 0.0, right = 0.0;
+            if(!real_of(node->get_left(), left) || !real_of(node->get_right(), right)) {
+                return false;
+            }
+            return compared(node->get_node_type(), left, right, result);
+        }
         Type type;
         type.width = std::max(left_type.width, right_type.width);
         type.is_signed = left_type.is_signed && right_type.is_signed;
@@ -413,30 +540,80 @@ public:
            !value_of(node->get_right(), type, type, right)) {
             return false;
         }
-        switch(node->get_node_type()) {
-        case AST::NodeType::LessThan:
-            result = left.at < right.at;
-            return true;
-        case AST::NodeType::GreaterThan:
-            result = left.at > right.at;
-            return true;
-        case AST::NodeType::LessEq:
-            result = left.at <= right.at;
-            return true;
-        case AST::NodeType::GreaterEq:
-            result = left.at >= right.at;
-            return true;
-        case AST::NodeType::Eq:
-        case AST::NodeType::Eql:
-            result = left.at == right.at;
-            return true;
-        case AST::NodeType::NotEq:
-        case AST::NodeType::NotEql:
-            result = left.at != right.at;
-            return true;
-        default:
+        return compared(node->get_node_type(), left.at, right.at, result);
+    }
+
+    /**
+     * The value of a real @p node, or of an integral one at its own type,
+     * converted (§11.8.2).
+     *
+     * @return false when the expression has no constant value, or one that
+     * is infinite or not a number
+     */
+    bool real_of(const AST::Node::Ptr &node, double &result)
+    {
+        Type type;
+        if(!type_of(node, type)) {
             return false;
         }
+        if(!type.is_real) {
+            Value value;
+            const Type own = m_own;
+            const bool known = value_of(node, type, type, value);
+            m_own = own;
+            if(!known) {
+                return false;
+            }
+            result = value.at.convert_to<double>();
+            return std::isfinite(result);
+        }
+        const AST::NodeType kind = node->get_node_type();
+        if(is_arithmetic(kind) || kind == AST::NodeType::Power) {
+            const auto &op = AST::cast_to<AST::Operator>(node);
+            double left = 0.0, right = 0.0;
+            if(!real_of(op->get_left(), left) || !real_of(op->get_right(), right)) {
+                return false;
+            }
+            switch(kind) {
+            case AST::NodeType::Plus:
+                result = left + right;
+                break;
+            case AST::NodeType::Minus:
+                result = left - right;
+                break;
+            case AST::NodeType::Times:
+                result = left * right;
+                break;
+            case AST::NodeType::Divide:
+                result = left / right;
+                break;
+            default:
+                result = std::pow(left, right);
+                break;
+            }
+            return std::isfinite(result);
+        }
+        if(is_context_unary(kind)) {
+            if(!real_of(AST::cast_to<AST::UnaryOperator>(node)->get_right(), result)) {
+                return false;
+            }
+            if(kind == AST::NodeType::Uminus) {
+                result = -result;
+            }
+            return true;
+        }
+        if(kind == AST::NodeType::Cond) {
+            const auto &cond = AST::cast_to<AST::Cond>(node);
+            bool first = false;
+            return truth(cond->get_cond(), first) &&
+                   real_of(first ? cond->get_left() : cond->get_right(), result);
+        }
+        const AST::Node::Ptr leaf = operand(node);
+        if(!leaf || !leaf->is_node_type(AST::NodeType::FloatConst)) {
+            return false;
+        }
+        result = AST::cast_to<AST::FloatConst>(leaf)->get_value();
+        return std::isfinite(result);
     }
 
     /// True when @p value is one non-negative integer in every context the
@@ -461,7 +638,7 @@ public:
         if(kind == AST::NodeType::Cond) {
             return base_of(AST::cast_to<AST::Cond>(node)->get_left());
         }
-        const AST::IntConstN::Ptr leaf = operand(node);
+        const AST::IntConstN::Ptr leaf = number(node);
         return leaf ? leaf->get_base() : 10;
     }
 
@@ -481,7 +658,84 @@ public:
                    : static_cast<std::uint64_t>(boost::multiprecision::msb(magnitude)) + 1;
     }
 
+    /// Compare two values of one type: false when @p kind is not a
+    /// comparison.
+    template <class T>
+    static bool compared(AST::NodeType kind, const T &left, const T &right, bool &result)
+    {
+        switch(kind) {
+        case AST::NodeType::LessThan:
+            result = left < right;
+            return true;
+        case AST::NodeType::GreaterThan:
+            result = left > right;
+            return true;
+        case AST::NodeType::LessEq:
+            result = left <= right;
+            return true;
+        case AST::NodeType::GreaterEq:
+            result = left >= right;
+            return true;
+        case AST::NodeType::Eq:
+        case AST::NodeType::Eql:
+            result = left == right;
+            return true;
+        case AST::NodeType::NotEq:
+        case AST::NodeType::NotEql:
+            result = left != right;
+            return true;
+        default:
+            return false;
+        }
+    }
+
 private:
+    // The type of an operator whose operands share its type (Table 11-21).
+    // With a real operand, it is real when it takes reals (§11.3.1).
+    static bool combine(const AST::Node::Ptr &node, const Type &left, const Type &right, Type &type)
+    {
+        if(left.is_real || right.is_real) {
+            if(!takes_reals(node->get_node_type())) {
+                ExpressionEvaluation::refuse_real(node);
+            }
+            type = Type{0, false, true};
+            return true;
+        }
+        type.width = std::max(left.width, right.width);
+        type.is_signed = left.is_signed && right.is_signed;
+        type.is_real = false;
+        return true;
+    }
+
+    // The type of a shift or a power, the type of its left operand given:
+    // a power with a real operand is real, a shift takes none.
+    static bool shifted(const AST::Node::Ptr &node, const AST::Node::Ptr &amount, Type &type)
+    {
+        if(type.is_real || amount->is_node_type(AST::NodeType::FloatConst)) {
+            if(!takes_reals(node->get_node_type())) {
+                ExpressionEvaluation::refuse_real(node);
+            }
+            type = Type{0, false, true};
+        }
+        return true;
+    }
+
+    // The value of a self-determined operand used as a condition: a real is
+    // true when it is not 0.0.
+    bool truth(const AST::Node::Ptr &node, bool &result)
+    {
+        const AST::Node::Ptr value = operand(node);
+        if(!value) {
+            return false;
+        }
+        if(value->is_node_type(AST::NodeType::FloatConst)) {
+            result = AST::cast_to<AST::FloatConst>(value)->get_value() != 0.0;
+        } else {
+            result = AST::cast_to<AST::IntConstN>(value)->get_value() != 0;
+        }
+        return true;
+    }
+
     // The type of a number: its size, or the width of an integer when it
     // has none. A number too large for an integer is as wide as it needs.
     static bool type_of_number(const AST::IntConstN::Ptr &number, Type &type)
@@ -518,8 +772,8 @@ private:
                 return false;
             }
             return kind == AST::NodeType::Power
-                       ? power(type, left, operand(op->get_right()), value)
-                       : shift(kind, type, left, operand(op->get_right()), value);
+                       ? power(type, left, number(op->get_right()), value)
+                       : shift(kind, type, left, number(op->get_right()), value);
         }
         if(is_context_unary(kind)) {
             Value right;
@@ -544,12 +798,15 @@ private:
         }
         if(kind == AST::NodeType::Cond) {
             const auto &cond = AST::cast_to<AST::Cond>(node);
-            const AST::IntConstN::Ptr selector = operand(cond->get_cond());
-            return value_of(selector->get_value() != 0 ? cond->get_left() : cond->get_right(), type,
-                            value);
+            bool first = false;
+            return truth(cond->get_cond(), first) &&
+                   value_of(first ? cond->get_left() : cond->get_right(), type, value);
         }
 
-        const AST::IntConstN::Ptr leaf = operand(node);
+        const AST::IntConstN::Ptr leaf = number(node);
+        if(!leaf) {
+            return false;
+        }
         if(leaf->get_size() < 0 && leaf->get_value() < 0) {
             // A negative unsized number is the negation of a number, as it
             // is written: every context negates at its own width.
@@ -573,21 +830,32 @@ private:
         return true;
     }
 
-    // The constant an operand that keeps its own width evaluates to. It is
-    // evaluated once: an operand may be a function call.
-    AST::IntConstN::Ptr operand(const AST::Node::Ptr &node)
+    // The constant an operand that keeps its own type evaluates to: a
+    // number or a real. It is evaluated once: an operand may be a function
+    // call.
+    AST::Node::Ptr operand(const AST::Node::Ptr &node)
     {
         const auto known = m_operands.find(node.get());
         if(known != m_operands.end()) {
             return known->second;
         }
         const AST::Node::Ptr folded = node ? m_evaluator.evaluate_node(node) : nullptr;
-        AST::IntConstN::Ptr result;
-        if(folded && folded->is_node_type(AST::NodeType::IntConstN)) {
-            result = AST::cast_to<AST::IntConstN>(folded);
+        AST::Node::Ptr result;
+        if(folded && (folded->is_node_type(AST::NodeType::IntConstN) ||
+                      folded->is_node_type(AST::NodeType::FloatConst))) {
+            result = folded;
         }
         m_operands.emplace(node.get(), result);
         return result;
+    }
+
+    // The number an integral operand evaluates to.
+    AST::IntConstN::Ptr number(const AST::Node::Ptr &node)
+    {
+        const AST::Node::Ptr value = operand(node);
+        return value && value->is_node_type(AST::NodeType::IntConstN)
+                   ? AST::cast_to<AST::IntConstN>(value)
+                   : nullptr;
     }
 
     // The bits of @p value in a vector of @p width bits, as a number.
@@ -786,7 +1054,7 @@ private:
     static constexpr std::uint64_t max_integer_bits = 1U << 16;
 
     ExpressionEvaluation &m_evaluator;
-    std::map<const AST::Node *, AST::IntConstN::Ptr> m_operands;
+    std::map<const AST::Node *, AST::Node::Ptr> m_operands;
     Type m_own;
     bool m_unsized = false;
 };
@@ -846,6 +1114,9 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_node_at(const AST::Node::Ptr &node
         SizedExpression sized(*this);
         SizedExpression::Type own;
         if(sized.type_of(node, own)) {
+            if(own.is_real) {
+                return real_constant(sized, node);
+            }
             SizedExpression::Type type = own;
             type.width = std::max(type.width, width);
             SizedExpression::Value value;
@@ -882,6 +1153,10 @@ AST::Node::Ptr ExpressionEvaluation::evaluate(const AST::Node::Ptr &node, Contex
         SizedExpression sized(*this);
         SizedExpression::Type type;
         if(sized.type_of(node, type)) {
+            // A real has the same value in every context.
+            if(type.is_real) {
+                return real_constant(sized, node);
+            }
             SizedExpression::Value value;
             if(!sized.value_of(node, type, type, value)) {
                 return nullptr;
@@ -917,6 +1192,27 @@ AST::Node::Ptr ExpressionEvaluation::evaluate(const AST::Node::Ptr &node, Contex
         }
     }
     return evaluate_grown(node);
+}
+
+AST::Node::Ptr ExpressionEvaluation::real_constant(SizedExpression &sized,
+                                                   const AST::Node::Ptr &node)
+{
+    double value = 0.0;
+    if(!sized.real_of(node, value)) {
+        // Infinite, not a number, or not constant: left as written.
+        return nullptr;
+    }
+    return std::make_shared<AST::FloatConst>(value, node->get_filename(), node->get_line());
+}
+
+bool ExpressionEvaluation::returns_real(const AST::FunctionCall::Ptr &call) const
+{
+    if(call->get_hier()) {
+        return false;
+    }
+    const auto function = m_function_map.find(call->get_name());
+    return function != m_function_map.end() && function->second &&
+           ParamValue::is_real(AST::cast_to<AST::DataType>(function->second->get_return_type()));
 }
 
 bool ExpressionEvaluation::decided_by_first(AST::NodeType operation, const AST::Node::Ptr &operand)
@@ -1091,6 +1387,14 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_grown(const AST::Node::Ptr &node)
             }
             const AST::Node::Ptr expr =
                 evaluate_node_at(cast->get_expr(), width.convert_to<std::uint64_t>());
+            mpz_class rounded;
+            if(expr && expr->is_node_type(AST::NodeType::FloatConst) &&
+               evaluate_integer(expr, rounded)) {
+                // A real is rounded, and the integer is signed (§6.12.2,
+                // §11.8.1).
+                return ParamValue::to_width(rounded, width.convert_to<std::uint64_t>(), true, node,
+                                            10);
+            }
             if(expr && expr->is_node_type(AST::NodeType::IntConstN)) {
                 const auto &value = AST::cast_to<AST::IntConstN>(expr);
                 // An unsized decimal number is signed (§5.7.1), whatever
@@ -1172,11 +1476,17 @@ bool ExpressionEvaluation::evaluate_comparison_operands(const AST::Operator::Ptr
     std::uint64_t width = 1;
     if(lit_left != lit_right) {
         const auto &other = lit_left ? right : left;
-        if(!other || !other->is_node_type(AST::NodeType::IntConstN)) {
+        if(!other) {
             return false;
         }
-        const int size = AST::cast_to<AST::IntConstN>(other)->get_size();
-        width = size < 0 ? 32 : static_cast<std::uint64_t>(size);
+        // Compared with a real, the literal is self-determined, then
+        // converted (§11.8.2).
+        if(other->is_node_type(AST::NodeType::IntConstN)) {
+            const int size = AST::cast_to<AST::IntConstN>(other)->get_size();
+            width = size < 0 ? 32 : static_cast<std::uint64_t>(size);
+        } else if(!other->is_node_type(AST::NodeType::FloatConst)) {
+            return false;
+        }
     }
     if(lit_left) {
         left =
@@ -1221,30 +1531,50 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_system_call(const std::string &cal
     return nullptr;
 }
 
+namespace
+{
+
+bool is_real(const AST::Node::Ptr &value)
+{
+    return value && value->is_node_type(AST::NodeType::FloatConst);
+}
+
+} // namespace
+
 AST::Node::Ptr ExpressionEvaluation::evaluate_constant_node(const AST::NodeType operation,
                                                             const AST::Node::Ptr node0)
 {
+    // A real here is the operand of an operator that does not take reals:
+    // the others are evaluated as sized expressions.
+    if(is_real(node0)) {
+        if(!takes_reals(operation)) {
+            throw_refused(operation, node0);
+        }
+        if(operation != AST::NodeType::Ulnot) {
+            return nullptr;
+        }
+    }
     switch(operation) {
     case AST::NodeType::Uplus:
         return expression_operator_unary<uplus>(node0);
     case AST::NodeType::Uminus:
         return expression_operator_unary<uminus>(node0);
     case AST::NodeType::Ulnot:
-        return expression_operator_unary_nofloat<ulnot>(ParamValue::as_condition(node0));
+        return expression_operator_unary<ulnot>(ParamValue::as_condition(node0));
     case AST::NodeType::Unot:
-        return expression_operator_unary_nofloat<unot>(node0);
+        return expression_operator_unary<unot>(node0);
     case AST::NodeType::Uand:
-        return expression_operator_unary_nofloat<uand>(node0);
+        return expression_operator_unary<uand>(node0);
     case AST::NodeType::Unand:
-        return expression_operator_unary_nofloat<unand>(node0);
+        return expression_operator_unary<unand>(node0);
     case AST::NodeType::Uor:
-        return expression_operator_unary_nofloat<uor>(node0);
+        return expression_operator_unary<uor>(node0);
     case AST::NodeType::Unor:
-        return expression_operator_unary_nofloat<unor>(node0);
+        return expression_operator_unary<unor>(node0);
     case AST::NodeType::Uxor:
-        return expression_operator_unary_nofloat<uxor>(node0);
+        return expression_operator_unary<uxor>(node0);
     case AST::NodeType::Uxnor:
-        return expression_operator_unary_nofloat<uxnor>(node0);
+        return expression_operator_unary<uxnor>(node0);
     default:
         return nullptr;
     }
@@ -1254,6 +1584,28 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_constant_node(const AST::NodeType 
                                                             const AST::Node::Ptr node0,
                                                             const AST::Node::Ptr node1)
 {
+    if(is_real(node0) || is_real(node1)) {
+        if(!takes_reals(operation)) {
+            throw_refused(operation, is_real(node0) ? node0 : node1);
+        }
+        // A comparison of reals; an integral operand is converted (§11.8.2).
+        if(UnbasedUnsized::is_comparison(operation)) {
+            const AST::Node::Ptr left = ParamValue::as_real(node0);
+            const AST::Node::Ptr right = ParamValue::as_real(node1);
+            bool result = false;
+            if(!is_real(left) || !is_real(right) ||
+               !SizedExpression::compared(
+                   operation, AST::cast_to<AST::FloatConst>(left)->get_value(),
+                   AST::cast_to<AST::FloatConst>(right)->get_value(), result)) {
+                return nullptr;
+            }
+            return std::make_shared<AST::IntConstN>(10, 1, false, mpz_class(result ? 1 : 0),
+                                                    node0->get_filename(), node0->get_line());
+        }
+        if(operation != AST::NodeType::Land && operation != AST::NodeType::Lor) {
+            return nullptr;
+        }
+    }
     // A comparison or a logical operator gives one unsigned bit, of real
     // operands too (IEEE 1800-2017 §11.3.1, §11.4.4, §11.4.5, §11.4.7).
     const auto one_bit = [&node0](const AST::Node::Ptr &result) {
@@ -1277,11 +1629,11 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_constant_node(const AST::NodeType 
     case AST::NodeType::Minus:
         return expression_operator_binary<minus>(node0, node1);
     case AST::NodeType::Sll:
-        return expression_operator_binary_nofloat<sll>(node0, node1);
+        return expression_operator_binary<sll>(node0, node1);
     case AST::NodeType::Srl:
-        return expression_operator_binary_nofloat<srl>(node0, node1);
+        return expression_operator_binary<srl>(node0, node1);
     case AST::NodeType::Sra:
-        return expression_operator_binary_nofloat<sra>(node0, node1);
+        return expression_operator_binary<sra>(node0, node1);
     case AST::NodeType::LessThan:
         return one_bit(expression_operator_binary<less_than>(node0, node1));
     case AST::NodeType::GreaterThan:
@@ -1295,21 +1647,23 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_constant_node(const AST::NodeType 
     case AST::NodeType::NotEq:
         return one_bit(expression_operator_binary<not_equal>(node0, node1));
     case AST::NodeType::Eql:
-        return expression_operator_binary_nofloat<case_equal>(node0, node1);
+        return expression_operator_binary<case_equal>(node0, node1);
     case AST::NodeType::NotEql:
-        return expression_operator_binary_nofloat<case_not_equal>(node0, node1);
+        return expression_operator_binary<case_not_equal>(node0, node1);
     case AST::NodeType::And:
-        return expression_operator_binary_nofloat<bitwise_and>(node0, node1);
+        return expression_operator_binary<bitwise_and>(node0, node1);
     case AST::NodeType::Xor:
-        return expression_operator_binary_nofloat<bitwise_xor>(node0, node1);
+        return expression_operator_binary<bitwise_xor>(node0, node1);
     case AST::NodeType::Xnor:
-        return expression_operator_binary_nofloat<bitwise_xnor>(node0, node1);
+        return expression_operator_binary<bitwise_xnor>(node0, node1);
     case AST::NodeType::Or:
-        return expression_operator_binary_nofloat<bitwise_or>(node0, node1);
+        return expression_operator_binary<bitwise_or>(node0, node1);
     case AST::NodeType::Land:
-        return one_bit(expression_operator_binary<logical_and>(node0, node1));
+        return one_bit(expression_operator_binary<logical_and>(ParamValue::as_condition(node0),
+                                                               ParamValue::as_condition(node1)));
     case AST::NodeType::Lor:
-        return one_bit(expression_operator_binary<logical_or>(node0, node1));
+        return one_bit(expression_operator_binary<logical_or>(ParamValue::as_condition(node0),
+                                                              ParamValue::as_condition(node1)));
     default:
         return nullptr;
     }
@@ -1322,7 +1676,10 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_constant_node(const AST::NodeType 
 {
     switch(operation) {
     case AST::NodeType::Cond:
-        return expression_operator_ternary<ternary>(node0, node1, node2);
+        if(is_real(node1) || is_real(node2)) {
+            return nullptr;
+        }
+        return expression_operator_ternary<ternary>(ParamValue::as_condition(node0), node1, node2);
     case AST::NodeType::PartselectMinusIndexed: {
         partselect_minus<AST::IntConstN::Ptr> op;
         return op(AST::cast_to<AST::IntConstN>(node0), AST::cast_to<AST::IntConstN>(node1),

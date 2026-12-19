@@ -32,11 +32,8 @@ import struct
 # seeds the tests run (ADR-0029 §1). Each step of ADR-0029 §7 removes those it
 # corrects: a place listed here that gives the right value fails the test.
 KNOWN = {
-    1: ["sbyte_2", "cast_32"],
     2: ["function_local_3"],
-    3: ["sbyte_24"],
-    5: ["cast_7", "override_13", "function_real_17", "variable_29"],
-    16: ["function_real_3", "int_16", "function_real_30", "intcast_38"],
+    16: ["function_real_3"],
 }
 
 REALS = ["0.5", "1.5", "2.5", "2.6", "3.0", "0.4", "1e1", "1.25e-1", "7.75"]

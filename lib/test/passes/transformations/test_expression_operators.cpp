@@ -71,9 +71,6 @@ TEST(PassesTransformation_ExpressionOperators, UnaryCLog2)
     ASSERT_EQ(2.0, clog2(4.0));
     ASSERT_EQ(3.0, clog2(5.0));
 
-    Passes::Transformations::clog2<AST::FloatConst::Ptr> clog2_floatconst;
-    ASSERT_EQ(3.0, clog2_floatconst(std::make_shared<AST::FloatConst>(5))->get_value());
-
     AST::IntConstN::Ptr x;
     AST::IntConstN::Ptr res;
     Passes::Transformations::clog2<AST::IntConstN::Ptr> clog2_intconstn;
@@ -95,9 +92,6 @@ TEST(PassesTransformation_ExpressionOperators, UnaryPlus)
     ASSERT_EQ(5.0, uplus_double(5.0));
     ASSERT_EQ(-5.0, uplus_double(-5.0));
 
-    Passes::Transformations::uplus<AST::FloatConst::Ptr> uplus_floatconst;
-    ASSERT_EQ(5.0, uplus_floatconst(std::make_shared<AST::FloatConst>(5))->get_value());
-
     AST::IntConstN::Ptr x;
     AST::IntConstN::Ptr res;
     Passes::Transformations::uplus<AST::IntConstN::Ptr> uplus_intconstn;
@@ -118,9 +112,6 @@ TEST(PassesTransformation_ExpressionOperators, UnaryMinus)
     Passes::Transformations::uminus<double> uminus_double;
     ASSERT_EQ(-5.0, uminus_double(5.0));
     ASSERT_EQ(5.0, uminus_double(-5.0));
-
-    Passes::Transformations::uminus<AST::FloatConst::Ptr> uplus_floatconst;
-    ASSERT_EQ(-5.0, uplus_floatconst(std::make_shared<AST::FloatConst>(5))->get_value());
 
     AST::IntConstN::Ptr x;
     AST::IntConstN::Ptr res;
@@ -561,11 +552,6 @@ TEST(PassesTransformation_ExpressionOperators, BinaryPower)
     ASSERT_TRUE(power_double(1, 2) == 1);
     ASSERT_TRUE(power_double(12, 5) == 248832);
 
-    Passes::Transformations::power<AST::FloatConst::Ptr> power_floatconst;
-    ASSERT_TRUE(power_floatconst(std::make_shared<AST::FloatConst>(2.0),
-                                 std::make_shared<AST::FloatConst>(5.0))
-                    ->get_value() == 32.0);
-
     AST::IntConstN::Ptr x;
     AST::IntConstN::Ptr y;
     AST::IntConstN::Ptr res;
@@ -623,11 +609,6 @@ TEST(PassesTransformation_ExpressionOperators, BinaryTimes)
     ASSERT_TRUE(times_double(12, -5) == -60);
     ASSERT_TRUE(times_double(-1, -1) == 1);
 
-    Passes::Transformations::times<AST::FloatConst::Ptr> times_floatconst;
-    ASSERT_TRUE(times_floatconst(std::make_shared<AST::FloatConst>(2.0),
-                                 std::make_shared<AST::FloatConst>(5.0))
-                    ->get_value() == 10.0);
-
     AST::IntConstN::Ptr x;
     AST::IntConstN::Ptr y;
     AST::IntConstN::Ptr res;
@@ -663,11 +644,6 @@ TEST(PassesTransformation_ExpressionOperators, BinaryDivide)
     ASSERT_TRUE(divide_double(-1, 2) == -0.5);
     ASSERT_TRUE(divide_double(12, -5) == -2.4);
     ASSERT_TRUE(divide_double(-1, -1) == 1);
-
-    Passes::Transformations::divide<AST::FloatConst::Ptr> divide_floatconst;
-    ASSERT_TRUE(divide_floatconst(std::make_shared<AST::FloatConst>(2.0),
-                                  std::make_shared<AST::FloatConst>(5.0))
-                    ->get_value() == 0.4);
 
     AST::IntConstN::Ptr x;
     AST::IntConstN::Ptr y;
@@ -705,11 +681,6 @@ TEST(PassesTransformation_ExpressionOperators, BinaryModulus)
     ASSERT_TRUE(mod_double(12, -5) == 2);
     ASSERT_TRUE(mod_double(-1, -1) == 0);
     ASSERT_TRUE(mod_double(360.0, 360.0) == 0);
-
-    Passes::Transformations::mod<AST::FloatConst::Ptr> mod_floatconst;
-    ASSERT_TRUE(mod_floatconst(std::make_shared<AST::FloatConst>(12.0),
-                               std::make_shared<AST::FloatConst>(3.5))
-                    ->get_value() == 1.5);
 
     AST::IntConstN::Ptr x;
     AST::IntConstN::Ptr y;
@@ -762,11 +733,6 @@ TEST(PassesTransformation_ExpressionOperators, BinaryPlus)
     ASSERT_TRUE(plus_double(-12, 5) == -7);
     ASSERT_TRUE(plus_double(1, -1) == 0);
 
-    Passes::Transformations::plus<AST::FloatConst::Ptr> plus_floatconst;
-    ASSERT_TRUE(plus_floatconst(std::make_shared<AST::FloatConst>(12.0),
-                                std::make_shared<AST::FloatConst>(3.5))
-                    ->get_value() == 15.5);
-
     AST::IntConstN::Ptr x;
     AST::IntConstN::Ptr y;
     AST::IntConstN::Ptr res;
@@ -796,11 +762,6 @@ TEST(PassesTransformation_ExpressionOperators, BinaryMinus)
     ASSERT_TRUE(minus_double(-1, -2) == 1);
     ASSERT_TRUE(minus_double(-12, 5) == -17);
     ASSERT_TRUE(minus_double(1, -1) == 2);
-
-    Passes::Transformations::minus<AST::FloatConst::Ptr> minus_floatconst;
-    ASSERT_TRUE(minus_floatconst(std::make_shared<AST::FloatConst>(-12.0),
-                                 std::make_shared<AST::FloatConst>(5.5))
-                    ->get_value() == -17.5);
 
     AST::IntConstN::Ptr x;
     AST::IntConstN::Ptr y;
@@ -908,11 +869,6 @@ TEST(PassesTransformation_ExpressionOperators, BinaryLessThan)
     ASSERT_TRUE(less_than_double(-1, 1) == 1);
     ASSERT_TRUE(less_than_double(-1, -1) == 0);
 
-    Passes::Transformations::less_than<AST::FloatConst::Ptr> less_than_floatconst;
-    ASSERT_TRUE(less_than_floatconst(std::make_shared<AST::FloatConst>(-12.0),
-                                     std::make_shared<AST::FloatConst>(5.5))
-                    ->get_value() == 1);
-
     AST::IntConstN::Ptr x;
     AST::IntConstN::Ptr y;
     AST::IntConstN::Ptr res;
@@ -945,11 +901,6 @@ TEST(PassesTransformation_ExpressionOperators, BinaryGreaterThan)
     ASSERT_TRUE(greater_than_double(-1, 1) == 0);
     ASSERT_TRUE(greater_than_double(-1, -1) == 0);
     ASSERT_TRUE(greater_than_double(2, -1) == 1);
-
-    Passes::Transformations::greater_than<AST::FloatConst::Ptr> greater_than_floatconst;
-    ASSERT_TRUE(greater_than_floatconst(std::make_shared<AST::FloatConst>(-12.0),
-                                        std::make_shared<AST::FloatConst>(5.5))
-                    ->get_value() == 0);
 
     AST::IntConstN::Ptr x;
     AST::IntConstN::Ptr y;
@@ -984,11 +935,6 @@ TEST(PassesTransformation_ExpressionOperators, BinaryLessEqual)
     Passes::Transformations::less_equal<double> less_equal_double;
     ASSERT_TRUE(less_equal_double(2, 1) == 0);
     ASSERT_TRUE(less_equal_double(-1, -1) == 1);
-
-    Passes::Transformations::less_equal<AST::FloatConst::Ptr> less_equal_floatconst;
-    ASSERT_TRUE(less_equal_floatconst(std::make_shared<AST::FloatConst>(-12.0),
-                                      std::make_shared<AST::FloatConst>(-12.0))
-                    ->get_value() == 1);
 
     AST::IntConstN::Ptr x;
     AST::IntConstN::Ptr y;
@@ -1025,11 +971,6 @@ TEST(PassesTransformation_ExpressionOperators, BinaryGreaterEqual)
     ASSERT_TRUE(greater_equal_double(-1, 0) == 0);
     ASSERT_TRUE(greater_equal_double(-1, -1) == 1);
 
-    Passes::Transformations::greater_equal<AST::FloatConst::Ptr> greater_equal_floatconst;
-    ASSERT_TRUE(greater_equal_floatconst(std::make_shared<AST::FloatConst>(-12.0),
-                                         std::make_shared<AST::FloatConst>(-12.0))
-                    ->get_value() == 1);
-
     AST::IntConstN::Ptr x;
     AST::IntConstN::Ptr y;
     AST::IntConstN::Ptr res;
@@ -1064,11 +1005,6 @@ TEST(PassesTransformation_ExpressionOperators, BinaryEqual)
     ASSERT_TRUE(equal_double(-1, 1) == 0);
     ASSERT_TRUE(equal_double(-1, -1) == 1);
 
-    Passes::Transformations::equal<AST::FloatConst::Ptr> equal_floatconst;
-    ASSERT_TRUE(equal_floatconst(std::make_shared<AST::FloatConst>(-12.0),
-                                 std::make_shared<AST::FloatConst>(-12.0))
-                    ->get_value() == 1);
-
     AST::IntConstN::Ptr x;
     AST::IntConstN::Ptr y;
     AST::IntConstN::Ptr res;
@@ -1102,11 +1038,6 @@ TEST(PassesTransformation_ExpressionOperators, BinaryNotEqual)
     Passes::Transformations::not_equal<double> not_equal_double;
     ASSERT_TRUE(not_equal_double(-1, 1) == 1);
     ASSERT_TRUE(not_equal_double(-1, -1) == 0);
-
-    Passes::Transformations::not_equal<AST::FloatConst::Ptr> not_equal_floatconst;
-    ASSERT_TRUE(not_equal_floatconst(std::make_shared<AST::FloatConst>(-12.0),
-                                     std::make_shared<AST::FloatConst>(-12.0))
-                    ->get_value() == 0);
 
     AST::IntConstN::Ptr x;
     AST::IntConstN::Ptr y;
@@ -1293,19 +1224,6 @@ TEST(PassesTransformation_ExpressionOperators, BinaryLogicalAnd)
     ASSERT_EQ(1, res->get_size());
     ASSERT_EQ(false, res->get_sign());
     ASSERT_EQ(mpz_class(0), res->get_value());
-
-    AST::FloatConst::Ptr xf;
-    AST::FloatConst::Ptr yf;
-    AST::FloatConst::Ptr zf;
-    AST::FloatConst::Ptr resf;
-    Passes::Transformations::logical_and<AST::FloatConst::Ptr> logical_and_floatconst;
-    xf = std::make_shared<AST::FloatConst>(-1);
-    yf = std::make_shared<AST::FloatConst>(2);
-    zf = std::make_shared<AST::FloatConst>(0);
-    resf = logical_and_floatconst(xf, yf);
-    ASSERT_EQ(true, resf->get_value());
-    resf = logical_and_floatconst(xf, zf);
-    ASSERT_EQ(false, resf->get_value());
 }
 
 TEST(PassesTransformation_ExpressionOperators, BinaryLogicalOr)
@@ -1338,19 +1256,6 @@ TEST(PassesTransformation_ExpressionOperators, BinaryLogicalOr)
     ASSERT_EQ(1, res->get_size());
     ASSERT_EQ(false, res->get_sign());
     ASSERT_EQ(mpz_class(0), res->get_value());
-
-    AST::FloatConst::Ptr xf;
-    AST::FloatConst::Ptr yf;
-    AST::FloatConst::Ptr zf;
-    AST::FloatConst::Ptr resf;
-    Passes::Transformations::logical_or<AST::FloatConst::Ptr> logical_or_floatconst;
-    xf = std::make_shared<AST::FloatConst>(-1);
-    yf = std::make_shared<AST::FloatConst>(0);
-    zf = std::make_shared<AST::FloatConst>(0);
-    resf = logical_or_floatconst(xf, yf);
-    ASSERT_EQ(true, resf->get_value());
-    resf = logical_or_floatconst(yf, zf);
-    ASSERT_EQ(false, resf->get_value());
 }
 
 TEST(PassesTransformation_ExpressionOperators, Ternary)
@@ -1373,47 +1278,17 @@ TEST(PassesTransformation_ExpressionOperators, Ternary)
     AST::IntConstN::Ptr y;
     AST::IntConstN::Ptr z;
     AST::IntConstN::Ptr res;
-    AST::FloatConst::Ptr xf;
-    AST::FloatConst::Ptr yf;
-    AST::FloatConst::Ptr zf;
-    AST::FloatConst::Ptr resf;
     Passes::Transformations::ternary<AST::IntConstN::Ptr, AST::Node::Ptr> ternary_op_intconstn_node;
     Passes::Transformations::ternary<AST::IntConstN::Ptr, AST::IntConstN::Ptr>
         ternary_op_intconstn_intconstn;
-    Passes::Transformations::ternary<AST::IntConstN::Ptr, AST::FloatConst::Ptr>
-        ternary_op_intconstn_floatconst;
-    Passes::Transformations::ternary<AST::FloatConst::Ptr, AST::IntConstN::Ptr>
-        ternary_op_floatconst_intconstn;
-    Passes::Transformations::ternary<AST::FloatConst::Ptr, AST::FloatConst::Ptr>
-        ternary_op_floatconst_floatconst;
-    Passes::Transformations::ternary<AST::FloatConst::Ptr, AST::Node::Ptr>
-        ternary_op_floatconst_node;
     x = std::make_shared<AST::IntConstN>(10, -1, true, 0x11223344, "x");
     y = std::make_shared<AST::IntConstN>(10, 32, true, 0, "y");
     z = std::make_shared<AST::IntConstN>(10, 32, true, -2, "z");
-    xf = std::make_shared<AST::FloatConst>(11223344, "xf");
-    yf = std::make_shared<AST::FloatConst>(0, "yf");
-    zf = std::make_shared<AST::FloatConst>(-2, "zf");
 
     res = ternary_op_intconstn_intconstn(x, y, z);
     ASSERT_EQ(*y, *res);
     res = ternary_op_intconstn_intconstn(y, x, z);
     ASSERT_EQ(*z, *res);
-
-    res = ternary_op_floatconst_intconstn(xf, y, z);
-    ASSERT_EQ(*y, *res);
-    res = ternary_op_floatconst_intconstn(yf, x, z);
-    ASSERT_EQ(*z, *res);
-
-    resf = ternary_op_intconstn_floatconst(x, yf, zf);
-    ASSERT_EQ(*yf, *resf);
-    resf = ternary_op_intconstn_floatconst(y, xf, zf);
-    ASSERT_EQ(*zf, *resf);
-
-    resf = ternary_op_floatconst_floatconst(xf, yf, zf);
-    ASSERT_EQ(*yf, *resf);
-    resf = ternary_op_floatconst_floatconst(yf, xf, zf);
-    ASSERT_EQ(*zf, *resf);
 
     res = AST::cast_to<AST::IntConstN>(
         ternary_op_intconstn_node(x, AST::to_node(y), AST::to_node(z)));
@@ -1421,13 +1296,6 @@ TEST(PassesTransformation_ExpressionOperators, Ternary)
     res = AST::cast_to<AST::IntConstN>(
         ternary_op_intconstn_node(y, AST::to_node(x), AST::to_node(z)));
     ASSERT_EQ(*z, *res);
-
-    resf = AST::cast_to<AST::FloatConst>(
-        ternary_op_floatconst_node(xf, AST::to_node(yf), AST::to_node(zf)));
-    ASSERT_EQ(*yf, *resf);
-    resf = AST::cast_to<AST::FloatConst>(
-        ternary_op_floatconst_node(yf, AST::to_node(xf), AST::to_node(zf)));
-    ASSERT_EQ(*zf, *resf);
 }
 
 TEST(PassesTransformation_ExpressionOperators, Parselect)

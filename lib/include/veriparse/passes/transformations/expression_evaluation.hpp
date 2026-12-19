@@ -28,6 +28,8 @@ public:
     using std::runtime_error::runtime_error;
 };
 
+class SizedExpression;
+
 class ExpressionEvaluation
 {
 public:
@@ -168,6 +170,17 @@ public:
     static bool decided_by_first(AST::NodeType operation, const AST::Node::Ptr &first);
 
     /**
+     * Log that the operator @p node is given a real operand it does not
+     * take (IEEE 1800-2017 §11.3.1, Table 11-1), and throw.
+     *
+     * @throw IllegalExpression always
+     */
+    [[noreturn]] static void refuse_real(const AST::Node::Ptr &node);
+
+    /// True when the function @p call names returns a real.
+    bool returns_real(const AST::FunctionCall::Ptr &call) const;
+
+    /**
      * The return type of the function @p call names.
      *
      * @return false when the function is not known here, or its return
@@ -188,6 +201,10 @@ private:
     };
 
     AST::Node::Ptr evaluate(const AST::Node::Ptr &node, Context context);
+
+    /// The real constant @p node, a real expression, evaluates to; nullptr
+    /// when it is not constant, infinite or not a number.
+    AST::Node::Ptr real_constant(SizedExpression &sized, const AST::Node::Ptr &node);
 
     /**
      * Evaluate @p node with the width-growing operators: an operator on
