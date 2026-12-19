@@ -96,6 +96,18 @@ bool is_position(const AST::Node::Ptr &parent, const AST::Node::Ptr &node)
     return false;
 }
 
+// A real is no operand of a concatenation or a replication (IEEE 1800-2017
+// §11.4.12): the run stops there.
+void refuse_real_operand(const AST::Node::Ptr &parent, const AST::Node::Ptr &value)
+{
+    if(parent && parent->is_node_category(AST::NodeType::Concat) && value &&
+       value->is_node_type(AST::NodeType::FloatConst)) {
+        LOG_ERROR_N(value) << "a real is not an operand of a concatenation or a replication "
+                           << "(IEEE 1800-2017 §11.4.12)";
+        throw IllegalExpression("a real is an operand of a concatenation");
+    }
+}
+
 // A position is written as a plain number: `[32'd3:0]` is `[3:0]`, and
 // `[4.0:0]` is `[4:0]`.
 AST::Node::Ptr as_position(const AST::Node::Ptr &given)
@@ -200,13 +212,17 @@ int ConstantFolding::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         ExpressionEvaluation evaluation(m_function_map);
         const auto &expr = is_self_determined(parent, node) ? evaluation.evaluate_node(node)
                                                             : evaluation.evaluate_any_context(node);
+        refuse_real_operand(parent, expr);
         if(expr) {
             parent->replace(node, is_position(parent, node) ? as_position(expr) : expr);
         }
-    } else if(is_position(parent, node)) {
-        const auto &plain = as_position(node);
-        if(plain != node) {
-            parent->replace(node, plain);
+    } else {
+        refuse_real_operand(parent, node);
+        if(is_position(parent, node)) {
+            const auto &plain = as_position(node);
+            if(plain != node) {
+                parent->replace(node, plain);
+            }
         }
     }
 

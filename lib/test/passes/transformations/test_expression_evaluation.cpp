@@ -4,6 +4,7 @@
 
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
 #include <veriparse/passes/transformations/resolve_module.hpp>
+#include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/parser/verilog.hpp>
 #include <veriparse/AST/nodes.hpp>
@@ -276,5 +277,92 @@ TEST(PassesTransformation_ExpressionEvaluation, real_position_stops_the_run)
         Passes::Transformations::ResolveModule resolve(AST::ParamArg::ListPtr(), modules_map, true);
         EXPECT_THROW(resolve.run(modules_map["t"]), Passes::Transformations::IllegalExpression)
             << item;
+    }
+}
+
+// An operator with a real operand is real when it takes reals; an integral
+// operand of it is evaluated at its own type, then converted (IEEE 1800-2017
+// §11.3.1, §11.8.2).
+TEST(PassesTransformation_ExpressionEvaluation, real_operators)
+{
+    ENABLE_LOGGER;
+    Passes::Transformations::ExpressionEvaluation evaluation;
+    const std::vector<std::pair<std::string, double>> rows = {
+        {"3.0 / 2 * 100", 150.0},
+        {"5.0 / 2", 2.5},
+        {"2.0 ** 3 + 2.0 ** -1 * 4", 10.0},
+        {"2 ** 0.5 * 2 ** 0.5", 2.0000000000000004},
+        {"4'd15 + 4'd1 + 1.5", 1.5},
+        {"1.5 + (8'sd253 + 0)", -1.5},
+        {"(-7 / -3) + 0.5", 2.5},
+        {"-(2'b11) + 0.5", 1.5},
+        {"1.5 ? 2 : 2.5", 2.0},
+        {"0.0 ? 2 : 2.5", 2.5},
+        {"-(1.5)", -1.5},
+    };
+    for(const auto &row : rows) {
+        const AST::Node::Ptr value = evaluation.evaluate_node(expression(row.first));
+        ASSERT_TRUE(value && value->is_node_type(AST::NodeType::FloatConst)) << row.first;
+        EXPECT_EQ(AST::cast_to<AST::FloatConst>(value)->get_value(), row.second) << row.first;
+    }
+}
+
+// A comparison and a logical operator give one unsigned bit; the operands of
+// a comparison with a real one are compared as reals.
+TEST(PassesTransformation_ExpressionEvaluation, real_comparisons)
+{
+    ENABLE_LOGGER;
+    Passes::Transformations::ExpressionEvaluation evaluation;
+    const std::vector<std::pair<std::string, int>> rows = {
+        {"1.5 > 1", 1},
+        {"-(16'd1000 / 2) <= 6.0", 0},
+        {"2.5 == 2.5", 1},
+        {"0.4 && 1", 1},
+        {"0.0 || 0", 0},
+        {"!0.4", 0},
+        {"(2'b11 + 4'd15) < 2.5", 1},
+    };
+    for(const auto &row : rows) {
+        const AST::Node::Ptr value = evaluation.evaluate_node(expression(row.first));
+        ASSERT_TRUE(value && value->is_node_type(AST::NodeType::IntConstN)) << row.first;
+        const auto &number = AST::cast_to<AST::IntConstN>(value);
+        EXPECT_EQ(number->get_size(), 1) << row.first;
+        EXPECT_EQ(number->get_value(), row.second) << row.first;
+    }
+}
+
+// A result that is infinite or not a number is no constant.
+TEST(PassesTransformation_ExpressionEvaluation, real_without_value)
+{
+    ENABLE_LOGGER;
+    Passes::Transformations::ExpressionEvaluation evaluation;
+    for(const std::string text : {"1.0 / 0.0", "0.0 / 0.0", "(1.0 / 0.0) > 1", "10.0 ** 400"}) {
+        EXPECT_EQ(evaluation.evaluate_node(expression(text)), nullptr) << text;
+    }
+}
+
+// A size cast rounds a real, and the integer is signed (§6.12.2, §6.24.1).
+TEST(PassesTransformation_ExpressionEvaluation, size_cast_of_a_real)
+{
+    ENABLE_LOGGER;
+    Passes::Transformations::ExpressionEvaluation evaluation;
+    const AST::Node::Ptr value = evaluation.evaluate_node(expression("16'(-0.5)"));
+    ASSERT_TRUE(value && value->is_node_type(AST::NodeType::IntConstN));
+    const auto &number = AST::cast_to<AST::IntConstN>(value);
+    EXPECT_EQ(number->get_size(), 16);
+    EXPECT_EQ(Generators::VerilogGenerator().render(value), "16'sd65535");
+}
+
+// An operator that does not take a real is an error that names it (Table
+// 11-1).
+TEST(PassesTransformation_ExpressionEvaluation, operator_refuses_a_real)
+{
+    ENABLE_LOGGER;
+    Passes::Transformations::ExpressionEvaluation evaluation;
+    for(const std::string text : {"4.0 % 2", "4.0 & 1", "4.0 | 1", "4.0 ^ 1", "~4.0", "4.0 << 1",
+                                  "1 << 4.0", "&4.0", "4.0 === 4.0", "1.5 ? 4.0 % 2 : 1"}) {
+        EXPECT_THROW(evaluation.evaluate_node(expression(text)),
+                     Passes::Transformations::IllegalExpression)
+            << text;
     }
 }
