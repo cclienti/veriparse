@@ -1031,6 +1031,36 @@ TEST(PassesTransformation_ModuleFlattener, assert_empty_else)
     EXPECT_NE(r.text.find("assert(u_a != u_b);"), std::string::npos) << r.text;
 }
 
+// A do-while runs its body before the first test, and a continue goes on to
+// the test (IEEE 1800-2017 §12.7.5, §12.8): f(0) is 1, f(2) stops at the
+// continue of k == 2, f(20) at the break of k == 9.
+TEST(PassesTransformation_ModuleFlattener, do_while_runs_body_first)
+{
+    const auto r = flatten_design("module t(output logic [7:0] y0, y2, y20);\n"
+                                  "  function automatic int f(input int n);\n"
+                                  "    int k;\n"
+                                  "    k = 0;\n"
+                                  "    do begin\n"
+                                  "      k = k + 1;\n"
+                                  "      if (k == 2) continue;\n"
+                                  "      if (k == 9) break;\n"
+                                  "    end while (k < n);\n"
+                                  "    return k;\n"
+                                  "  endfunction\n"
+                                  "  localparam int P0 = f(0);\n"
+                                  "  localparam int P2 = f(2);\n"
+                                  "  localparam int P20 = f(20);\n"
+                                  "  assign y0 = P0;\n"
+                                  "  assign y2 = P2;\n"
+                                  "  assign y20 = P20;\n"
+                                  "endmodule\n",
+                                  true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("assign y0 = 1;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign y2 = 2;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign y20 = 9;"), std::string::npos) << r.text;
+}
+
 // A do-while that does not fold is written back: a single statement on a
 // line of its own, a block with the test on its `end` line, and the null
 // statement, which is no empty loop to remove — it runs its test.
@@ -1058,4 +1088,49 @@ TEST(PassesTransformation_ModuleFlattener, do_while_written_back)
               std::string::npos)
         << r.text;
     EXPECT_NE(r.text.find("    do; while(a[1]);\n"), std::string::npos) << r.text;
+}
+
+// The condition of a do-while is self-determined, as the one of a while
+// (IEEE 1800-2017 §11.6.1): 8'd255 + 8'd1 folds to 8'd0, not to 256.
+TEST(PassesTransformation_ModuleFlattener, do_while_condition_self_determined)
+{
+    const auto r = flatten_design("module t(input logic clk, input logic [7:0] a,\n"
+                                  "         output logic [7:0] y);\n"
+                                  "  always_ff @(posedge clk) begin\n"
+                                  "    logic [7:0] i;\n"
+                                  "    i = a;\n"
+                                  "    do i = i - 8'd1; while (8'd255 + 8'd1);\n"
+                                  "    y <= i;\n"
+                                  "  end\n"
+                                  "endmodule\n",
+                                  true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("      i = i - 8'd1;\n    while(8'd0);\n"), std::string::npos) << r.text;
+}
+
+// A break in a do-while is the do-while's (IEEE 1800-2017 §12.8): the for
+// around it, which owns no jump, unrolls.
+TEST(PassesTransformation_ModuleFlattener, do_while_owns_its_break)
+{
+    const auto r = flatten_design("module t(input logic [7:0] a, output logic [7:0] y);\n"
+                                  "  always_comb begin\n"
+                                  "    logic [7:0] k;\n"
+                                  "    y = 8'd0;\n"
+                                  "    for (int j = 0; j < 2; j++) begin\n"
+                                  "      k = a + 8'(j);\n"
+                                  "      do begin\n"
+                                  "        k = k - 8'd1;\n"
+                                  "        if (k == 8'd3) break;\n"
+                                  "      end while (k > 8'd0);\n"
+                                  "      y = y + k;\n"
+                                  "    end\n"
+                                  "  end\n"
+                                  "endmodule\n",
+                                  true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_EQ(r.text.find("for("), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("    k = a + 8'sd1;\n    do begin\n      k = k - 8'd1;\n"
+                          "      if(k == 8'd3)\n        break;\n    end while(k>8'd0);\n"),
+              std::string::npos)
+        << r.text;
 }

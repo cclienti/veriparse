@@ -46,6 +46,7 @@ inline bool is_loop_statement(const AST::Node::Ptr &node)
 {
     return node && (node->is_node_type(AST::NodeType::ForStatement) ||
                     node->is_node_type(AST::NodeType::WhileStatement) ||
+                    node->is_node_type(AST::NodeType::DoWhileStatement) ||
                     node->is_node_type(AST::NodeType::RepeatStatement) ||
                     node->is_node_type(AST::NodeType::ForeverStatement));
 }

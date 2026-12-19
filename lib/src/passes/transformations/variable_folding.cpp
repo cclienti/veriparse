@@ -297,6 +297,9 @@ int VariableFolding::execute(AST::Node::Ptr node, AST::Node::Ptr parent)
         case AST::NodeType::WhileStatement:
             return execute_while(AST::cast_to<AST::WhileStatement>(node), parent);
 
+        case AST::NodeType::DoWhileStatement:
+            return execute_do_while(AST::cast_to<AST::DoWhileStatement>(node), parent);
+
         case AST::NodeType::RepeatStatement:
             return execute_repeat(AST::cast_to<AST::RepeatStatement>(node), parent);
 
@@ -697,6 +700,48 @@ int VariableFolding::execute_while(AST::WhileStatement::Ptr node, AST::Node::Ptr
 
         // `break`/`return` end the loop; `continue` just re-tests the condition.
         if(stop_after_iteration()) {
+            break;
+        }
+    }
+
+    finalize_unrolled_loop(node, parent, block);
+    return ret;
+}
+
+int VariableFolding::execute_do_while(AST::DoWhileStatement::Ptr node, AST::Node::Ptr parent)
+{
+    int ret = 0;
+
+    if(!node) {
+        return ret;
+    }
+
+    const auto &block = make_unroll_block();
+
+    std::set<std::size_t> seen;
+
+    for(unsigned long iteration = 0;; ++iteration) {
+        if(loop_state_repeats(seen, node) || loop_cap_reached(iteration, node)) {
+            return ret;
+        }
+
+        if(node->get_statement()) {
+            ret += execute_loop_body(node->get_statement()->clone(), block);
+        }
+
+        // `break`/`return` end the loop; `continue` goes on to the test
+        // (IEEE 1800-2017 §12.8), which follows every iteration (§12.7.5).
+        if(stop_after_iteration()) {
+            break;
+        }
+
+        const auto &cond =
+            analyze_loop_constant(node->get_cond() ? node->get_cond()->clone() : nullptr, node,
+                                  "do-while loop condition", true);
+        if(!cond) {
+            return ret;
+        }
+        if(cond->get_value() == 0) {
             break;
         }
     }
