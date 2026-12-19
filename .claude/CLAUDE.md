@@ -114,6 +114,20 @@ its siblings in. Before writing a fix or a feature:
 - Rare corners may stay open: say so, and record them in the ADR rather than
   growing the design for them.
 
+## User documentation — keep it balanced
+
+A feature just developed gets the same weight in the user docs (`README.md`,
+`docs/veriflat.md`, `docs/verilower.md`, …) as the constructs around it:
+
+- One table row or list item, in the style and length of its neighbours.
+- No implementation detail (how a pass rewrites it), no clause notes, no
+  extra asides in other sections: the mechanics belong in the ADR, and in
+  `docs/passes.md` only as a short phrase.
+- Keep the line breaks of the paragraphs you touch, so the diff shows only
+  the words that changed.
+- Reread the doc diff against `master` before committing, and cut what a
+  reader of the neighbouring entries would not expect at that level.
+
 ## Commits
 
 Commit messages **must follow [Conventional Commits](https://www.conventionalcommits.org/)**:
