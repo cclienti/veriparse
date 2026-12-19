@@ -10,6 +10,7 @@
 #include <veriparse/parser/verilog.hpp>
 #include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/passes/analysis/module.hpp>
+#include <veriparse/passes/transformations/expression_evaluation.hpp>
 #include <veriparse/passes/analysis/synthesizable_check.hpp>
 #include <veriparse/passes/analysis/unique_declaration.hpp>
 #include <veriparse/passes/transformations/package_inliner.hpp>
@@ -382,4 +383,12 @@ static int verilower(int argc, char *argv[])
     return 0;
 }
 
-int main(int argc, char *argv[]) { return verilower(argc, argv); }
+int main(int argc, char *argv[])
+{
+    try {
+        return verilower(argc, argv);
+    } catch(const Veriparse::Passes::Transformations::IllegalExpression &) {
+        // The expression was reported where it stands.
+        return 1;
+    }
+}

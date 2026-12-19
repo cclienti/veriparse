@@ -1188,7 +1188,7 @@ int ImplicitFsmElaboration::process_blocking(const AST::Var::Ptr &decl, const st
                                                     AST::DataType::SigningEnum::SIGNED) ||
                            (atom_signed && !has_signing);
     if(!is_signed && !declared_width(decl, width) && width >= 1 && width <= 32 &&
-       ExpressionEvaluation().evaluate_node(value, folded)) {
+       ExpressionEvaluation().evaluate_integer(value, folded)) {
         const mpz_class modulus = mpz_class(1) << width;
         const mpz_class masked = ((folded % modulus) + modulus) % modulus;
         env[target] = AST::to_node(
@@ -1348,7 +1348,7 @@ void ImplicitFsmElaboration::push_induced(const AST::Node::ListPtr &action,
         unsigned int width = 0;
         const auto &decl = find_declaration(m_proc.module, target);
         if(decl && !declared_width(decl, width) && width >= 1 && width <= 32 &&
-           ExpressionEvaluation().evaluate_node(value, folded) && folded >= 0) {
+           ExpressionEvaluation().evaluate_integer(value, folded) && folded >= 0) {
             const mpz_class modulus = mpz_class(1) << width;
             const mpz_class masked = folded % modulus;
             value = AST::to_node(
@@ -1402,9 +1402,9 @@ int ImplicitFsmElaboration::loop_fork(const AST::Node *loop, bool entering, std:
         // it would otherwise force — and while (0) never runs. The fold
         // reads through the environment, so a lowered repeat's known
         // count folds its entry test away like today's direct form.
-        mpz_class value;
-        if(ExpressionEvaluation().evaluate_node(clone_subst(info.cond, env), value)) {
-            if(value == 0) {
+        bool value = false;
+        if(ExpressionEvaluation().evaluate_truth(clone_subst(info.cond, env), value)) {
+            if(!value) {
                 return skip_past(guard, copy_list(action), env);
             }
             return enter_body(guard, action, env);

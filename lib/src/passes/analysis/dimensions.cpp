@@ -88,8 +88,8 @@ bool Dimensions::extract_range(const AST::Node::Ptr &msb_node, const AST::Node::
                                Packing packing, DimInfo &dim)
 {
     mpz_class msb, lsb;
-    const bool msb_valid = Transformations::ExpressionEvaluation().evaluate_node(msb_node, msb);
-    const bool lsb_valid = Transformations::ExpressionEvaluation().evaluate_node(lsb_node, lsb);
+    const bool msb_valid = Transformations::ExpressionEvaluation().evaluate_position(msb_node, msb);
+    const bool lsb_valid = Transformations::ExpressionEvaluation().evaluate_position(lsb_node, lsb);
 
     // A bound that does not fold is an ordinary answer, not an anomaly: a
     // parametric declaration has no constant width until its parameters are
@@ -132,7 +132,7 @@ bool Dimensions::extract_dimension(const AST::Dimension::Ptr &dimension, Packing
         // [N] is equivalent to [N-1:0].
         const auto &size_dim = AST::cast_to<AST::SizeDim>(dimension);
         mpz_class size;
-        if(!Transformations::ExpressionEvaluation().evaluate_node(size_dim->get_size(), size)) {
+        if(!Transformations::ExpressionEvaluation().evaluate_position(size_dim->get_size(), size)) {
             // Same contract as extract_range(): a non-constant size is an
             // answer, and the caller owns the diagnostic.
             return false;
@@ -503,10 +503,10 @@ int Dimensions::analyze_expr(const AST::Node::Ptr &node, const DimMap &dim_map, 
             auto &cur_dim = dims.list.front();
 
             mpz_class index, size;
-            const bool index_valid = Transformations::ExpressionEvaluation().evaluate_node(
+            const bool index_valid = Transformations::ExpressionEvaluation().evaluate_position(
                 psp_index->get_index(), index);
-            const bool size_valid =
-                Transformations::ExpressionEvaluation().evaluate_node(psp_index->get_size(), size);
+            const bool size_valid = Transformations::ExpressionEvaluation().evaluate_position(
+                psp_index->get_size(), size);
 
             if(index_valid && size_valid) {
                 if(cur_dim.is_big) {
@@ -548,10 +548,10 @@ int Dimensions::analyze_expr(const AST::Node::Ptr &node, const DimMap &dim_map, 
             auto &cur_dim = dims.list.front();
 
             mpz_class index, size;
-            const bool index_valid = Transformations::ExpressionEvaluation().evaluate_node(
+            const bool index_valid = Transformations::ExpressionEvaluation().evaluate_position(
                 psm_index->get_index(), index);
-            const bool size_valid =
-                Transformations::ExpressionEvaluation().evaluate_node(psm_index->get_size(), size);
+            const bool size_valid = Transformations::ExpressionEvaluation().evaluate_position(
+                psm_index->get_size(), size);
 
             if(index_valid && size_valid) {
                 if(cur_dim.is_big) {
@@ -618,8 +618,8 @@ int Dimensions::analyze_expr(const AST::Node::Ptr &node, const DimMap &dim_map, 
             }
 
             mpz_class times;
-            const bool times_valid =
-                Transformations::ExpressionEvaluation().evaluate_node(repeat->get_times(), times);
+            const bool times_valid = Transformations::ExpressionEvaluation().evaluate_position(
+                repeat->get_times(), times);
             if(!times_valid) {
                 LOG_ERROR_N(repeat) << "cannot evaluate the number of repeats";
                 return 1;

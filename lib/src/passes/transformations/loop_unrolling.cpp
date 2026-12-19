@@ -1005,19 +1005,17 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
 
         const std::string scope = loop_scope(repeat_node->get_statement(), repeat_node);
 
-        AST::Node::Ptr times_node = ParamValue::as_integral(
-            ExpressionEvaluation(m_function_map).evaluate_node(repeat_node->get_times()));
+        mpz_class times;
+        const bool known =
+            ExpressionEvaluation(m_function_map).evaluate_count(repeat_node->get_times(), times);
         const unsigned long cap = VariableFolding::max_unroll_iterations();
-        if(times_node && times_node->is_node_type(AST::NodeType::IntConstN) &&
-           AST::cast_to<AST::IntConstN>(times_node)->get_value() > mpz_class(cap)) {
+        if(known && times > mpz_class(cap)) {
             LOG_WARNING_N(node) << "loop exceeded the unroll limit of " << cap
                                 << " iterations; leaving it intact";
-        } else if(times_node && times_node->is_node_type(AST::NodeType::IntConstN)) {
-            AST::IntConstN::Ptr times = AST::cast_to<AST::IntConstN>(times_node);
+        } else if(known) {
             // A count that is not positive runs the body no time (IEEE
             // 1800-2017 §12.7.2).
-            const unsigned long count =
-                times->get_value() > 0 ? times->get_value().convert_to<unsigned long>() : 0;
+            const unsigned long count = times > 0 ? times.convert_to<unsigned long>() : 0;
 
             const AST::Node::ListPtr stmts = body_statement_list(repeat_node->get_statement());
 
@@ -1434,22 +1432,8 @@ LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Pt
                 return nullptr;
             }
         }
-        AST::Node::Ptr cond_eval =
-            ExpressionEvaluation(replace_map, m_function_map).evaluate_node(loop_cond);
-        if(!cond_eval) {
-            LOG_WARNING_N(for_node) << "could not evaluate condition, loop not unrolled";
-            return nullptr;
-        }
-
-        bool cond;
-
-        if(cond_eval->is_node_type(AST::NodeType::FloatConst)) {
-            AST::FloatConst::Ptr fconst = AST::cast_to<AST::FloatConst>(cond_eval);
-            cond = fconst->get_value() != 0;
-        } else if(cond_eval->is_node_type(AST::NodeType::IntConstN)) {
-            AST::IntConstN::Ptr iconst = AST::cast_to<AST::IntConstN>(cond_eval);
-            cond = iconst->get_value() != 0;
-        } else {
+        bool cond = false;
+        if(!ExpressionEvaluation(replace_map, m_function_map).evaluate_truth(loop_cond, cond)) {
             LOG_WARNING_N(for_node) << "could not evaluate condition, loop not unrolled";
             return nullptr;
         }

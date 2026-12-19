@@ -170,13 +170,13 @@ void FsmLocalTypes::replace_by_width(const AST::Node::Ptr &node, const AST::Node
         const auto &part = AST::cast_to<AST::Partselect>(node);
         mpz_class msb;
         mpz_class lsb;
-        if(!ExpressionEvaluation().evaluate_node(part->get_msb(), msb) ||
-           !ExpressionEvaluation().evaluate_node(part->get_lsb(), lsb)) {
+        if(!ExpressionEvaluation().evaluate_position(part->get_msb(), msb) ||
+           !ExpressionEvaluation().evaluate_position(part->get_lsb(), lsb)) {
             return;
         }
         width = (msb > lsb ? msb - lsb : lsb - msb) + 1;
     } else if(!node->is_node_type(AST::NodeType::Pointer) &&
-              !ExpressionEvaluation().evaluate_node(
+              !ExpressionEvaluation().evaluate_position(
                   AST::cast_to<AST::PartselectIndexed>(node)->get_size(), width)) {
         return;
     }

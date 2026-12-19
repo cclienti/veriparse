@@ -109,10 +109,8 @@ bool fold_calls(const AST::Node::Ptr &node, const AST::Node::Ptr &parent,
         if(!fold_calls(cond->get_cond(), node, evaluation)) {
             return false;
         }
-        const AST::Node::Ptr selector =
-            ParamValue::as_condition(evaluation.evaluate_node(cond->get_cond()));
-        if(selector && selector->is_node_type(AST::NodeType::IntConstN)) {
-            const bool first = AST::cast_to<AST::IntConstN>(selector)->get_value() != 0;
+        bool first = false;
+        if(evaluation.evaluate_truth(cond->get_cond(), first)) {
             return fold_calls(first ? cond->get_left() : cond->get_right(), node, evaluation);
         }
     }

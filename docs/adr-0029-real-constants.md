@@ -92,6 +92,12 @@ entry for what it needs, and the evaluator converts:
 `evaluate_node(node, mpz_class &)`, which truncates, is removed: each of
 its users is one of the rows above.
 
+A real that is not whole, read as a position, stops the run: the evaluator
+logs the error where the expression stands and throws `IllegalExpression`,
+which `veriflat`, `verilower` and `veriobf` catch to exit with an error. A
+reader cannot then go on with a value it should not have, whatever it does
+when an expression does not evaluate.
+
 Once done, `FloatConst` is named in the passes only by the evaluator and by
 the code that copies or prints nodes.
 

@@ -3,11 +3,17 @@
 #include "../../helpers/helpers.hpp"
 
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
+#include <veriparse/passes/transformations/resolve_module.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/parser/verilog.hpp>
 #include <veriparse/AST/nodes.hpp>
 
 #include <gtest/gtest.h>
+
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
 
 using namespace Veriparse;
 
@@ -170,4 +176,105 @@ TEST(PassesTransformation_ExpressionEvaluation, expression_evaluation0)
     ASSERT_TRUE(evalK != nullptr);
     // ~32'h0 is an unsigned 32-bit vector: all ones, not -1.
     ASSERT_EQ(mpz_class(0xFFFFFFFFULL), AST::cast_to<AST::IntConstN>(evalK)->get_value());
+}
+
+namespace
+{
+
+// The expression written as the value of the only parameter of a module.
+AST::Node::Ptr expression(const std::string &text)
+{
+    Parser::Verilog verilog;
+    verilog.set_sv_mode(true);
+    std::istringstream iss("module t;\n  localparam P = " + text + ";\nendmodule\n");
+    if(verilog.parse(iss) || !verilog.get_source()) {
+        return nullptr;
+    }
+    const AST::Node::ListPtr definitions =
+        AST::cast_to<AST::Source>(verilog.get_source())->get_description()->get_definitions();
+    const AST::Node::ListPtr items = AST::cast_to<AST::Module>(definitions->front())->get_items();
+    return AST::cast_to<AST::Rvalue>(AST::cast_to<AST::Param>(items->front())->get_value())
+        ->get_var();
+}
+
+} // namespace
+
+// Each reader of a constant asks for what it needs, and a real is converted
+// for it (IEEE 1800-2017 §6.12.2, §11.4.7, §12.4).
+TEST(PassesTransformation_ExpressionEvaluation, truth_of_a_value)
+{
+    ENABLE_LOGGER;
+    Passes::Transformations::ExpressionEvaluation evaluation;
+    const std::vector<std::pair<std::string, bool>> rows = {
+        {"0.4", true}, {"0.0", false}, {"1.5 - 1.5", false}, {"3'd4", true}, {"2'b00", false},
+    };
+    for(const auto &row : rows) {
+        bool value = !row.second;
+        ASSERT_TRUE(evaluation.evaluate_truth(expression(row.first), value)) << row.first;
+        EXPECT_EQ(value, row.second) << row.first;
+    }
+}
+
+TEST(PassesTransformation_ExpressionEvaluation, count_and_integer_round_a_real)
+{
+    ENABLE_LOGGER;
+    Passes::Transformations::ExpressionEvaluation evaluation;
+    const std::vector<std::pair<std::string, int>> rows = {
+        {"2.5", 3}, {"2.4", 2}, {"-2.5", -3}, {"-2.6", -3}, {"7", 7}, {"0.5 * 5", 3},
+    };
+    for(const auto &row : rows) {
+        mpz_class count, integer;
+        ASSERT_TRUE(evaluation.evaluate_count(expression(row.first), count)) << row.first;
+        ASSERT_TRUE(evaluation.evaluate_integer(expression(row.first), integer)) << row.first;
+        EXPECT_EQ(count, row.second) << row.first;
+        EXPECT_EQ(integer, row.second) << row.first;
+    }
+}
+
+TEST(PassesTransformation_ExpressionEvaluation, real_of_a_value)
+{
+    ENABLE_LOGGER;
+    Passes::Transformations::ExpressionEvaluation evaluation;
+    double value = 0.0;
+    ASSERT_TRUE(evaluation.evaluate_real(expression("2.5 * 2"), value));
+    EXPECT_EQ(value, 5.0);
+    ASSERT_TRUE(evaluation.evaluate_real(expression("4'd9"), value));
+    EXPECT_EQ(value, 9.0);
+}
+
+// A whole real is accepted as a position; another one is refused (IEEE
+// 1800-2017 §6.12.1).
+TEST(PassesTransformation_ExpressionEvaluation, position_of_a_real)
+{
+    ENABLE_LOGGER;
+    Passes::Transformations::ExpressionEvaluation evaluation;
+    mpz_class value;
+    ASSERT_TRUE(evaluation.evaluate_position(expression("2.0 * 2"), value));
+    EXPECT_EQ(value, 4);
+    ASSERT_TRUE(evaluation.evaluate_position(expression("8'd12"), value));
+    EXPECT_EQ(value, 12);
+    EXPECT_THROW(evaluation.evaluate_position(expression("2.5"), value),
+                 Passes::Transformations::IllegalExpression);
+}
+
+// The run stops at a range, an index or a replication count given a real
+// that is not whole: no output is written.
+TEST(PassesTransformation_ExpressionEvaluation, real_position_stops_the_run)
+{
+    const std::vector<std::string> items = {
+        "localparam real W = 2.5; logic [W:0] y;",
+        "localparam logic [7:0] C = 8'd9; logic o; assign o = C[1.5];",
+        "logic [1:0] y; logic [7:0] o; assign o = {2.5{y}};",
+    };
+    for(const std::string &item : items) {
+        Parser::Verilog verilog;
+        verilog.set_sv_mode(true);
+        std::istringstream iss("module t;\n  " + item + "\nendmodule\n");
+        ASSERT_EQ(verilog.parse(iss), 0) << item;
+        Passes::Analysis::Module::ModulesMap modules_map;
+        Passes::Analysis::Module::get_module_dictionary(verilog.get_source(), modules_map);
+        Passes::Transformations::ResolveModule resolve(AST::ParamArg::ListPtr(), modules_map, true);
+        EXPECT_THROW(resolve.run(modules_map["t"]), Passes::Transformations::IllegalExpression)
+            << item;
+    }
 }

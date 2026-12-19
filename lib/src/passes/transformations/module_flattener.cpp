@@ -195,7 +195,7 @@ public:
             const AST::Node::Ptr &loop = (*labelit)->get_loop();
             if(loop) {
                 mpz_class index;
-                if(!ExpressionEvaluation().evaluate_node(loop, index)) {
+                if(!ExpressionEvaluation().evaluate_position(loop, index)) {
                     if(names_array_child(node, labelscope)) {
                         error = true;
                     }

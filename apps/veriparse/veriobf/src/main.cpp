@@ -8,6 +8,7 @@
 #include <veriparse/parser/preprocessor.hpp>
 #include <veriparse/parser/verilog.hpp>
 #include <veriparse/passes/analysis/module.hpp>
+#include <veriparse/passes/transformations/expression_evaluation.hpp>
 #include <veriparse/passes/transformations/module_obfuscator.hpp>
 #include <veriparse/version.hpp>
 
@@ -205,4 +206,12 @@ static int veriobf(int argc, char *argv[])
     return 0;
 }
 
-int main(int argc, char *argv[]) { return veriobf(argc, argv); }
+int main(int argc, char *argv[])
+{
+    try {
+        return veriobf(argc, argv);
+    } catch(const Veriparse::Passes::Transformations::IllegalExpression &) {
+        // The expression was reported where it stands.
+        return 1;
+    }
+}
