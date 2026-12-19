@@ -220,6 +220,7 @@ private:
      * @return zero on success
      */
     virtual int execute_while(AST::WhileStatement::Ptr whilestmt, AST::Node::Ptr parent);
+    virtual int execute_do_while(AST::DoWhileStatement::Ptr dowhilestmt, AST::Node::Ptr parent);
 
     /**
      * @brief Walk through a repeat statement.

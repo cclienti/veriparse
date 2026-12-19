@@ -48,6 +48,8 @@ bool is_self_determined(const AST::Node::Ptr &parent, const AST::Node::Ptr &node
         return AST::cast_to<AST::IfStatement>(parent)->get_cond() == node;
     case AST::NodeType::WhileStatement:
         return AST::cast_to<AST::WhileStatement>(parent)->get_cond() == node;
+    case AST::NodeType::DoWhileStatement:
+        return AST::cast_to<AST::DoWhileStatement>(parent)->get_cond() == node;
     case AST::NodeType::ForStatement:
         return AST::cast_to<AST::ForStatement>(parent)->get_cond() == node;
     case AST::NodeType::RepeatStatement:
