@@ -494,6 +494,9 @@ public:
             case AST::NodeType::WhileStatement:
                 return render_whilestatement(AST::cast_to<AST::WhileStatement>(node));
 
+            case AST::NodeType::DoWhileStatement:
+                return render_dowhilestatement(AST::cast_to<AST::DoWhileStatement>(node));
+
             case AST::NodeType::CaseStatement:
                 return render_casestatement(AST::cast_to<AST::CaseStatement>(node));
 
@@ -1831,6 +1834,14 @@ public:
     T render(const AST::WhileStatement::Ptr node) const { return render_whilestatement(node); }
 
     /**
+     * Main rendering method for the DoWhileStatement node, we
+     * dispatch directly to the right rendering method.
+     *
+     * @see GeneratorBase::render_dowhilestatement(const AST::DoWhileStatement::Ptr &node)
+     */
+    T render(const AST::DoWhileStatement::Ptr node) const { return render_dowhilestatement(node); }
+
+    /**
      * Main rendering method for the CaseStatement node, we
      * dispatch directly to the right rendering method.
      *
@@ -3046,6 +3057,12 @@ protected:
      * overloaded in a derived class to your needs.
      */
     virtual T render_whilestatement(const AST::WhileStatement::Ptr node) const { return T(); }
+
+    /**
+     * Render the DoWhileStatement node. This method must be
+     * overloaded in a derived class to your needs.
+     */
+    virtual T render_dowhilestatement(const AST::DoWhileStatement::Ptr node) const { return T(); }
 
     /**
      * Render the CaseStatement node. This method must be

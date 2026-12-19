@@ -162,6 +162,7 @@ enum class NodeType
     RepeatStatement,
     ForStatement,
     WhileStatement,
+    DoWhileStatement,
     CaseStatement,
     CasexStatement,
     CasezStatement,

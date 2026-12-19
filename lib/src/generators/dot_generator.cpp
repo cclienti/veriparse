@@ -7817,6 +7817,48 @@ std::string DotGenerator::render_whilestatement(const AST::WhileStatement::Ptr n
     return ss.str();
 }
 
+std::string DotGenerator::render_dowhilestatement(const AST::DoWhileStatement::Ptr node) const
+{
+    std::stringstream ss;
+
+    if(node) {
+        if(node->get_node_type() != AST::NodeType::DoWhileStatement) {
+            return render(AST::cast_to<AST::Node>(node));
+        }
+
+        uint64_t nodeID = reinterpret_cast<uint64_t>(node.get());
+
+        ss << "\tn" << nodeID
+           << " [label=< <TABLE BORDER=\"1\" CELLBORDER=\"1\" CELLSPACING=\"4\">\n"
+           << "\t\t<TR><TD PORT=\"p0\" BGCOLOR=\"gray10\">"
+           << "<FONT COLOR=\"white\">DoWhileStatement</FONT></TD></TR>\n"
+           << "\t\t<TR><TD BGCOLOR=\"cornsilk2\">line: " << node->get_line() << "</TD></TR>\n";
+        ss << "\t\t<TR><TD PORT=\"p1\" BGCOLOR=\"darkslategray\">"
+           << "<FONT COLOR=\"wheat\">statement</FONT></TD></TR>\n";
+        ss << "\t\t<TR><TD PORT=\"p2\" BGCOLOR=\"darkslategray\">"
+           << "<FONT COLOR=\"wheat\">cond</FONT></TD></TR>\n";
+
+        ss << "\t\t</TABLE>>];" << std::endl;
+        if(node->get_statement().get()) {
+            ss << render(node->get_statement());
+        }
+        if(node->get_cond().get()) {
+            ss << render(node->get_cond());
+        }
+        uint64_t childID;
+        childID = reinterpret_cast<uint64_t>(node->get_statement().get());
+        if(childID) {
+            ss << "\tn" << nodeID << ":p1 -> n" << childID << ";" << std::endl;
+        }
+        childID = reinterpret_cast<uint64_t>(node->get_cond().get());
+        if(childID) {
+            ss << "\tn" << nodeID << ":p2 -> n" << childID << ";" << std::endl;
+        }
+    }
+
+    return ss.str();
+}
+
 std::string DotGenerator::render_casestatement(const AST::CaseStatement::Ptr node) const
 {
     std::stringstream ss;

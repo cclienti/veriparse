@@ -2079,6 +2079,23 @@ std::string VerilogGenerator::render_whilestatement(const AST::WhileStatement::P
     return result;
 }
 
+std::string VerilogGenerator::render_dowhilestatement(const AST::DoWhileStatement::Ptr node) const
+{
+    std::string result;
+    if(node) {
+        const AST::Node::Ptr stmt = node->get_statement();
+        const std::string cond_str = StringUtils::delete_surrounding_brackets(
+            StringUtils::remove_whitespace(render(node->get_cond())));
+
+        // The test follows a block on its `end` line, a single statement on
+        // a line of its own.
+        result = "do" + statement_or_null_to_string(stmt);
+        const bool block = stmt && stmt->is_node_type(AST::NodeType::Block);
+        result.append((block || !stmt ? " " : "\n") + std::string("while(") + cond_str + ");");
+    }
+    return result;
+}
+
 std::string VerilogGenerator::render_casestatement(const AST::CaseStatement::Ptr node) const
 {
     std::string result;

@@ -475,6 +475,7 @@ AST::Port::ListPtr create_ports_decls(const std::list<port_info_t> &port_list,
 %token                  TK_REPEAT       "'repeat'"
 %token                  TK_FOR          "'for'"
 %token                  TK_WHILE        "'while'"
+%token                  TK_DO           "'do'"
 %token                  TK_CASE         "'case'"
 %token                  TK_CASEX        "'casex'"
 %token                  TK_CASEZ        "'casez'"
@@ -770,6 +771,7 @@ AST::Port::ListPtr create_ports_decls(const std::list<port_info_t> &port_list,
 
 %type   <AST::WhileStatement::Ptr>           while_statement
 %type   <AST::Node::Ptr>                     whilecontent_statement
+%type   <AST::DoWhileStatement::Ptr>         do_while_statement
 %type   <AST::EventStatement::Ptr>           event_statement  // Only used during the parsing to avoid conflict
 %type   <AST::WaitStatement::Ptr>            wait_statement
 %type   <AST::Node::Ptr>                     waitcontent_statement
@@ -4367,6 +4369,11 @@ basic_statement_base:
                     $$ = AST::to_node($1);
                 }
 
+        |       do_while_statement
+                {
+                    $$ = AST::to_node($1);
+                }
+
         |       event_statement
                 {
                     $$ = AST::to_node($1);
@@ -4900,6 +4907,15 @@ whilecontent_statement:
                 statement_or_null
                 {
                     $$ = $1;
+                }
+        ;
+
+
+/* IEEE 1800-2017 A.6.8 loop_statement: do statement_or_null while ( expression ) ; */
+do_while_statement:
+                TK_DO statement_or_null TK_WHILE TK_LPARENTHESIS cond TK_RPARENTHESIS TK_SEMICOLON
+                {
+                    $$ = std::make_shared<AST::DoWhileStatement>($2, $5, scanner.get_filename(), @1.begin.line);
                 }
         ;
 

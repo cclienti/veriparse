@@ -215,6 +215,11 @@ using token = Veriparse::Parser::VerilogParser::token;
                   yylval->build<std::string>(yytext);
                   return token::TK_IDENTIFIER;
               }
+"do"          {
+                  if(m_sv_mode) return token::TK_DO;
+                  yylval->build<std::string>(yytext);
+                  return token::TK_IDENTIFIER;
+              }
 "break"       {
                   if(m_sv_mode) return token::TK_BREAK;
                   yylval->build<std::string>(yytext);

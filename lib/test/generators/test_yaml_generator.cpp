@@ -3120,6 +3120,25 @@ TEST(YAMLGenerator, WhileStatement)
     ASSERT_TRUE(yaml["WhileStatement"]["statement"]);
 }
 
+TEST(YAMLGenerator, DoWhileStatement)
+{
+    Logger::remove_all_sinks();
+    Logger::add_text_sink("YAMLGenerator.DoWhileStatement.log");
+    Logger::add_stderr_sink();
+
+    AST::Node::Ptr c_statement(new AST::Node);
+    AST::Node::Ptr c_cond(new AST::Node);
+
+    AST::DoWhileStatement::Ptr m_dowhilestatement(
+        new AST::DoWhileStatement(c_statement, c_cond, "filename", 0));
+
+    YAML::Node yaml = Generators::YAMLGenerator().render(m_dowhilestatement);
+
+    ASSERT_TRUE(yaml["DoWhileStatement"]);
+    ASSERT_TRUE(yaml["DoWhileStatement"]["statement"]);
+    ASSERT_TRUE(yaml["DoWhileStatement"]["cond"]);
+}
+
 TEST(YAMLGenerator, CaseStatement)
 {
     Logger::remove_all_sinks();

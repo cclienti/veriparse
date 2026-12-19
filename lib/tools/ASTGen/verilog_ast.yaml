@@ -779,6 +779,14 @@ WhileStatement:
     cond: Node
     statement: Node
 
+# `do statement while (cond);` (IEEE 1800-2017 §12.7.5): the statement runs
+# before the first test. Not a WhileStatement, which tests first.
+DoWhileStatement:
+  properties:
+  children:
+    statement: Node
+    cond: Node
+
 CaseStatement:
   properties:
   children:

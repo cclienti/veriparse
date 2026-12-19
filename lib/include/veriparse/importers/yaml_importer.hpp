@@ -174,6 +174,7 @@ private:
     AST::Node::Ptr convert_repeatstatement(const YAML::Node node) const;
     AST::Node::Ptr convert_forstatement(const YAML::Node node) const;
     AST::Node::Ptr convert_whilestatement(const YAML::Node node) const;
+    AST::Node::Ptr convert_dowhilestatement(const YAML::Node node) const;
     AST::Node::Ptr convert_casestatement(const YAML::Node node) const;
     AST::Node::Ptr convert_casexstatement(const YAML::Node node) const;
     AST::Node::Ptr convert_casezstatement(const YAML::Node node) const;

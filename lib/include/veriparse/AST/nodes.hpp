@@ -154,6 +154,7 @@
 #include <veriparse/AST/repeatstatement.hpp>
 #include <veriparse/AST/forstatement.hpp>
 #include <veriparse/AST/whilestatement.hpp>
+#include <veriparse/AST/dowhilestatement.hpp>
 #include <veriparse/AST/casestatement.hpp>
 #include <veriparse/AST/casexstatement.hpp>
 #include <veriparse/AST/casezstatement.hpp>
