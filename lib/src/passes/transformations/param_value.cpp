@@ -83,7 +83,7 @@ AST::IntConstN::Ptr fold(const AST::Node::Ptr &node, std::uint64_t at_width = 0)
     } else if(node->is_node_type(AST::NodeType::Repeat)) {
         const auto &repeat = AST::cast_to<AST::Repeat>(node);
         mpz_class times;
-        if(!ExpressionEvaluation().evaluate_node(repeat->get_times(), times) || times < 1 ||
+        if(!ExpressionEvaluation().evaluate_position(repeat->get_times(), times) || times < 1 ||
            times > 65536) {
             return nullptr;
         }

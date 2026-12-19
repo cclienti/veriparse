@@ -11,6 +11,7 @@
 #include <veriparse/AST/nodes.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <functional>
 #include <map>
@@ -40,49 +41,79 @@ ExpressionEvaluation::ExpressionEvaluation(const ReplaceMap &replace_map,
 {
 }
 
-bool ExpressionEvaluation::evaluate_node(const AST::Node::Ptr &node, mpz_class &value)
+bool ExpressionEvaluation::evaluate_truth(const AST::Node::Ptr &node, bool &value)
 {
-    const auto &eval_node = evaluate_node(node);
-    if(eval_node) {
-        switch(eval_node->get_node_type()) {
-        case AST::NodeType::IntConstN:
-            value = AST::cast_to<AST::IntConstN>(eval_node)->get_value();
-            return true;
-
-        case AST::NodeType::FloatConst:
-            // cpp_int has no direct construction from double; truncate via
-            // our helper, which is safe over the full double range (the
-            // naive static_cast<long long>(d) would be UB for |d| >= 2^63).
-            value = Misc::double_to_bignum(AST::cast_to<AST::FloatConst>(eval_node)->get_value());
-            return true;
-
-        default:
-            break;
-        }
+    const AST::Node::Ptr truth = ParamValue::as_condition(evaluate_node(node));
+    if(!truth || !truth->is_node_type(AST::NodeType::IntConstN)) {
+        return false;
     }
-
-    return false;
+    value = AST::cast_to<AST::IntConstN>(truth)->get_value() != 0;
+    return true;
 }
 
-bool ExpressionEvaluation::evaluate_node(const AST::Node::Ptr &node, double &value)
+bool ExpressionEvaluation::evaluate_count(const AST::Node::Ptr &node, mpz_class &value)
 {
-    const auto &eval_node = evaluate_node(node);
-    if(eval_node) {
-        switch(eval_node->get_node_type()) {
-        case AST::NodeType::IntConstN:
-            value = AST::cast_to<AST::IntConstN>(eval_node)->get_value().convert_to<double>();
-            return true;
+    return evaluate_integer(node, value);
+}
 
-        case AST::NodeType::FloatConst:
-            value = AST::cast_to<AST::FloatConst>(eval_node)->get_value();
-            return true;
-
-        default:
-            break;
-        }
+bool ExpressionEvaluation::evaluate_integer(const AST::Node::Ptr &node, mpz_class &value)
+{
+    const AST::Node::Ptr result = evaluate_node(node);
+    if(!result) {
+        return false;
     }
+    if(result->is_node_type(AST::NodeType::IntConstN)) {
+        value = AST::cast_to<AST::IntConstN>(result)->get_value();
+        return true;
+    }
+    if(!result->is_node_type(AST::NodeType::FloatConst)) {
+        return false;
+    }
+    // The nearest integer, away from zero on a tie.
+    const double real = AST::cast_to<AST::FloatConst>(result)->get_value();
+    if(!std::isfinite(real)) {
+        return false;
+    }
+    value = Misc::double_to_bignum(std::round(real));
+    return true;
+}
 
-    return false;
+bool ExpressionEvaluation::evaluate_position(const AST::Node::Ptr &node, mpz_class &value)
+{
+    return as_position(evaluate_node(node), value);
+}
+
+bool ExpressionEvaluation::as_position(const AST::Node::Ptr &value, mpz_class &position)
+{
+    if(!value) {
+        return false;
+    }
+    if(value->is_node_type(AST::NodeType::IntConstN)) {
+        position = AST::cast_to<AST::IntConstN>(value)->get_value();
+        return true;
+    }
+    if(!value->is_node_type(AST::NodeType::FloatConst)) {
+        return false;
+    }
+    const double real = AST::cast_to<AST::FloatConst>(value)->get_value();
+    if(!std::isfinite(real) || std::trunc(real) != real) {
+        LOG_ERROR_N(value) << "the real " << real
+                           << " is not a whole number: a range, an index, a count or a size is an "
+                           << "integer (IEEE 1800-2017 §6.12.1)";
+        throw IllegalExpression("a real that is not a whole number is used as a position");
+    }
+    position = Misc::double_to_bignum(real);
+    return true;
+}
+
+bool ExpressionEvaluation::evaluate_real(const AST::Node::Ptr &node, double &value)
+{
+    const AST::Node::Ptr real = ParamValue::as_real(evaluate_node(node));
+    if(!real || !real->is_node_type(AST::NodeType::FloatConst)) {
+        return false;
+    }
+    value = AST::cast_to<AST::FloatConst>(real)->get_value();
+    return true;
 }
 
 namespace
@@ -935,6 +966,22 @@ AST::Node::Ptr ExpressionEvaluation::returned(const AST::FunctionCall::Ptr &call
     return ParamValue::to_width(number->get_value(), width, is_signed, call, number->get_base());
 }
 
+AST::IntConstN::Ptr ExpressionEvaluation::position_of(const AST::Node::Ptr &node)
+{
+    const AST::Node::Ptr value = evaluate_node(node);
+    if(value && value->is_node_type(AST::NodeType::FloatConst)) {
+        mpz_class position;
+        if(!as_position(value, position)) {
+            return nullptr;
+        }
+        return std::make_shared<AST::IntConstN>(10, -1, false, position, value->get_filename(),
+                                                value->get_line());
+    }
+    return value && value->is_node_type(AST::NodeType::IntConstN)
+               ? AST::cast_to<AST::IntConstN>(value)
+               : nullptr;
+}
+
 AST::Node::Ptr ExpressionEvaluation::evaluate_operand(const AST::Node::Ptr &node)
 {
     return node && is_context_operator(node) ? evaluate_grown(node) : evaluate_node(node);
@@ -1002,26 +1049,23 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_grown(const AST::Node::Ptr &node)
             AST::Pointer::Ptr pointer_node = AST::cast_to<AST::Pointer>(node);
             AST::IntConstN::Ptr var =
                 AST::cast_to<AST::IntConstN>(evaluate_node(pointer_node->get_var()));
-            AST::IntConstN::Ptr ptr =
-                AST::cast_to<AST::IntConstN>(evaluate_node(pointer_node->get_ptr()));
+            AST::IntConstN::Ptr ptr = position_of(pointer_node->get_ptr());
             pointer<AST::IntConstN::Ptr> op;
             return AST::to_node(op(var, ptr));
         } else if(node->is_node_type(AST::NodeType::Partselect)) {
             AST::Partselect::Ptr partselect_node = AST::cast_to<AST::Partselect>(node);
             AST::IntConstN::Ptr var =
                 AST::cast_to<AST::IntConstN>(evaluate_node(partselect_node->get_var()));
-            AST::IntConstN::Ptr msb =
-                AST::cast_to<AST::IntConstN>(evaluate_node(partselect_node->get_msb()));
-            AST::IntConstN::Ptr lsb =
-                AST::cast_to<AST::IntConstN>(evaluate_node(partselect_node->get_lsb()));
+            AST::IntConstN::Ptr msb = position_of(partselect_node->get_msb());
+            AST::IntConstN::Ptr lsb = position_of(partselect_node->get_lsb());
             partselect<AST::IntConstN::Ptr> op;
             return AST::to_node(op(var, msb, lsb));
         } else if(node->is_node_category(AST::NodeType::PartselectIndexed)) {
             AST::PartselectIndexed::Ptr partselect_node =
                 AST::cast_to<AST::PartselectIndexed>(node);
             AST::Node::Ptr var = evaluate_node(partselect_node->get_var());
-            AST::Node::Ptr index = evaluate_node(partselect_node->get_index());
-            AST::Node::Ptr size = evaluate_node(partselect_node->get_size());
+            AST::Node::Ptr index = position_of(partselect_node->get_index());
+            AST::Node::Ptr size = position_of(partselect_node->get_size());
             return evaluate_constant_node(node->get_node_type(), var, index, size);
         } else if(node->is_node_type(AST::NodeType::SystemCall)) {
             AST::SystemCall::Ptr syscall_node = AST::cast_to<AST::SystemCall>(node);
@@ -1042,7 +1086,7 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_grown(const AST::Node::Ptr &node)
             // The operand is assigned to that vector: it is evaluated at the
             // wider of the two widths.
             mpz_class width;
-            if(!evaluate_node(cast->get_size(), width) || width <= 0 || width > INT32_MAX) {
+            if(!evaluate_position(cast->get_size(), width) || width <= 0 || width > INT32_MAX) {
                 return nullptr;
             }
             const AST::Node::Ptr expr =

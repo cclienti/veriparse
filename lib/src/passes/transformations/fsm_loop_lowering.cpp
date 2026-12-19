@@ -357,7 +357,7 @@ int FsmLoopLowering::lower_repeat(const AST::RepeatStatement::Ptr &loop, bool ke
     unsigned long count_value = 0;
     unsigned int width = 0;
     mpz_class value;
-    if(ExpressionEvaluation().evaluate_node(count, value)) {
+    if(ExpressionEvaluation().evaluate_count(count, value)) {
         // §12.7.2 gives x/z a meaning (zero) but a negative count none,
         // and tools disagree on one: almost always a parameterization
         // off-by-N, so it is rejected rather than silently guessed.

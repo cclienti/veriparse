@@ -96,10 +96,19 @@ bool is_position(const AST::Node::Ptr &parent, const AST::Node::Ptr &node)
     return false;
 }
 
-// A position is written as a plain number: `[32'd3:0]` is `[3:0]`.
+// A position is written as a plain number: `[32'd3:0]` is `[3:0]`, and
+// `[4.0:0]` is `[4:0]`.
 AST::Node::Ptr as_position(const AST::Node::Ptr &given)
 {
-    const AST::Node::Ptr value = ParamValue::as_integral(given);
+    AST::Node::Ptr value = given;
+    if(given && given->is_node_type(AST::NodeType::FloatConst)) {
+        mpz_class position;
+        if(!ExpressionEvaluation::as_position(given, position)) {
+            return given;
+        }
+        value = std::make_shared<AST::IntConstN>(10, -1, false, position, given->get_filename(),
+                                                 given->get_line());
+    }
     if(value && value->is_node_type(AST::NodeType::IntConstN)) {
         const auto &number = AST::cast_to<AST::IntConstN>(value);
         const bool negative = number->get_sign() && number->get_value() < 0;

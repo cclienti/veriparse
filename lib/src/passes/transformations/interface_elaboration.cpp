@@ -237,7 +237,7 @@ int merge_modports(const std::string &header, const std::string &connection,
 bool constant_index(const AST::Node::Ptr &node, std::string &index_str)
 {
     mpz_class value;
-    if(!node || !ExpressionEvaluation().evaluate_node(node, value)) {
+    if(!node || !ExpressionEvaluation().evaluate_position(node, value)) {
         return false;
     }
     index_str = value.str();

@@ -44,8 +44,8 @@ AST::Node::Ptr range_width_expr(const AST::Dimension::Ptr &dim)
     }
 
     mpz_class l, r;
-    if(ExpressionEvaluation().evaluate_node(left, l) &&
-       ExpressionEvaluation().evaluate_node(right, r)) {
+    if(ExpressionEvaluation().evaluate_position(left, l) &&
+       ExpressionEvaluation().evaluate_position(right, r)) {
         const mpz_class width = (l > r ? l - r : r - l) + 1;
         return std::make_shared<AST::IntConstN>(10, -1, false, width, dim->get_filename(),
                                                 dim->get_line());
@@ -116,10 +116,10 @@ AST::Node::Ptr width_expression(const AST::DataType::Ptr &type, const AST::Node:
         mpz_class right;
         mpz_class one;
         if(range->get_left() && range->get_left()->is_node_type(AST::NodeType::Minus) &&
-           range->get_right() && ExpressionEvaluation().evaluate_node(range->get_right(), right) &&
-           right == 0) {
+           range->get_right() &&
+           ExpressionEvaluation().evaluate_position(range->get_right(), right) && right == 0) {
             const auto left = AST::cast_to<AST::Minus>(range->get_left());
-            if(ExpressionEvaluation().evaluate_node(left->get_right(), one) && one == 1) {
+            if(ExpressionEvaluation().evaluate_position(left->get_right(), one) && one == 1) {
                 return left->get_left()->clone();
             }
         }

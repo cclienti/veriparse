@@ -9,6 +9,7 @@
 #include <veriparse/parser/verilog.hpp>
 #include <veriparse/generators/verilog_generator.hpp>
 #include <veriparse/passes/analysis/module.hpp>
+#include <veriparse/passes/transformations/expression_evaluation.hpp>
 #include <veriparse/passes/analysis/output_check.hpp>
 #include <veriparse/passes/analysis/synthesizable_check.hpp>
 #include <veriparse/passes/analysis/unique_declaration.hpp>
@@ -434,4 +435,12 @@ static int veriflat(int argc, char *argv[])
     return 0;
 }
 
-int main(int argc, char *argv[]) { return veriflat(argc, argv); }
+int main(int argc, char *argv[])
+{
+    try {
+        return veriflat(argc, argv);
+    } catch(const Veriparse::Passes::Transformations::IllegalExpression &) {
+        // The expression was reported where it stands.
+        return 1;
+    }
+}

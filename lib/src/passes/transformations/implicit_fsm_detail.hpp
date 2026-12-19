@@ -322,15 +322,15 @@ inline bool select_bits(const AST::Node::Ptr &var, const RangeOf &range_of, std:
     if(var->is_node_type(AST::NodeType::Pointer)) {
         const auto &sel = AST::cast_to<AST::Pointer>(var);
         base = sel->get_var();
-        if(!ExpressionEvaluation().evaluate_node(sel->get_ptr(), first)) {
+        if(!ExpressionEvaluation().evaluate_position(sel->get_ptr(), first)) {
             return false;
         }
         second = first;
     } else if(var->is_node_type(AST::NodeType::Partselect)) {
         const auto &sel = AST::cast_to<AST::Partselect>(var);
         base = sel->get_var();
-        if(!ExpressionEvaluation().evaluate_node(sel->get_msb(), first) ||
-           !ExpressionEvaluation().evaluate_node(sel->get_lsb(), second)) {
+        if(!ExpressionEvaluation().evaluate_position(sel->get_msb(), first) ||
+           !ExpressionEvaluation().evaluate_position(sel->get_lsb(), second)) {
             return false;
         }
     } else if(var->is_node_type(AST::NodeType::PartselectPlusIndexed) ||
@@ -341,8 +341,8 @@ inline bool select_bits(const AST::Node::Ptr &var, const RangeOf &range_of, std:
         const auto &sel = AST::cast_to<AST::PartselectIndexed>(var);
         base = sel->get_var();
         mpz_class width;
-        if(!ExpressionEvaluation().evaluate_node(sel->get_index(), first) ||
-           !ExpressionEvaluation().evaluate_node(sel->get_size(), width) || width < 1) {
+        if(!ExpressionEvaluation().evaluate_position(sel->get_index(), first) ||
+           !ExpressionEvaluation().evaluate_position(sel->get_size(), width) || width < 1) {
             return false;
         }
         if(var->is_node_type(AST::NodeType::PartselectPlusIndexed)) {
@@ -571,8 +571,8 @@ inline AST::Node::Ptr converted_to(const AST::Node::Ptr &expr, std::uint64_t wid
         const auto &inner = signing->get_expr();
         mpz_class cast_width;
         if(cast_signed == is_signed && inner && inner->is_node_type(AST::NodeType::SizeCast) &&
-           ExpressionEvaluation().evaluate_node(AST::cast_to<AST::SizeCast>(inner)->get_size(),
-                                                cast_width) &&
+           ExpressionEvaluation().evaluate_position(AST::cast_to<AST::SizeCast>(inner)->get_size(),
+                                                    cast_width) &&
            cast_width == Misc::Math::u64_to_mpz(width)) {
             return expr;
         }
@@ -1059,8 +1059,8 @@ inline bool complements(const AST::Node::Ptr &a, const AST::Node::Ptr &b)
         mpz_class lval, rval;
         if(lhs->get_left() && rhs->get_left() &&
            lhs->get_left()->is_equal(rhs->get_left(), false) &&
-           ExpressionEvaluation().evaluate_node(lhs->get_right(), lval) &&
-           ExpressionEvaluation().evaluate_node(rhs->get_right(), rval) && lval != rval) {
+           ExpressionEvaluation().evaluate_integer(lhs->get_right(), lval) &&
+           ExpressionEvaluation().evaluate_integer(rhs->get_right(), rval) && lval != rval) {
             return true;
         }
     }
@@ -1318,8 +1318,8 @@ inline int declared_width(const AST::Declaration::Ptr &decl, unsigned int &width
     }
     const auto &range = AST::cast_to<AST::RangeDim>(dims->front());
     mpz_class left, right;
-    if(!ExpressionEvaluation().evaluate_node(range->get_left(), left) ||
-       !ExpressionEvaluation().evaluate_node(range->get_right(), right)) {
+    if(!ExpressionEvaluation().evaluate_position(range->get_left(), left) ||
+       !ExpressionEvaluation().evaluate_position(range->get_right(), right)) {
         return 1;
     }
     const mpz_class span = left >= right ? left - right : right - left;

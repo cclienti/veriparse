@@ -606,7 +606,7 @@ int ImplicitFsmElaboration::find_reset(const AST::Module::Ptr &module,
     if(level) {
         mpz_class value;
         if(!level->get_expression() ||
-           !ExpressionEvaluation().evaluate_node(level->get_expression(), value) ||
+           !ExpressionEvaluation().evaluate_position(level->get_expression(), value) ||
            (value != 0 && value != 1)) {
             LOG_ERROR_N(pragmalist) << "veriparse_reset_level is 0 or 1";
             return 1;
@@ -650,9 +650,9 @@ int ImplicitFsmElaboration::check_paths(const FsmMachine &machine, const AST::No
         }
         const auto &range = AST::cast_to<AST::RangeDim>(dims->front());
         mpz_class left, right;
-        if(!ExpressionEvaluation().evaluate_node(range->get_left(), left) ||
-           !ExpressionEvaluation().evaluate_node(range->get_right(), right) || left < -1000000 ||
-           left > 1000000 || right < -1000000 || right > 1000000) {
+        if(!ExpressionEvaluation().evaluate_position(range->get_left(), left) ||
+           !ExpressionEvaluation().evaluate_position(range->get_right(), right) ||
+           left < -1000000 || left > 1000000 || right < -1000000 || right > 1000000) {
             return false;
         }
         msb = left.convert_to<long>();

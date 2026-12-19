@@ -275,21 +275,15 @@ int BranchSelection::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 
     if(node->is_node_type(AST::NodeType::IfStatement)) {
         const auto &if_node = AST::cast_to<AST::IfStatement>(node);
-        const auto &cond_node = ParamValue::as_condition(
-            ExpressionEvaluation(m_function_map).evaluate_node(if_node->get_cond()));
-
-        if(cond_node) {
-            if(cond_node->is_node_type(AST::NodeType::IntConstN)) {
-                const AST::Node::Ptr selected =
-                    AST::cast_to<AST::IntConstN>(cond_node)->get_value() != 0
-                        ? if_node->get_true_statement()
-                        : if_node->get_false_statement();
-                localize_declarations(selected);
-                pickup_statements(parent, node, selected);
-                // Recurse in branch selected to find nested statements to
-                // process.
-                return recurse_in_childs(parent);
-            }
+        bool is_true = false;
+        if(ExpressionEvaluation(m_function_map).evaluate_truth(if_node->get_cond(), is_true)) {
+            const AST::Node::Ptr selected =
+                is_true ? if_node->get_true_statement() : if_node->get_false_statement();
+            localize_declarations(selected);
+            pickup_statements(parent, node, selected);
+            // Recurse in branch selected to find nested statements to
+            // process.
+            return recurse_in_childs(parent);
         }
     } else if(node->is_node_category(AST::NodeType::CaseStatement)) {
         const auto &case_stmt_node = AST::cast_to<AST::CaseStatement>(node);

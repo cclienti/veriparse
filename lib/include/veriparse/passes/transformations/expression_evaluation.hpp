@@ -7,6 +7,7 @@
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/AST/nodes.hpp>
 #include <map>
+#include <stdexcept>
 
 namespace Veriparse
 {
@@ -14,6 +15,18 @@ namespace Passes
 {
 namespace Transformations
 {
+
+/**
+ * An expression the standard does not allow, found while it is evaluated: a
+ * real that is not a whole number as a position. The evaluator logs it where
+ * it stands and throws; the tool stops there, as no output written past it
+ * would mean what the source means.
+ */
+class IllegalExpression : public std::runtime_error
+{
+public:
+    using std::runtime_error::runtime_error;
+};
 
 class ExpressionEvaluation
 {
@@ -96,18 +109,57 @@ public:
     AST::Node::Ptr evaluate_any_context(const AST::Node::Ptr &node);
 
     /**
-     * Evaluate node recursively and return the value by
-     * reference. If the value is valid, the method returns
-     * true.
+     * The reads of a constant expression. Each one evaluates @p node and
+     * converts the value to what its reader needs, a real included; a reader
+     * does not look at the node the value is held in.
+     *
+     * @return false when @p node has no constant value
      */
-    bool evaluate_node(const AST::Node::Ptr &node, mpz_class &value);
+    ///@{
 
     /**
-     * Evaluate node recursively and return the value by
-     * reference. If the value is valid, the method returns
-     * true.
+     * A truth value, as a condition reads it: a real is true when it is not
+     * 0.0 (IEEE 1800-2017 §11.4.7, §12.4).
      */
-    bool evaluate_node(const AST::Node::Ptr &node, double &value);
+    bool evaluate_truth(const AST::Node::Ptr &node, bool &value);
+
+    /**
+     * A count, as `repeat` reads it: a real is rounded to the nearest
+     * integer, away from zero on a tie (§6.12.2).
+     */
+    bool evaluate_count(const AST::Node::Ptr &node, mpz_class &value);
+
+    /**
+     * The integer an integral variable holds once assigned @p node: a real
+     * is rounded as for a count.
+     */
+    bool evaluate_integer(const AST::Node::Ptr &node, mpz_class &value);
+
+    /**
+     * A position: a range bound, an index, a replication count or the size
+     * of a cast. A real is accepted when it is a whole number; another one
+     * is not an index (§6.12.1).
+     *
+     * @throw IllegalExpression for a real that is not a whole number
+     */
+    bool evaluate_position(const AST::Node::Ptr &node, mpz_class &value);
+
+    /**
+     * The real a real variable holds once assigned @p node: an integral
+     * value is converted (§6.12.2).
+     */
+    bool evaluate_real(const AST::Node::Ptr &node, double &value);
+
+    ///@}
+
+    /**
+     * What a position reads of the constant @p value, as
+     * evaluate_position() does.
+     *
+     * @return false when @p value is no number
+     * @throw IllegalExpression for a real that is not a whole number
+     */
+    static bool as_position(const AST::Node::Ptr &value, mpz_class &position);
 
     /**
      * True when the value @p first of the first operand of @p operation
@@ -144,6 +196,12 @@ private:
      * is not modelled.
      */
     AST::Node::Ptr evaluate_grown(const AST::Node::Ptr &node);
+
+    /**
+     * The constant of a position in a select, as evaluate_position() reads
+     * it; nullptr when it does not evaluate.
+     */
+    AST::IntConstN::Ptr position_of(const AST::Node::Ptr &node);
 
     /**
      * Evaluate an operand that takes its width from the operator around
