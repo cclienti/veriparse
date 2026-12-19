@@ -31,10 +31,7 @@ import struct
 # The places where veriflat does not give the value of the standard, for the
 # seeds the tests run (ADR-0029 §1). Each step of ADR-0029 §7 removes those it
 # corrects: a place listed here that gives the right value fails the test.
-KNOWN = {
-    2: ["function_local_3"],
-    16: ["function_real_3"],
-}
+KNOWN = {}
 
 REALS = ["0.5", "1.5", "2.5", "2.6", "3.0", "0.4", "1e1", "1.25e-1", "7.75"]
 INTEGERS = ["3", "5", "-2", "4'd15", "4'd1", "8'd200", "-8'sd3", "3'sb101", "2'b11", "16'd1000",

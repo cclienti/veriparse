@@ -212,7 +212,8 @@ AST::Node::Ptr as_condition(const AST::Node::Ptr &value)
                                             value->get_filename(), value->get_line());
 }
 
-bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept)
+bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept,
+             const Analysis::Module::FunctionMap &functions)
 {
     if(!param || !param->get_value() || !param->get_value()->is_node_type(AST::NodeType::Rvalue)) {
         return false;
@@ -275,6 +276,17 @@ bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept)
         const AST::Node::Ptr rounded = as_integral(ExpressionEvaluation().evaluate_node(var));
         if(rounded && rounded->is_node_type(AST::NodeType::IntConstN)) {
             number = AST::cast_to<AST::IntConstN>(rounded);
+        }
+    }
+    if(!number && is_int(type) && !functions.empty()) {
+        // No cast is written for an integer: a call that returns a real is
+        // evaluated here, and the integer holds it rounded.
+        const AST::Node::Ptr value = ExpressionEvaluation(functions).evaluate_node(var);
+        mpz_class rounded;
+        if(value && value->is_node_type(AST::NodeType::FloatConst) &&
+           ExpressionEvaluation().evaluate_integer(value, rounded)) {
+            number = std::make_shared<AST::IntConstN>(10, -1, false, rounded, var->get_filename(),
+                                                      var->get_line());
         }
     }
 

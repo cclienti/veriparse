@@ -332,10 +332,7 @@ AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &functi
     // The function-name variable has the return type of the function.
     {
         DeclaredTypes::Type type{0, false};
-        const AST::DataType::Ptr &return_type = function_copy->get_return_type();
-        type.is_real = ParamValue::is_real(return_type);
-        if(type.is_real || (UnbasedUnsized::type_width(return_type, type.width, type.is_signed) &&
-                            type.width != 0)) {
+        if(DeclaredTypes::type_of(function_copy->get_return_type(), type)) {
             variable_folding.set_return_type(type);
         }
     }
@@ -370,27 +367,24 @@ AST::Node::Ptr FunctionEvaluation::evaluate(const AST::FunctionCall::Ptr &functi
     return nullptr;
 };
 
-AST::Node::ListPtr
-FunctionEvaluation::get_input_declarations(const AST::Function::Ptr &function_decl,
-                                           const AST::FunctionCall::Ptr &function_call)
+namespace
 {
-    const auto &decls = std::make_shared<AST::Node::List>();
-    // A zero-argument call `f()` carries no args list at all.
-    const auto &call_args =
-        function_call->get_args() ? function_call->get_args() : std::make_shared<AST::Node::List>();
 
-    // Gather the formal parameters in order, each as (name, data type, unpacked
-    // dims). They are either ANSI args (Function::args) or, for the non-ANSI
-    // form, Port nodes in the body — the type then being carried by the port's
-    // own declaration or by a separate backing variable declaration.
-    struct ParamInfo
-    {
-        std::string name;
-        AST::DataType::Ptr type;
-        AST::Dimension::ListPtr unpacked;
-        AST::Node::Ptr default_value;
-    };
-    std::vector<ParamInfo> params;
+struct Formal
+{
+    std::string name;
+    AST::DataType::Ptr type;
+    AST::Dimension::ListPtr unpacked;
+    AST::Node::Ptr default_value;
+};
+
+// The formal parameters in order, each as (name, data type, unpacked
+// dims). They are either ANSI args (Function::args) or, for the non-ANSI
+// form, Port nodes in the body — the type then being carried by the port's
+// own declaration or by a separate backing variable declaration.
+std::vector<Formal> formals_of(const AST::Function::Ptr &function_decl)
+{
+    std::vector<Formal> params;
 
     const auto &args = function_decl->get_args();
     if(args && !args->empty()) {
@@ -437,12 +431,43 @@ FunctionEvaluation::get_input_declarations(const AST::Function::Ptr &function_de
             }
         }
     }
+    return params;
+}
+
+} // namespace
+
+std::vector<AST::DataType::Ptr> FunctionEvaluation::formal_types(const AST::FunctionCall::Ptr &call,
+                                                                 const FunctionMap &function_map)
+{
+    std::vector<AST::DataType::Ptr> types;
+    if(call->get_hier()) {
+        return types;
+    }
+    const auto function = function_map.find(call->get_name());
+    if(function == function_map.end() || !function->second) {
+        return types;
+    }
+    for(const Formal &formal : formals_of(function->second)) {
+        types.push_back(formal.unpacked && !formal.unpacked->empty() ? nullptr : formal.type);
+    }
+    return types;
+}
+
+AST::Node::ListPtr
+FunctionEvaluation::get_input_declarations(const AST::Function::Ptr &function_decl,
+                                           const AST::FunctionCall::Ptr &function_call)
+{
+    const auto &decls = std::make_shared<AST::Node::List>();
+    // A zero-argument call `f()` carries no args list at all.
+    const auto &call_args =
+        function_call->get_args() ? function_call->get_args() : std::make_shared<AST::Node::List>();
+
+    const std::vector<Formal> params = formals_of(function_decl);
 
     // A function parameter behaves as a local (reg) variable initialized to
     // the call argument — or, for an omitted trailing actual, to the
     // formal's default (IEEE 1800-2017 §13.5.3).
-    const auto make_param_var = [&function_call](const ParamInfo &param,
-                                                 const AST::Node::Ptr &value) {
+    const auto make_param_var = [&function_call](const Formal &param, const AST::Node::Ptr &value) {
         const auto &var =
             std::make_shared<AST::Var>(function_call->get_filename(), function_call->get_line());
         var->set_name(param.name);

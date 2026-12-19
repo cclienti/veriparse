@@ -753,6 +753,50 @@ TEST(PassesTransformation_ModuleFlattener, typedef_return_width)
     EXPECT_NE(r.text.find("$bits({8'd3,1'b0})"), std::string::npos) << r.text;
 }
 
+// A value takes the type of what receives it (IEEE 1800-2017 §6.12.2,
+// §10.8): a real formal or local converts an integral value evaluated at its
+// own width, an integral formal gives the argument its width, a shortreal
+// local, formal or result holds single precision, and an int parameter
+// rounds a real call.
+TEST(PassesTransformation_ModuleFlattener, value_takes_declared_type)
+{
+    const auto r = flatten_design(
+        "module t(output logic [31:0] o, output logic [31:0] p, output logic [31:0] q,\n"
+        "         output logic [31:0] r, output logic [31:0] s, output logic [31:0] u,\n"
+        "         output logic [31:0] w);\n"
+        "  function automatic real fr(input real a); return a * 2; endfunction\n"
+        "  function automatic int fw(input int a); return a; endfunction\n"
+        "  function automatic int fl(input int n); real v; v = -(8'd200); return v; endfunction\n"
+        "  function automatic int fs(input int n); shortreal v; v = 16777217; return v;\n"
+        "  endfunction\n"
+        "  function automatic int fh(input shortreal a); return a; endfunction\n"
+        "  function automatic shortreal fg(input int a); return a; endfunction\n"
+        "  localparam int A = fr(-(8'd200));\n"
+        "  localparam int B = fw(2'b11 * 3'sb101);\n"
+        "  localparam int C = fl(0);\n"
+        "  localparam int D = fs(0);\n"
+        "  localparam int E = fr(2.6);\n"
+        "  localparam int F = fh(16777217);\n"
+        "  localparam int G = fg(16777217);\n"
+        "  assign o = A;\n"
+        "  assign p = B;\n"
+        "  assign q = C;\n"
+        "  assign r = D;\n"
+        "  assign s = E;\n"
+        "  assign u = F;\n"
+        "  assign w = G;\n"
+        "endmodule\n",
+        true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("assign o = 112;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign p = 15;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign q = 56;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign r = 16777216;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign s = 5;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign u = 16777216;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign w = 16777216;"), std::string::npos) << r.text;
+}
+
 // An unbased unsized literal compared with a real is self-determined, one
 // bit, then converted (IEEE 1800-2017 §5.7.1, §11.8.2).
 TEST(PassesTransformation_ModuleFlattener, real_compared_with_unbased_unsized)

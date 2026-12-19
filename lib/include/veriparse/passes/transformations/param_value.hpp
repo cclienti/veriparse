@@ -3,6 +3,7 @@
 #ifndef VERIPARSE_PASSES_TRANSFORMATIONS_PARAM_VALUE
 #define VERIPARSE_PASSES_TRANSFORMATIONS_PARAM_VALUE
 
+#include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/AST/nodes.hpp>
 #include <veriparse/misc/bignum.hpp>
 
@@ -94,12 +95,16 @@ AST::Node::Ptr as_condition(const AST::Node::Ptr &value);
  *  - otherwise the value is left as written, with a warning.
  *
  * An untyped parameter, an `int`/`integer` one given an unsized value, and one
- * of any other type keep their value: it already has the type.
+ * of any other type keep their value: it already has the type. An
+ * `int`/`integer` one given a call that returns a real is given the integer
+ * that rounds it (§6.12.2), as no cast is written for it.
  *
  * @param kept the names of the parameters that stay declared in the module
+ * @param functions the functions of the module, to evaluate such a call
  * @return true when the parameter must stay declared and not be inlined
  */
-bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept);
+bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept,
+             const Analysis::Module::FunctionMap &functions = {});
 
 } // namespace ParamValue
 

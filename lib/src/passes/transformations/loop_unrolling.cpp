@@ -1379,8 +1379,7 @@ LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Pt
         if(type) {
             return DeclaredTypes::held(evaluation.evaluate_node_at(rvalue, type->width), *type);
         }
-        const AST::Node::Ptr value = evaluation.evaluate_assigned(rvalue);
-        return real ? ParamValue::as_real(value) : value;
+        return real ? evaluation.evaluate_as_real(rvalue) : evaluation.evaluate_assigned(rvalue);
     };
 
     // `i = '0` starts at zero whatever the width of i (IEEE 1800-2017

@@ -3,6 +3,7 @@
 #ifndef VERIPARSE_PASSES_TRANSFORMATIONS_FUNCTION_EVALUATION
 #define VERIPARSE_PASSES_TRANSFORMATIONS_FUNCTION_EVALUATION
 
+#include <vector>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/AST/nodes.hpp>
 #include <map>
@@ -52,6 +53,14 @@ public:
      */
     AST::Node::Ptr evaluate(const AST::FunctionCall::Ptr &function_call,
                             const FunctionMap &function_map);
+
+    /**
+     * The type of each formal of the function @p call names, in order: an
+     * argument is assigned to its formal (IEEE 1800-2017 §10.8). Empty when
+     * the function is not known; a formal with no type written has none.
+     */
+    static std::vector<AST::DataType::Ptr> formal_types(const AST::FunctionCall::Ptr &call,
+                                                        const FunctionMap &function_map);
 
 private:
     AST::Node::ListPtr get_input_declarations(const AST::Function::Ptr &function_decl,
