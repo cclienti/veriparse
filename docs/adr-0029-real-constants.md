@@ -185,6 +185,29 @@ Steps 2 and 3 come before step 4 for the reason given in §1.
 A value where Verilator and the standard differ is settled by the standard,
 and recorded here.
 
+The script (`apps/veriparse/test/real_random/real_random.py`) computes the
+value the standard gives each place, from §11.8 for the types and sizes and
+§6.12.2 for the conversions, and the testbench compares the output of
+`veriflat` with it. The source is simulated too: a place where Verilator
+differs from the standard is printed, and does not fail the test. The places
+`veriflat` gets wrong are listed in the script for the seeds the tests run;
+each step of §7 removes those it corrects, and a place listed that gives the
+right value fails the test.
+
+Verilator 5.054 differs from the standard in these, measured on
+2026-12-19; `veriflat` follows the standard:
+
+| Source | Standard | Verilator | Rule |
+|---|---|---|---|
+| `localparam real P = 1.5 + (8'sd253 + 0)` | -1.5 | 254.5 | an integral operand of a real operator is sized by itself, its operands extended with their sign (§11.8.2) |
+| `localparam real P = (-7 / -3) + 0.5` | 2.5 | 0.5 | the same: the division is signed |
+| `((16'd1000 / 4'd3) + -(2'b11)) - 7.5`, to `logic [7:0]` | 82 | 86 | the same: `-(2'b11)` is computed on 16 bits |
+| `.I(2'b11 + 4'd15)` for `parameter int I` | 18 | 2 | an override of a typed parameter is an assignment-like context (§10.8), as the value of a `localparam` is |
+
+A comparison with a real operand sizes each integral operand by itself,
+then converts it: its operands have the type real (the second exception of
+§11.8.2), so the first exception applies to them. Verilator does the same.
+
 ## 10. Not covered
 
 | Case | Behavior | Future home |
