@@ -145,7 +145,8 @@ TEST(PassesTransformation_UnbasedUnsized, x_and_z)
 }
 
 // A larger value expression is cast whole to the parameter's width: the
-// literals inside fill it (§6.24.1), and the value keeps it where it lands.
+// literals inside fill it (§6.24.1), and the value keeps it where it lands,
+// folded to the constant of that width.
 TEST(PassesTransformation_UnbasedUnsized, nested_literal_cast)
 {
     const auto r = resolve("module top #(parameter SEL = 1)\n"
@@ -159,10 +160,9 @@ TEST(PassesTransformation_UnbasedUnsized, nested_literal_cast)
                            "endmodule\n",
                            "top");
     ASSERT_EQ(r.rc, 0) << r.log;
-    EXPECT_NE(r.verilog.find("assign w = 8'(~'0);"), std::string::npos) << r.verilog;
-    EXPECT_NE(r.verilog.find("assign v = 8'((1) ? '1 : '0);"), std::string::npos) << r.verilog;
-    EXPECT_NE(r.verilog.find("assign s = signed'(32'((1) ? '1 : '0));"), std::string::npos)
-        << r.verilog;
+    EXPECT_NE(r.verilog.find("assign w = 8'hff;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign v = 8'hff;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign s = 32'shffffffff;"), std::string::npos) << r.verilog;
 }
 
 // Untyped, the parameter takes the width of its whole value expression

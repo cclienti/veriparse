@@ -400,6 +400,12 @@ public:
             }
             return combine(node, left, right, type);
         }
+        if(kind == AST::NodeType::UnbasedUnsizedConst) {
+            // One unsigned bit when self-determined (§5.7.1); 'x and 'z
+            // have no value here.
+            type = Type{1, false};
+            return is_known_literal(node);
+        }
         const AST::Node::Ptr leaf = operand(node);
         if(!leaf) {
             return false;
@@ -638,6 +644,9 @@ public:
         if(kind == AST::NodeType::Cond) {
             return base_of(AST::cast_to<AST::Cond>(node)->get_left());
         }
+        if(kind == AST::NodeType::UnbasedUnsizedConst) {
+            return 16;
+        }
         const AST::IntConstN::Ptr leaf = number(node);
         return leaf ? leaf->get_base() : 10;
     }
@@ -802,6 +811,19 @@ private:
             return truth(cond->get_cond(), first) &&
                    value_of(first ? cond->get_left() : cond->get_right(), type, value);
         }
+        if(kind == AST::NodeType::UnbasedUnsizedConst) {
+            // Every bit of the context is set to the value of the literal
+            // (§5.7.1): '0 is 0 at any width, '1 depends on the width.
+            if(!is_known_literal(node)) {
+                return false;
+            }
+            const bool ones = AST::cast_to<AST::UnbasedUnsizedConst>(node)->get_value() ==
+                              AST::UnbasedUnsizedConst::ValueEnum::ONE;
+            value.at = ones ? normalize(pow2(type.width) - 1, type) : mpz_class(0);
+            value.integer = value.at;
+            value.congruent = !ones;
+            return true;
+        }
 
         const AST::IntConstN::Ptr leaf = number(node);
         if(!leaf) {
@@ -830,6 +852,17 @@ private:
         return true;
     }
 
+    // True for '0 and '1: the unbased unsized literals with a value.
+    static bool is_known_literal(const AST::Node::Ptr &node)
+    {
+        if(!node || !node->is_node_type(AST::NodeType::UnbasedUnsizedConst)) {
+            return false;
+        }
+        const auto value = AST::cast_to<AST::UnbasedUnsizedConst>(node)->get_value();
+        return value == AST::UnbasedUnsizedConst::ValueEnum::ZERO ||
+               value == AST::UnbasedUnsizedConst::ValueEnum::ONE;
+    }
+
     // The constant an operand that keeps its own type evaluates to: a
     // number or a real. It is evaluated once: an operand may be a function
     // call.
@@ -839,7 +872,13 @@ private:
         if(known != m_operands.end()) {
             return known->second;
         }
-        const AST::Node::Ptr folded = node ? m_evaluator.evaluate_node(node) : nullptr;
+        AST::Node::Ptr folded;
+        if(is_known_literal(node)) {
+            // Self-determined, '0 and '1 are one unsigned bit (§5.7.1).
+            folded = UnbasedUnsized::sized(AST::cast_to<AST::UnbasedUnsizedConst>(node), 1, false);
+        } else if(node) {
+            folded = m_evaluator.evaluate_node(node);
+        }
         AST::Node::Ptr result;
         if(folded && (folded->is_node_type(AST::NodeType::IntConstN) ||
                       folded->is_node_type(AST::NodeType::FloatConst))) {
@@ -1194,6 +1233,10 @@ AST::Node::Ptr ExpressionEvaluation::evaluate(const AST::Node::Ptr &node, Contex
                                                       (wide.is_signed ? 1 : 0));
                 return constant(wide, value.integer, false, node, base);
             }
+            // '1 sets every bit of a width that is not known here (§5.7.1).
+            if(UnbasedUnsized::contains(node)) {
+                return nullptr;
+            }
             return constant(type, value.at, unsized, node, base);
         }
     }
@@ -1296,16 +1339,17 @@ AST::Node::Ptr ExpressionEvaluation::evaluate_grown(const AST::Node::Ptr &node)
             AST::Cond::Ptr cond_node = AST::cast_to<AST::Cond>(node);
             AST::Node::Ptr cond_value = evaluate_node(cond_node->get_cond());
             // An operand that is not selected and holds a call is not
-            // evaluated (IEEE 1800-2017 §11.4.11): the call may not end. Its
-            // type is not known here, and an integer result would take its
-            // width from it: only a real value selected is the result as
-            // it is, the operand is evaluated otherwise.
+            // evaluated (IEEE 1800-2017 §11.4.11) when the result is known
+            // without it: a real value selected is the result as it is, and
+            // a selected operand without a value leaves the expression as
+            // written. Otherwise its type is not known here, and an integer
+            // result takes its width from it: the operand is evaluated.
             if(cond_value && cond_value->is_node_type(AST::NodeType::IntConstN)) {
                 const bool first = AST::cast_to<AST::IntConstN>(cond_value)->get_value() != 0;
                 if(has_call(first ? cond_node->get_right() : cond_node->get_left())) {
                     const AST::Node::Ptr selected =
                         evaluate_operand(first ? cond_node->get_left() : cond_node->get_right());
-                    if(selected && selected->is_node_type(AST::NodeType::FloatConst)) {
+                    if(!selected || selected->is_node_type(AST::NodeType::FloatConst)) {
                         return selected;
                     }
                 }

@@ -720,3 +720,31 @@ TEST(PassesTransformation_ExpressionWidths, real_operands_give_one_bit)
         << r.verilog;
     EXPECT_NE(r.verilog.find("assign d = 4'ha;"), std::string::npos) << r.verilog;
 }
+
+// An unbased unsized literal is one unsigned bit where it is
+// self-determined, and sets every bit of its context otherwise (IEEE
+// 1800-2017 §5.7.1). '0 has one value in every context; '1 folds where the
+// width is known, and is left as written beside a signal.
+TEST(PassesTransformation_ExpressionWidths, unbased_unsized_operand)
+{
+    const auto r = resolve("module top(input logic [7:0] a, output logic [15:0] n, w,\n"
+                           "           output logic [7:0] t, x, y, v, output logic [4:0] c);\n"
+                           "  assign n = ~'0;\n"
+                           "  assign w = '1 - 8'd3;\n"
+                           "  assign t = '1 - 8'd3;\n"
+                           "  assign x = a + ('0 + 4'd2);\n"
+                           "  assign y = a + ('1 + 4'd0);\n"
+                           "  assign c = {'1 + 4'd0, a[0]};\n"
+                           "  assign v = (8'd1 << '1) + (8'd3 ** '1);\n"
+                           "endmodule\n",
+                           "top");
+    ASSERT_EQ(r.rc, 0) << r.log;
+    EXPECT_NE(r.verilog.find("assign n = 16'hffff;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign w = 16'hfffc;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign t = 8'hfc;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign x = a + 4'h2;"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign y = a + ('1 + 4'd0);"), std::string::npos) << r.verilog;
+    EXPECT_NE(r.verilog.find("assign c = { 4'hf, a[0] };"), std::string::npos) << r.verilog;
+    // A shift amount and an exponent are self-determined: one bit.
+    EXPECT_NE(r.verilog.find("assign v = 8'd5;"), std::string::npos) << r.verilog;
+}

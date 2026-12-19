@@ -366,3 +366,17 @@ TEST(PassesTransformation_ExpressionEvaluation, operator_refuses_a_real)
             << text;
     }
 }
+
+// Assigned to a destination of unknown width, '1 has no value: it sets every
+// bit of that width (IEEE 1800-2017 §5.7.1). '0 has the same value at any
+// width.
+TEST(PassesTransformation_ExpressionEvaluation, unbased_unsized_unknown_width)
+{
+    ENABLE_LOGGER;
+    Passes::Transformations::ExpressionEvaluation evaluation;
+    EXPECT_EQ(evaluation.evaluate_assigned(expression("'1 + 4'd0")), nullptr);
+    EXPECT_EQ(evaluation.evaluate_assigned(expression("~'0")), nullptr);
+    const AST::Node::Ptr zero = evaluation.evaluate_assigned(expression("'0 + 4'd2"));
+    ASSERT_NE(zero, nullptr);
+    EXPECT_EQ(Generators::VerilogGenerator().render(zero), "4'h2");
+}
