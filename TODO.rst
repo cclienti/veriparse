@@ -82,8 +82,24 @@ Functional
 #. 2026-12-06: [parser] ``.*`` implicit port connections (IEEE 1800-2017 §23.3.2.4) are a syntax
    error.
 
-#. 2026-12-06: [parser] ``parameter logic signed [3:0] P = …`` is a syntax error: the signing after
-   an explicit data type is not accepted in a parameter declaration (IEEE 1800-2017 A.2.2.1).
+#. 2026-12-19: [parser] The type of a ``parameter`` or a ``localparam`` is a fixed list of keywords
+   (``integer``, ``real``, ``logic``, ``int``, ``bit``, ``byte``, ``shortint``, ``longint``, an
+   implicit range), not ``data_type_or_implicit`` (IEEE 1800-2017 A.2.1.1), in a module item and in
+   a header parameter list alike. Syntax errors today: a typedef or a package type (``b_t``,
+   ``pk::b_t``), an enum, a struct, a type parameter (``parameter type T = int, parameter T C``),
+   ``shortreal``, ``realtime``, ``time``, ``reg``, a signing after the type (``logic signed [3:0]``,
+   ``int unsigned``), and unpacked dimensions (``int C [2]``). A named type meets the instance
+   wall of the ``data_type`` rule (a type name followed by a second name). Then the parameter
+   passes must handle these types: ``ParamValue::is_real`` sees a typedef of ``real`` only through
+   ``ParamValue::real_names``, so ``typedef real r_t; parameter r_t P = 3;`` must be tested once it
+   parses (ADR-0029 §4). Needs its own ADR.
+
+#. 2026-12-19: [passes] ``x ? 1 + f(x - 1) : '0`` in a recursive constant function runs to the
+   call depth limit and is not folded. The sized evaluator cannot type an unbased unsized literal,
+   and its fallback evaluates both operands of ``?:`` when the selected one is integral, since the
+   result takes its width from the other one (IEEE 1800-2017 §11.4.11). The literal should take
+   its width from the context (§5.7.1) in the sized evaluator itself; that also covers the
+   comparison and the ``?:`` paths of the fallback.
 
 #. 2026-12-06: [parser] A select written on a concatenation (``{a, b}[i]``, IEEE 1800-2017 A.8.4)
    is a syntax error. Icarus Verilog and Yosys refuse it too; Verilator accepts it.
