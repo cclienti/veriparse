@@ -31,6 +31,14 @@ module task_scope(input var logic clk, input logic rst_n,
         s <= data;
     endtask
 
+    // A type that reads such a formal.
+    task automatic typed(input logic [3:0] data);
+        logic [$bits(data)-1:0] t;
+        t = x[3:0];
+        inner();
+        s <= {t, data};
+    endtask
+
     // Another formal has the first name a renamed one would take.
     task automatic taken(input logic [7:0] data, input logic [7:0] data_0);
         inner();
@@ -60,6 +68,8 @@ module task_scope(input var logic clk, input logic rst_n,
             outer(x);
             @(posedge clk);
             local_name(x);
+            @(posedge clk);
+            typed(x[7:4]);
             @(posedge clk);
             taken(x, 8'd3);
             @(posedge clk);
