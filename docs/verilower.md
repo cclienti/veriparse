@@ -821,6 +821,12 @@ lowers exactly, and everything else names its rule. The categories
 - **hierarchical names that leave the module**: `<=`, `=`, or a task actual
   through a path that is not a member of one of this module's interface
   ports (`u.q` into an instance) — it names storage no machine here owns;
+- **hierarchical names into the procedural code**: a path into a task or a
+  function, its arguments or its blocks (`put.data`, `f.t`, `b.m` inside a
+  task), or into a block of a process by more than its label (`p.blk.t`).
+  Vivado reads none of them; a block of a process is read by its one label
+  (`p.t`), and a local by its own name. This rule is not verilower's own:
+  `veriflat` refuses the same paths (ADR-0030 §2);
 - **hierarchical names indexed by a variable** (`bus[i].d`): no static
   identity, so the machine cannot tell two of them apart — index with a
   constant, or select outside the process;
