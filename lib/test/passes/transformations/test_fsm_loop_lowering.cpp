@@ -59,3 +59,6 @@ TEST(PassesTransformation_FsmLoopLowering, fsm_repeat11) { TEST_CORE_SV; }
 TEST(PassesTransformation_FsmLoopLowering, fsm_for0) { TEST_CORE_SV; }
 // break and continue through a rolled loop survive the rewrite (§8).
 TEST(PassesTransformation_FsmLoopLowering, fsm_jump2) { TEST_CORE_SV; }
+// A do-while rotates into a forever ending with its test; its continues go
+// to the test, an inner do-while keeps its own (ADR-0031 §4, §12.8).
+TEST(PassesTransformation_FsmLoopLowering, fsm_do_while0) { TEST_CORE_SV; }

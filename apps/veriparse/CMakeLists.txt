@@ -568,6 +568,17 @@ if(NOT WIN32)
                            ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/rmii_mac_rx/cosim/rmii_mac_rx_ref.sv)
     add_verilower_sv_cosim(NAME fsm_flat VARIANT merge TOOL veriflat TOOL_ARGS --fsm --fsm-merge)
 
+    # A do-while (ADR-0031): merge_line with every handshake written
+    # `do @(posedge clk); while (!valid);`, one state each without merging:
+    # 9 states, where merge_line has 15 (8 once merged, which also folds
+    # its last state into its first).
+    add_verilower_sv_cosim(NAME do_while_line)
+    add_test(NAME test_fsm_do_while_state_count
+             COMMAND sh -c "$<TARGET_FILE:verilower> --sv -t do_while_line \
+                     -o ${CMAKE_CURRENT_BINARY_DIR}/do_while_line.v ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/do_while_line/src/do_while_line.sv \
+                     && test \"$(grep -c '\"lines\"' ${CMAKE_CURRENT_BINARY_DIR}/do_while_line.v.fsm.json)\" = 9")
+    set_tests_properties(test_fsm_do_while_state_count PROPERTIES LABELS unittest)
+
     # The state map of a merged machine: fewer states, each listing every
     # source line it stands for. Off by default, and refused by veriflat
     # without --fsm, where no machine would be compiled.

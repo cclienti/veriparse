@@ -1,6 +1,6 @@
 # ADR-0031 — The `do … while` loop
 
-- **Status**: Accepted (2026-12-19).
+- **Status**: Accepted (2026-12-19). Implemented.
 - **Date**: 2026-12-19
 - **Scope**: SystemVerilog only; every tool that parses (`veriflat`,
   `veriobf`, `verilower`). IEEE 1364-2005 has no `do … while`, and `do` is

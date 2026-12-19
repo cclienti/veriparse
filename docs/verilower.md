@@ -417,14 +417,16 @@ idiom, the leading wait is a state of its own:
 @(posedge clk); while (!beat) @(posedge clk);       // two states
 ```
 
-`do @(posedge clk); while (!beat);` is not parsed yet. The form that costs
-one state is a `forever` with the test after the wait:
+The `do … while` loop tests after its body, and costs one state:
 
 ```systemverilog
-forever begin @(posedge clk); if (beat) break; end  // one state
+do @(posedge clk); while (!beat);                   // one state
 ```
 
-Or keep the `while` and lower with `--fsm-merge`, which folds the two
+verilower rotates it into a `forever` whose lap ends with the test
+(ADR-0031 §4); a `continue` in its body goes to the test, as the standard
+says (IEEE 1800-2017 §12.8). Or keep the `while` and lower with
+`--fsm-merge`, which folds the two
 ([Merging equivalent states](#merging-equivalent-states----fsm-merge)).
 
 A loop with a cut point on **every** path through its body advances the
@@ -842,7 +844,7 @@ Infeasible paths are pruned before checking: a path guarded by `send` and
 a false diagnostic.
 
 The deferral list — what is rejected today and what would lift it (Mealy
-outputs, `do…while`, `casez` guards, `fork`/`join` decomposition, …) — is
+outputs, `casez` guards, `fork`/`join` decomposition, …) — is
 ADR-0014 §15.
 
 ---
