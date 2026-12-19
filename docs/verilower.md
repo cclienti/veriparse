@@ -257,6 +257,7 @@ source line and the governing rule — there is no silent approximation
 | `(* veriparse_no_unroll *) for (i = …) …` | one rolled state group driving the author's own index register `i` (module-level, its declared type), honouring init/test/step |
 | nested rolled loops | one countdown per nesting **depth** (`__fsm_cnt`, `__fsm_cnt2`, …), each re-initialised on entry; sequential loops at the same depth share their depth's register |
 | `while (cond)` with a wait inside | a genuine back-edge: the loop's last state re-evaluates `cond` and re-enters or proceeds — `while (!start) @(posedge clk);` is the canonical wait-state |
+| `do … while (cond);` with a wait inside | the same back-edge, tested after the body |
 | `forever` / `while (1)` | a perpetual machine: the last state loops to the first in-loop state, and no hold state is emitted |
 | `break` / `continue` | CFG edges: exit or re-enter the innermost loop, from any nesting of `if`/`case` |
 | `begin : LABEL … end` | state names: `__fsm_LABEL`, nested labels composed outward-in (`__fsm_BIT_LOW`), ordinals when one label spans several states ([Naming](#naming-the-states)) |
@@ -423,10 +424,7 @@ The `do … while` loop tests after its body, and costs one state:
 do @(posedge clk); while (!beat);                   // one state
 ```
 
-verilower rotates it into a `forever` whose lap ends with the test
-(ADR-0031 §4); a `continue` in its body goes to the test, as the standard
-says (IEEE 1800-2017 §12.8). Or keep the `while` and lower with
-`--fsm-merge`, which folds the two
+Or keep the `while` and lower with `--fsm-merge`, which folds the two
 ([Merging equivalent states](#merging-equivalent-states----fsm-merge)).
 
 A loop with a cut point on **every** path through its body advances the
