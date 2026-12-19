@@ -1152,9 +1152,10 @@ int ImplicitFsmElaboration::process_blocking(const AST::Var::Ptr &decl, const st
     }
     // A real has no width for a wire to have: its value is a constant,
     // which stands where the temporary is read.
+    know_reals();
     if(ParamValue::is_real(decl->get_type())) {
         const AST::Node::Ptr constant =
-            ParamValue::as_real(ExpressionEvaluation().evaluate_node(value));
+            ParamValue::as_real(ExpressionEvaluation(m_proc.functions).evaluate_node(value));
         if(!constant || !constant->is_node_type(AST::NodeType::FloatConst)) {
             LOG_ERROR_FL(fn, ln)
                 << "'" << target
@@ -1166,7 +1167,7 @@ int ImplicitFsmElaboration::process_blocking(const AST::Var::Ptr &decl, const st
         return 0;
     }
     // In any other temporary, a real constant is rounded (IEEE §6.12.1).
-    const AST::Node::Ptr real = ExpressionEvaluation().evaluate_node(value);
+    const AST::Node::Ptr real = ExpressionEvaluation(m_proc.functions).evaluate_node(value);
     if(real && real->is_node_type(AST::NodeType::FloatConst)) {
         value = ParamValue::as_integral(real);
     }
@@ -1324,7 +1325,32 @@ AST::Node::Ptr ImplicitFsmElaboration::as_held_by(const std::string &target,
     if(!type_of(target, width, is_signed) || width == 0 || width > INT32_MAX) {
         return value;
     }
+    // A reader takes the value under a size cast, which does not convert a
+    // real (IEEE 1800-2017 §6.24.1): a real constant is rounded, and a real
+    // computed at run time has no hardware.
+    know_reals();
+    if(ParamValue::is_real_expression(value, m_proc.real_names, m_proc.functions)) {
+        const AST::Node::Ptr rounded =
+            ParamValue::as_integral(ExpressionEvaluation(m_proc.functions).evaluate_node(value));
+        if(!rounded || !rounded->is_node_type(AST::NodeType::IntConstN)) {
+            LOG_ERROR_N(value) << "'" << target
+                               << "' is assigned a real computed at run time in a marked "
+                                  "process, which a later read takes at its width: a size cast "
+                                  "does not convert a real (IEEE 1800-2017 §6.24.1)";
+            throw IllegalExpression("a real computed at run time is held by a register");
+        }
+        return converted_to(rounded, width, is_signed, type_of);
+    }
     return converted_to(value, width, is_signed, type_of);
+}
+
+void ImplicitFsmElaboration::know_reals()
+{
+    if(!m_proc.reals_known) {
+        m_proc.real_names = ParamValue::real_names(m_proc.module);
+        Analysis::Module::get_function_dictionary(m_proc.module, m_proc.functions);
+        m_proc.reals_known = true;
+    }
 }
 
 void ImplicitFsmElaboration::push_induced(const AST::Node::ListPtr &action,
