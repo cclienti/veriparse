@@ -1391,6 +1391,9 @@ while (!start) @(posedge clk);
 is a single state that holds itself while `!start` — the wait state, and
 the construct that makes this style worth having.
 
+A `do … while` reaches the walk as a `forever` whose body ends with its
+test (ADR-0031 §4), so it takes the same back-edge and no extra state.
+
 A loop containing **no** cut point and no static exit inside a schedulable
 process is rejected: §9.2.2.1 names it a simulation deadlock, and it has no
 hardware meaning either.
@@ -1813,7 +1816,8 @@ outside any task keeps the generic §9 refusal.
 
 What stays out: hierarchical task names (the referent is not in the
 module), the blank argument placeholder and named argument binding at
-call sites (§15), and `do…while` (unparsed, §15).
+call sites (§15). A `do…while` is rotated into a `forever` before the
+walk (ADR-0031 §4).
 
 ## 8. Decision 7 — `break` and `continue` are CFG edges
 
@@ -2668,7 +2672,6 @@ Positioning, so that later choices can be argued against something.
 | A static task of an interface or of a package called from processes of **several modules** | accepted: each module lowers its own copy, where the source has one storage (§13.3.1) | a check over the whole design |
 | Static variables that keep their value | a local written with `<=` across a wait becomes a register; with an initial value, refused (§7.4) | a variable of the module with the same initial value, `=` included |
 | Call-site argument forms | positional actuals, trailing omission with defaults (§13.5.3) | the blank placeholder `t(, x)` (measured working in vsim and Verilator) and named binding `t(.n(x))` — call-grammar features |
-| `do…while` | — | unparsed; needs its own AST node and the §7 body-first rotation. The spelling it would replace, `@(posedge clk); while (!c) @(posedge clk);`, costs a second state that §10.4 merges under `--fsm-merge` |
 | Counter splitting | one shared countdown per repeat-nesting **depth**, re-initialised on entry: sequential rolled `repeat` timers share their depth's register, nested ones each own their depth's (`cnt`, `cnt2`, ...), and a rolled `for` keeps its own index | further splitting (one per site) is a post-v1 optimisation, if routing says so |
 | Dispatch-idiom machine (§4) carrying two state registers — the control position plus the author's selector | correct by construction, not minimal; nothing merges them | v2 **selector specialization**: a register assigned only constant labels and read only in guards against constants (Yosys `fsm_detect`'s criterion) folds into the control state by reachable-pair splitting — statechart flattening, done reachability-driven to avoid the product blowup. A §10.4 transformation. Restructures control, so §11.1's identity no longer holds across it: ships off by default with a §C.6-style path-by-path check under the recorded (position, selector) → flat-state relation |
 | Cross-state expression sharing (CSE over the whole process, `wire` per distinct subexpression) | §6.1's emitter materializes a `wire` only where the language forces it — unprintable selects, width-bearing declarations — and folds a value away when the machinery can; sharing and cosmetic naming are not attempted | v2, behind a process-level `veriparse_share` hint (§3: implementation-only, states are mutually exclusive so nothing contends). Shares *identical* expressions only — naming, not binding; one operator with state-muxed operands is the HLS allocation the row below refuses. Evidence first, per §3: measured cell counts, §5.3-style, before it may ever become a default |
