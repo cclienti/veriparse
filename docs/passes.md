@@ -363,7 +363,7 @@ Core expression evaluator (not a pass — used by other passes).
 - Supports a `ReplaceMap` to substitute identifiers with constants.
 - Supports a `FunctionMap` to evaluate function calls.
 - Handles system calls (`$clog2`, `$unsigned`, `$signed`).
-- An unbased unsized operand of a comparison takes the width of the other operand (§11.6.1, ADR-0019); elsewhere the literal does not evaluate.
+- An unbased unsized operand `'0`/`'1` is one unsigned bit when self-determined and fills the width of its context otherwise (§5.7.1, ADR-0019); `'x`/`'z` do not evaluate.
 
 ---
 

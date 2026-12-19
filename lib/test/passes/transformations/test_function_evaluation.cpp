@@ -9,9 +9,11 @@
 #include <veriparse/parser/verilog.hpp>
 #include <veriparse/importers/yaml_importer.hpp>
 #include <veriparse/AST/nodes.hpp>
+#include <veriparse/logger/logger.hpp>
 
 #include <gtest/gtest.h>
 
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -243,6 +245,80 @@ TEST(PassesTransformation_FunctionEvaluation, conditional_recursion)
                                "  endfunction",
                                "lg(16)")),
               "");
+}
+
+// An unbased unsized literal in the operand that is not selected gives the
+// result its type, as any operand does (IEEE 1800-2017 §5.7.1, §11.4.11):
+// the call in the other one is not made, and the recursion ends.
+TEST(PassesTransformation_FunctionEvaluation, conditional_recursion_unbased_unsized)
+{
+    ENABLE_LOGGER;
+    EXPECT_EQ(folded(in_module("  function automatic int f(input int x);\n"
+                               "    return x ? 1 + f(x - 1) : '0;\n"
+                               "  endfunction",
+                               "f(3)"),
+                     true, 64),
+              "3");
+    // '1 fills the 32 bits of the unsigned result: f(0) is 32'hffffffff,
+    // which the int return holds as -1.
+    EXPECT_EQ(folded(in_module("  function automatic int f(input int x);\n"
+                               "    return x ? 1 + f(x - 1) : '1;\n"
+                               "  endfunction",
+                               "f(3)"),
+                     true, 64),
+              "2");
+    // A conditional whose condition is the literal, in the operand not
+    // selected: its type is known without the call.
+    EXPECT_EQ(folded(in_module("  function automatic int f(input int x);\n"
+                               "    return x ? 1 + ('1 ? f(x - 1) : 0) : 0;\n"
+                               "  endfunction",
+                               "f(3)"),
+                     true, 64),
+              "3");
+}
+
+// An operand the evaluator cannot give a value ('x) is selected: the call in
+// the other one is not made, and the call is left as written at once, not
+// at the call depth limit.
+TEST(PassesTransformation_FunctionEvaluation, conditional_recursion_unknown_operand)
+{
+    auto oss = std::make_shared<std::ostringstream>();
+    Logger::remove_all_sinks();
+    Logger::add_stream_sink(oss);
+    const std::string result = folded(in_module("  function automatic int f(input int x);\n"
+                                                "    return x ? 1 + f(x - 1) : 'x;\n"
+                                                "  endfunction",
+                                                "f(3)"),
+                                      true, 64);
+    Logger::flush();
+    Logger::remove_all_sinks();
+    EXPECT_EQ(result, "");
+    EXPECT_EQ(oss->str().find("calls deep"), std::string::npos) << oss->str();
+}
+
+// A call in the operand that is not selected, to a function whose return
+// type the evaluator does not size, is still made when it ends: the result
+// takes its width from it.
+TEST(PassesTransformation_FunctionEvaluation, conditional_unselected_named_type)
+{
+    ENABLE_LOGGER;
+    const std::string g = "  typedef logic [7:0] b_t;\n"
+                          "  function automatic b_t g(input int x);\n"
+                          "    return 8'(x);\n"
+                          "  endfunction\n";
+    EXPECT_EQ(folded(in_module(g + "  function automatic int f(input int x);\n"
+                                   "    return x ? 8'd5 : g(x);\n"
+                                   "  endfunction",
+                               "f(1)"),
+                     true),
+              "5");
+    // A literal compared with such an operand takes its width.
+    EXPECT_EQ(folded(in_module(g + "  function automatic int h(input int x);\n"
+                                   "    return (x ? 8'd5 : g(x)) == '0;\n"
+                                   "  endfunction",
+                               "h(1)"),
+                     true),
+              "0");
 }
 
 // `&&` and `||` do not evaluate a second operand the first one makes

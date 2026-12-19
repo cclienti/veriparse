@@ -22,24 +22,6 @@ Fix
 
 Legal input gives a wrong result (a wrong value, a valid design rejected, a fault in the printed output).
 
-#. 2026-12-19: [evaluator] Give an unbased unsized literal its width in the sized evaluator.
-   ``SizedExpression`` (``expression_evaluation.cpp``) cannot type ``'0``, ``'1``, ``'x``, ``'z``,
-   so an expression that holds one goes to the older fallback (``evaluate_grown``). There, a
-   ``?:`` whose selected operand is integral evaluates both operands, since the result takes its
-   width from the other one (IEEE 1800-2017 §11.4.11). In a recursive constant function the call
-   in the operand not selected never ends:
-
-   .. code-block:: systemverilog
-
-      function automatic int f(input int x);
-        return x ? 1 + f(x - 1) : '0;   // f(3) runs to the call depth limit, left unfolded
-      endfunction
-
-   The literal is one bit when self-determined and takes the width of its context otherwise
-   (§5.7.1). Typed that way in ``SizedExpression``, such an expression no longer reaches the
-   fallback; check then whether its special cases for these literals
-   (``evaluate_comparison_operands``, the ``?:`` guard) are still needed.
-
 #. 2026-12-17: [verilower] A static task of an interface or of a package called from processes of
    several modules shares one storage in the source (IEEE 1800-2017 §13.3.1) and not in the lowered
    modules. The check of ADR-0014 §7.4 sees one module at a time.
