@@ -4,6 +4,7 @@
 #include <veriparse/passes/transformations/struct_lowering.hpp>
 
 #include <veriparse/AST/node_cast.hpp>
+#include <veriparse/passes/transformations/param_value.hpp>
 #include <veriparse/passes/analysis/dimensions.hpp>
 #include <veriparse/misc/math.hpp>
 #include <veriparse/logger/logger.hpp>
@@ -88,6 +89,9 @@ int TypedefInliner::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     switch(node->get_node_type()) {
     case AST::NodeType::Module: {
         const auto &module = AST::cast_to<AST::Module>(node);
+        m_real_names = ParamValue::real_names(node);
+        m_functions.clear();
+        Analysis::Module::get_function_dictionary(node, m_functions);
         m_scopes.emplace_back();
         register_header(module->get_ports(), module->get_params());
         // The body first: it registers the module-scope typedefs, including
@@ -112,6 +116,9 @@ int TypedefInliner::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 
     case AST::NodeType::Interface: {
         const auto &interface = AST::cast_to<AST::Interface>(node);
+        m_real_names = ParamValue::real_names(node);
+        m_functions.clear();
+        Analysis::Module::get_function_dictionary(node, m_functions);
         m_scopes.emplace_back();
         register_header(interface->get_ports(), interface->get_params());
         int ret = process_items(interface->get_items());
@@ -575,10 +582,15 @@ int TypedefInliner::substitute_typedef_cast(const AST::TypeCast::Ptr &cast,
         return 1;
     }
 
+    const AST::Node::Ptr operand = ParamValue::integral_operand(
+        cast->get_expr(), m_real_names, m_functions, "cast to typedef '" + name + "'");
+    if(!operand) {
+        return 1;
+    }
     const auto &size = std::make_shared<AST::IntConstN>(10, -1, true, Misc::Math::u64_to_mpz(width),
                                                         cast->get_filename(), cast->get_line());
-    AST::Node::Ptr lowered = std::make_shared<AST::SizeCast>(
-        size, cast->get_expr(), cast->get_filename(), cast->get_line());
+    AST::Node::Ptr lowered =
+        std::make_shared<AST::SizeCast>(size, operand, cast->get_filename(), cast->get_line());
     if(is_signed) {
         lowered = std::make_shared<AST::SigningCast>(lowered, AST::SigningCast::SigningEnum::SIGNED,
                                                      cast->get_filename(), cast->get_line());

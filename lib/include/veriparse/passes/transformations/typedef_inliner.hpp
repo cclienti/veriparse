@@ -3,10 +3,12 @@
 #ifndef VERIPARSE_PASSES_TRANSFORMATIONS_TYPEDEF_INLINER
 #define VERIPARSE_PASSES_TRANSFORMATIONS_TYPEDEF_INLINER
 
+#include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/AST/nodes.hpp>
 #include <veriparse/passes/transformations/transformation_base.hpp>
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -142,6 +144,10 @@ private:
 
 private:
     std::vector<Scope> m_scopes;
+    /// The names declared real in the definition, and its functions: a
+    /// real operand of a size cast this pass writes is rounded or refused.
+    std::set<std::string> m_real_names;
+    Analysis::Module::FunctionMap m_functions;
 };
 
 } // namespace Transformations

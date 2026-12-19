@@ -202,6 +202,146 @@ AST::Node::Ptr as_integral(const AST::Node::Ptr &value)
                       value);
 }
 
+namespace
+{
+/// Every declaration under @p node.
+void gather_declarations(const AST::Node::Ptr &node, std::vector<AST::Declaration::Ptr> &decls)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_category(AST::NodeType::Declaration)) {
+        decls.push_back(AST::cast_to<AST::Declaration>(node));
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        gather_declarations(child, decls);
+    }
+}
+
+/// A real type, or one named by a typedef of a real type in @p names.
+bool is_real_type(const AST::DataType::Ptr &type, const std::set<std::string> &names)
+{
+    if(is_real(type)) {
+        return true;
+    }
+    if(!type || !type->is_node_type(AST::NodeType::NamedType)) {
+        return false;
+    }
+    const auto &named = AST::cast_to<AST::NamedType>(type);
+    return (!named->get_scope() || named->get_scope()->empty()) &&
+           names.count(named->get_name()) != 0;
+}
+} // namespace
+
+std::set<std::string> real_names(const AST::Node::Ptr &node)
+{
+    std::vector<AST::Declaration::Ptr> decls;
+    gather_declarations(node, decls);
+    // A typedef is a declaration too: a name of a real type makes real
+    // what it declares, through any chain of typedefs.
+    std::set<std::string> names;
+    bool grown = true;
+    while(grown) {
+        grown = false;
+        for(const AST::Declaration::Ptr &decl : decls) {
+            if(!names.count(decl->get_name()) && is_real_type(decl->get_type(), names)) {
+                names.insert(decl->get_name());
+                grown = true;
+            }
+        }
+    }
+    return names;
+}
+
+namespace
+{
+/// The system functions that return a real (IEEE 1800-2017 §20.3, §20.5,
+/// §20.8).
+bool returns_real(const std::string &syscall)
+{
+    static const std::set<std::string> real_calls = {"itor",     "bitstoreal", "bitstoshortreal",
+                                                     "realtime", "ln",         "log10",
+                                                     "exp",      "sqrt",       "pow",
+                                                     "floor",    "ceil",       "sin",
+                                                     "cos",      "tan",        "asin",
+                                                     "acos",     "atan",       "atan2",
+                                                     "hypot",    "sinh",       "cosh",
+                                                     "tanh",     "asinh",      "acosh",
+                                                     "atanh"};
+    const std::string name = !syscall.empty() && syscall[0] == '$' ? syscall.substr(1) : syscall;
+    return real_calls.count(name) != 0;
+}
+} // namespace
+
+bool is_real_expression(const AST::Node::Ptr &expr, const std::set<std::string> &names,
+                        const Analysis::Module::FunctionMap &functions)
+{
+    if(!expr) {
+        return false;
+    }
+    const auto real = [&](const AST::Node::Ptr &operand) {
+        return is_real_expression(operand, names, functions);
+    };
+    switch(expr->get_node_type()) {
+    case AST::NodeType::FloatConst:
+        return true;
+    case AST::NodeType::Identifier: {
+        const auto &identifier = AST::cast_to<AST::Identifier>(expr);
+        return !identifier->get_hier() && !identifier->get_scope() &&
+               names.count(identifier->get_name()) != 0;
+    }
+    case AST::NodeType::FunctionCall: {
+        const auto &call = AST::cast_to<AST::FunctionCall>(expr);
+        if(call->get_hier()) {
+            return false;
+        }
+        const auto function = functions.find(call->get_name());
+        return function != functions.end() && function->second &&
+               is_real_type(function->second->get_return_type(), names);
+    }
+    case AST::NodeType::SystemCall:
+        return returns_real(AST::cast_to<AST::SystemCall>(expr)->get_syscall());
+    case AST::NodeType::TypeCast:
+        return is_real_type(AST::cast_to<AST::TypeCast>(expr)->get_target(), names);
+    case AST::NodeType::ConstCast:
+        return real(AST::cast_to<AST::ConstCast>(expr)->get_expr());
+    case AST::NodeType::Uplus:
+    case AST::NodeType::Uminus:
+        return real(AST::cast_to<AST::UnaryOperator>(expr)->get_right());
+    case AST::NodeType::Plus:
+    case AST::NodeType::Minus:
+    case AST::NodeType::Times:
+    case AST::NodeType::Divide:
+    case AST::NodeType::Power:
+    case AST::NodeType::Cond: {
+        const auto &op = AST::cast_to<AST::Operator>(expr);
+        return real(op->get_left()) || real(op->get_right());
+    }
+    default:
+        // A comparison, a logical, bitwise or shift operator, a reduction,
+        // a concatenation, a select and an integral cast are integral.
+        return false;
+    }
+}
+
+AST::Node::Ptr integral_operand(const AST::Node::Ptr &expr, const std::set<std::string> &names,
+                                const Analysis::Module::FunctionMap &functions,
+                                const std::string &target)
+{
+    if(!is_real_expression(expr, names, functions)) {
+        return expr;
+    }
+    const AST::Node::Ptr rounded = as_integral(ExpressionEvaluation(functions).evaluate_node(expr));
+    if(rounded && rounded->is_node_type(AST::NodeType::IntConstN)) {
+        return rounded;
+    }
+    LOG_ERROR_N(expr) << target
+                      << ": its real value is not a constant here, and a size cast does not "
+                         "convert a real (IEEE 1800-2017 §6.24.1)";
+    return nullptr;
+}
+
 AST::Node::Ptr as_condition(const AST::Node::Ptr &value)
 {
     if(!value || !value->is_node_type(AST::NodeType::FloatConst)) {
@@ -213,7 +353,7 @@ AST::Node::Ptr as_condition(const AST::Node::Ptr &value)
 }
 
 bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept,
-             const Analysis::Module::FunctionMap &functions)
+             const Analysis::Module::FunctionMap &functions, const std::set<std::string> &reals)
 {
     if(!param || !param->get_value() || !param->get_value()->is_node_type(AST::NodeType::Rvalue)) {
         return false;
@@ -257,6 +397,18 @@ bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept,
         const AST::IntConstN::Ptr value = fold(var);
         if(value) {
             rvalue->set_var(as_real(value));
+            return false;
+        }
+        // A value that reads a parameter kept, or calls a function
+        // evaluated later: the cast to the parameter's type converts it
+        // where it is inlined.
+        if(!var->is_node_category(AST::NodeType::Constant) &&
+           !var->is_node_category(AST::NodeType::Cast) &&
+           !is_real_expression(var, reals, functions)) {
+            auto cast = std::make_shared<AST::TypeCast>(var->get_filename(), var->get_line());
+            cast->set_target(AST::cast_to<AST::DataType>(type->clone()));
+            cast->set_expr(var);
+            rvalue->set_var(cast);
         }
         return false;
     }
@@ -314,7 +466,7 @@ bool convert(const AST::Param::Ptr &param, const std::set<std::string> &kept,
     if(var->is_node_category(AST::NodeType::Cast)) {
         return false;
     }
-    if(is_sv_keyword_type(type)) {
+    if(is_sv_keyword_type(type) && !is_real_expression(var, reals, functions)) {
         AST::Node::Ptr cast = UnbasedUnsized::cast_to_type(var, type);
         if(cast) {
             // A size cast keeps the sign of its operand (§6.24.1): an

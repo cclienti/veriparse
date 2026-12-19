@@ -13,7 +13,11 @@
 #include <sstream>
 #include <limits>
 #include <iomanip>
+#include <locale>
 #include <memory>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
 
 using namespace Veriparse::Misc;
 
@@ -22,8 +26,6 @@ namespace Veriparse
 namespace Generators
 {
 
-typedef std::numeric_limits<double> dbl;
-
 namespace
 {
 // Force the dynamic-dispatch render() overload (the one switching on node_type)
@@ -31,6 +33,47 @@ namespace
 // generated per-type render(const X::Ptr) overloads bind statically and would
 // otherwise route a LogicType-stored-as-DataType to render_datatype (empty).
 AST::Node::Ptr as_node(const AST::Node::Ptr &n) { return std::static_pointer_cast<AST::Node>(n); }
+
+// The fewest significant digits that read back as the finite @p value, written
+// plain or with an exponent, whichever is shorter, plain on a tie. A large
+// whole number is written with those digits and zeros after them, which
+// read back as the same value.
+std::string shortest_real(double value)
+{
+    std::string scientific;
+    for(int digits = 1; digits <= std::numeric_limits<double>::max_digits10; ++digits) {
+        std::ostringstream out;
+        out.imbue(std::locale::classic());
+        out << std::scientific << std::setprecision(digits - 1) << value;
+        scientific = out.str();
+        std::istringstream in(scientific);
+        in.imbue(std::locale::classic());
+        double back = 0.0;
+        if(in >> back && back == value) {
+            break;
+        }
+    }
+    // [-]d[.ddd]e(+|-)xx
+    const std::size_t e = scientific.find('e');
+    const bool negative = scientific[0] == '-';
+    std::string mantissa = scientific.substr(negative ? 1 : 0, e - (negative ? 1 : 0));
+    mantissa.erase(std::remove(mantissa.begin(), mantissa.end(), '.'), mantissa.end());
+    const long exponent = std::stol(scientific.substr(e + 1));
+    const long count = static_cast<long>(mantissa.size());
+    std::string plain;
+    if(exponent < 0) {
+        plain = "0." + std::string(static_cast<std::size_t>(-exponent - 1), '0') + mantissa;
+    } else if(exponent + 1 >= count) {
+        plain = mantissa + std::string(static_cast<std::size_t>(exponent + 1 - count), '0');
+    } else {
+        plain = mantissa.substr(0, static_cast<std::size_t>(exponent + 1)) + "." +
+                mantissa.substr(static_cast<std::size_t>(exponent + 1));
+    }
+    if(negative) {
+        plain = "-" + plain;
+    }
+    return plain.size() <= scientific.size() ? plain : scientific;
+}
 } // namespace
 
 std::string VerilogGenerator::render_node(const AST::Node::Ptr node) const
@@ -490,11 +533,25 @@ VerilogGenerator::render_unbasedunsizedconst(const AST::UnbasedUnsizedConst::Ptr
 
 std::string VerilogGenerator::render_floatconst(const AST::FloatConst::Ptr node) const
 {
-    std::string result;
-    if(node) {
+    if(!node) {
+        return "";
+    }
+    const double value = node->get_value();
+    if(!std::isfinite(value)) {
+        // No literal reads as an infinity or a NaN: the value is given by
+        // its bits (IEEE 1800-2017 §20.5).
+        std::uint64_t bits = 0;
+        std::memcpy(&bits, &value, sizeof(bits));
         std::stringstream ss;
-        ss << std::fixed << std::setprecision(dbl::max_digits10) << node->get_value();
-        result = ss.str();
+        ss << "$bitstoreal(64'h" << std::hex << std::setw(16) << std::setfill('0') << bits << ")";
+        return ss.str();
+    }
+    // The fewest digits that read back as the same value. A real literal
+    // has digits on both sides of its point, or an exponent (IEEE 1800-2017
+    // §5.7.2, Annex A.8.7).
+    std::string result = shortest_real(value);
+    if(result.find_first_of(".e") == std::string::npos) {
+        result += ".0";
     }
     return result;
 }

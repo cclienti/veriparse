@@ -143,6 +143,30 @@ integer that rounds it, since no cast is written for an `int`.
   integral value). A pass that needs an integer rounds a constant, and
   otherwise refuses the expression with an error that names the target.
 
+The printer takes the fewest significant digits that read back as the same
+double, written plain or with an exponent, whichever is shorter, and adds
+`.0` to a whole value: a real literal has digits on both sides of its
+point, or an exponent (§5.7.2, Annex A.8.7). It finds them with the
+streams of the classic locale, not `std::to_chars`, which macOS lacks for a
+double below 13.3; a large whole number is then written with those digits
+and zeros after them, `123456789012345680000.0`, where `to_chars` writes
+every digit of the exact integer. No pass
+makes an infinity or a NaN; a literal too large for a double, `1e400`, is
+one when it is read, and is printed by its bits,
+`$bitstoreal(64'h7ff0000000000000)`, a constant function (§20.5) that
+reads as the same value.
+
+The size casts written by passes are those of `TypedefInliner` (a cast to
+an integral typedef), `StructLowering` (a member of an assignment pattern,
+and its default) and `ParamValue::convert` (a parameter value that does
+not fold yet). `ParamValue::is_real_expression` tells whether the operand
+is real, from the names declared real in the module (one declaration each
+once the inner scopes are resolved, ADR-0030), the functions that return a
+real and the system functions of §20.8. The first two round a real
+constant and refuse any other real; the third writes no cast, so a
+parameter that reads a kept real parameter stays declared, and its
+declaration converts the value.
+
 ## 6. Decision 5 — a real in a marked process is a constant
 
 There is no hardware for a real computed at run time. In a process marked
@@ -233,4 +257,6 @@ then converts it: its operands have the type real (the second exception of
 | `$rtoi`, `$itor`, `$ceil`, `$ln` and the other real functions | left as a call, as today: the tool that reads the output evaluates it | `ExpressionEvaluation` |
 | `shortreal` or `realtime` as the type of a parameter | a syntax error, as today | parser |
 | a real in a struct or an array | not evaluated, as today | — |
+| a real computed at run time under a cast to a typedef or in a member of an assignment pattern | refused with an error: no size cast converts it, and no keyword type of every width does | — |
+| a real reached through a hierarchical name | taken as integral where a pass decides whether to write a size cast | — |
 | a real literal in a `case` item | compared as the evaluator compares reals; an unbased unsized item beside it is taken as one bit | — |

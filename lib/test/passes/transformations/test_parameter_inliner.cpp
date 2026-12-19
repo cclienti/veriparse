@@ -5,7 +5,9 @@
 #include <veriparse/parser/verilog.hpp>
 #include <veriparse/importers/yaml_importer.hpp>
 #include <veriparse/passes/transformations/parameter_inliner.hpp>
+#include <veriparse/generators/verilog_generator.hpp>
 #include <gtest/gtest.h>
+#include <sstream>
 
 using namespace Veriparse;
 
@@ -85,4 +87,31 @@ TEST(PassesTransformation_ParameterInliner, parameter0_overload0) { TEST_CORE_OV
 TEST(PassesTransformation_ParameterInliner, parameter0_overload1)
 {
     TEST_CORE_OVERLOAD("RESET_VALUE");
+}
+
+// A parameter that reads a kept real parameter is not given a size cast,
+// which does not convert a real (IEEE 1800-2017 §6.24.1): it stays declared,
+// and its declaration converts the value.
+TEST(PassesTransformation_ParameterInliner, real_kept_parameter)
+{
+    ENABLE_LOGGER;
+    Parser::Verilog verilog;
+    verilog.set_sv_mode(true);
+    std::istringstream iss("module t #(parameter real R = 1.0, parameter int W = 4,\n"
+                           "           parameter logic [7:0] D = R * 2,\n"
+                           "           parameter logic [7:0] E = W + 1) (output logic [7:0] o);\n"
+                           "  assign o = D + E;\n"
+                           "endmodule\n");
+    ASSERT_EQ(verilog.parse(iss), 0);
+    AST::Node::Ptr source = verilog.get_source();
+    ASSERT_TRUE(source != nullptr);
+
+    auto paramlist = std::make_shared<AST::ParamArg::List>();
+    paramlist->emplace_back(std::make_shared<AST::ParamArg>(nullptr, "R"));
+    paramlist->emplace_back(std::make_shared<AST::ParamArg>(nullptr, "W"));
+    ASSERT_EQ(Passes::Transformations::ParameterInliner(paramlist).run(source), 0);
+    const std::string text = Generators::VerilogGenerator().render(source);
+    EXPECT_EQ(text.find("8'(R"), std::string::npos) << text;
+    EXPECT_NE(text.find("localparam logic [7:0] D = R * 2;"), std::string::npos) << text;
+    EXPECT_NE(text.find("8'(W + 1)"), std::string::npos) << text;
 }
