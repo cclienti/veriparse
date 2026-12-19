@@ -43,6 +43,7 @@ public:
         node->m_dissolved = m_dissolved;
         node->m_ambiguous = m_ambiguous;
         node->m_locals = m_locals;
+        node->m_variables = m_variables;
         for(const auto &child : get_children()) {
             node->push_child(child->clone());
         }
@@ -130,6 +131,26 @@ public:
     {
         const auto block = m_locals.find(path);
         return block == m_locals.end() ? label : block->second.label;
+    }
+
+    /// The variables and the nets of the instance's module, by the name the
+    /// module gives them.
+    void set_variables(const std::vector<std::string> &names)
+    {
+        m_variables.insert(names.begin(), names.end());
+    }
+
+    bool is_variable(const std::string &name) const { return m_variables.count(name) != 0; }
+
+    /// Whether the module has a block or a subroutine at @p path.
+    bool has_block(const std::string &path) const { return m_locals.count(path) != 0; }
+
+    /// Whether @p path names what is declared in a generate block without a
+    /// name, which no path reaches.
+    bool is_hidden(const std::string &path) const
+    {
+        const auto block = m_locals.find(path);
+        return block != m_locals.end() && block->second.hidden;
     }
 
     /// Whether @p path names a block of a process or a subroutine.
@@ -277,6 +298,7 @@ private:
     Dissolved m_dissolved;
     std::set<std::string> m_ambiguous;
     ScopeResolution::Renamed m_locals;
+    std::set<std::string> m_variables;
 };
 
 namespace
@@ -676,6 +698,8 @@ int ModuleFlattener::flattener(const AST::Node::Ptr &node, const AST::Node::Ptr 
                 return actual;
             };
         };
+
+        inst_node->set_variables(Analysis::Module::get_variable_names(module));
 
         const std::string prefix = replacement_literal(instance_name) + "_$&";
 
@@ -1157,6 +1181,14 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
                 const AST::HierLabel::Ptr &label = *labelit;
                 const std::string source = label->get_name();
                 path += source + ".";
+                if(inst->is_hidden(path)) {
+                    LOG_ERROR_N(identifier)
+                        << "hierarchical reference '" << written << "': '" << source
+                        << "' is declared in a generate block without a name of instance '"
+                        << inst_name << "', and nothing outside that block can name it (IEEE "
+                        << "1800-2017 §27.6): give the generate block a name";
+                    return 1;
+                }
                 if(refuse_procedural()) {
                     return 1;
                 }
@@ -1166,13 +1198,32 @@ int ModuleFlattener::replace_scoped_identifiers(const AST::Node::Ptr &node)
                     return 1;
                 }
                 label->set_name(given);
-                const auto block = scopes.find(given);
                 const auto decl = names.find(given);
+                // A block is read at its own path only: one that sits deeper
+                // in the instance does not answer to its label alone.
+                if(!inst->has_block(path) && decl == names.end()) {
+                    LOG_ERROR_N(identifier)
+                        << "hierarchical reference '" << written << "': instance '" << inst_name
+                        << "' declares no '" << source << "'"
+                        << (path == source + "." ? "" : " on that path");
+                    return 1;
+                }
+                const auto block = scopes.find(given);
                 if(block != scopes.end()) {
                     label->set_name(block->second);
                     kept->push_back(label);
                     dissolved.clear();
                 } else if(decl != names.end()) {
+                    // What follows a variable is a member of it, and the
+                    // structures of the instance are vectors by now.
+                    if(inst->is_variable(source)) {
+                        LOG_ERROR_N(identifier)
+                            << "hierarchical reference '" << written << "' reads a member of '"
+                            << source << "' of instance '" << inst_name
+                            << "', which is not supported: read the whole of '" << source
+                            << "', or the member in the module that declares it";
+                        return 1;
+                    }
                     label->set_name(decl->second);
                     kept->push_back(label);
                     outside = true;

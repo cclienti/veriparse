@@ -44,6 +44,9 @@ public:
         std::map<std::string, std::string> names;
         /// A block of a process, or a subroutine: no path goes into it.
         bool procedural = false;
+        /// Declared in a generate block without a name: no path names it
+        /// (IEEE 1800-2017 §27.6).
+        bool hidden = false;
     };
     /// The blocks by path: the labels from the module as written, each
     /// followed by a dot.

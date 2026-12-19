@@ -346,6 +346,11 @@ TEST(PassesTransformation_ModuleFlattener, hier_process_block0)
 {
     TEST_ERROR_SV_MSG("goes into a block of a process or into a subroutine of instance 'u'");
 }
+// And so is one into what a generate block without a name declares.
+TEST(PassesTransformation_ModuleFlattener, hier_unnamed_generate0)
+{
+    TEST_ERROR_SV_MSG("'blk' is declared in a generate block without a name of instance 'u'");
+}
 // Hierarchical names into a named block and into a generate block, in the
 // module and through an instance (ADR-0025).
 TEST(PassesTransformation_ModuleFlattener, hier_block0) { TEST_CORE_SV; }
@@ -720,6 +725,66 @@ TEST(PassesTransformation_ModuleFlattener, hier_err_unresolved)
                             "  ch u (.a(a), .y(y));\n";
     EXPECT_NE(flatten_design(child + top + "  assign z = u.gone;\nendmodule\n", true).rc, 0);
     EXPECT_NE(flatten_design(child + top + "  assign z = u.gl[1].v;\nendmodule\n", true).rc, 0);
+}
+
+// A block of an instance is read at its own path: the label of one that sits
+// in a generate block does not name it from the instance.
+TEST(PassesTransformation_ModuleFlattener, hier_err_skipped_label)
+{
+    const std::string child = "module ch(input logic [7:0] a, output logic [7:0] y);\n"
+                              "  if (1) begin : g\n"
+                              "    if (1) begin : h logic [7:0] w; assign w = a + 1; end\n"
+                              "    always_comb begin : p logic [7:0] t; t = h.w; y = t; end\n"
+                              "  end\n"
+                              "endmodule\n";
+    const std::string top = "module t(input logic [7:0] a, output logic [7:0] y,\n"
+                            "         output logic [7:0] z);\n"
+                            "  ch u (.a(a), .y(y));\n";
+    EXPECT_EQ(flatten_design(child + top + "  assign z = u.g.h.w;\nendmodule\n", true).rc, 0);
+    EXPECT_NE(flatten_design(child + top + "  assign z = u.h.w;\nendmodule\n", true).rc, 0);
+    EXPECT_NE(flatten_design(child + top + "  assign z = u.p.t;\nendmodule\n", true).rc, 0);
+}
+
+// A member of a structure of an instance is not read through a path: the
+// structure is a vector once its module is resolved. The whole of it is.
+TEST(PassesTransformation_ModuleFlattener, hier_err_member_of_a_structure)
+{
+    const std::string child = "module ch(input logic [7:0] a, output logic [7:0] y);\n"
+                              "  struct packed { logic [3:0] hi; logic [3:0] lo; } s;\n"
+                              "  assign s = a;\n"
+                              "  assign y = s;\n"
+                              "endmodule\n";
+    const std::string top = "module t(input logic [7:0] a, output logic [7:0] y,\n"
+                            "         output logic [3:0] z);\n"
+                            "  ch u (.a(a), .y(y));\n";
+    EXPECT_NE(flatten_design(child + top + "  assign z = u.s.hi;\nendmodule\n", true).rc, 0);
+    const auto r = flatten_design(child + top + "  assign z = u.s[7:4];\nendmodule\n", true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("assign z = u_s[7:4];"), std::string::npos) << r.text;
+}
+
+// Inside a function that returns a type parameter, its name followed by
+// another one is a member of the return value, even when the function
+// declares that name: the type is not known when the names are resolved. With
+// a type that has no members it is refused once the type is known.
+TEST(PassesTransformation_ModuleFlattener, hier_return_value_of_a_type_parameter)
+{
+    const std::string child =
+        "module ch #(parameter type T = struct packed { logic [3:0] hi; logic [3:0] lo; })\n"
+        "          (input logic [7:0] a, output logic [7:0] y);\n"
+        "  function automatic T make(input logic [3:0] hi, input logic [3:0] lo);\n"
+        "    make.hi = hi; make.lo = lo;\n"
+        "  endfunction\n"
+        "  assign y = make(a[3:0], a[7:4]);\n"
+        "endmodule\n";
+    const std::string top = "module t(input logic [7:0] a, output logic [7:0] y);\n";
+    const auto r = flatten_design(child + top + "  ch u (.a(a), .y(y));\nendmodule\n", true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("u_make[7:4] = hi;"), std::string::npos) << r.text;
+    EXPECT_NE(
+        flatten_design(child + top + "  ch #(.T(logic [7:0])) u (.a(a), .y(y));\nendmodule\n", true)
+            .rc,
+        0);
 }
 
 // A path into a dissolved generate block of an instance takes the name the
