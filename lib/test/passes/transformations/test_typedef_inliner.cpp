@@ -68,7 +68,9 @@ TEST(PassesTransformation_TypedefInliner, cast_scoped_target_rejected)
 }
 
 // Control: the identical module with an unscoped target resolves the cast
-// through the local typedef and lowers it to a size cast.
+// through the local typedef and lowers it to a size cast, under the sign of
+// the type: a size cast keeps the sign of its operand (IEEE 1800-2017
+// §6.24.1).
 TEST(PassesTransformation_TypedefInliner, cast_local_target_lowered)
 {
     ENABLE_LOGGER;
@@ -79,7 +81,10 @@ TEST(PassesTransformation_TypedefInliner, cast_local_target_lowered)
     ASSERT_EQ(std::size_t(1), module->get_items()->size());
     const auto &assign = AST::cast_to<AST::Assign>(module->get_items()->front());
     const auto &var = assign->get_right()->get_var();
-    ASSERT_TRUE(var->is_node_type(AST::NodeType::SizeCast));
+    ASSERT_TRUE(var->is_node_type(AST::NodeType::SigningCast));
+    const auto &signing = AST::cast_to<AST::SigningCast>(var);
+    EXPECT_EQ(signing->get_signing(), AST::SigningCast::SigningEnum::UNSIGNED);
+    ASSERT_TRUE(signing->get_expr()->is_node_type(AST::NodeType::SizeCast));
 }
 
 namespace

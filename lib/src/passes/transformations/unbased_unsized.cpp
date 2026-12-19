@@ -81,19 +81,67 @@ AST::Node::Ptr width_expr(const AST::DataType::Ptr &type, std::uint64_t base_wid
     return width;
 }
 
-// W'(expr), signed'(W'(expr)) for a signed type: the cast returns what an
-// [W-1:0] vector holds once assigned the expression (IEEE 1800-2017 §6.24.1),
-// so every context-sized literal inside fills the parameter's width.
-AST::Node::Ptr cast_to_width(const AST::Node::Ptr &width, const AST::Node::Ptr &expr,
-                             bool is_signed)
+// True when @p expr is unsigned by its form (IEEE 1800-2017 §11.8.1): an
+// unsigned number, a concatenation, an operator that gives one bit, an
+// unsigned cast, or an operator one of whose operands is unsigned. A name is
+// not looked up.
+bool unsigned_by_form(const AST::Node::Ptr &expr)
 {
-    AST::Node::Ptr cast =
-        std::make_shared<AST::SizeCast>(width, expr, expr->get_filename(), expr->get_line());
-    if(is_signed) {
-        cast = std::make_shared<AST::SigningCast>(cast, AST::SigningCast::SigningEnum::SIGNED,
-                                                  expr->get_filename(), expr->get_line());
+    if(!expr) {
+        return false;
     }
-    return cast;
+    switch(expr->get_node_type()) {
+    case AST::NodeType::Uplus:
+    case AST::NodeType::Uminus:
+    case AST::NodeType::Unot:
+        return unsigned_by_form(AST::cast_to<AST::UnaryOperator>(expr)->get_right());
+    case AST::NodeType::Plus:
+    case AST::NodeType::Minus:
+    case AST::NodeType::Times:
+    case AST::NodeType::Divide:
+    case AST::NodeType::Mod:
+    case AST::NodeType::And:
+    case AST::NodeType::Or:
+    case AST::NodeType::Xor:
+    case AST::NodeType::Xnor: {
+        const auto &op = AST::cast_to<AST::Operator>(expr);
+        return unsigned_by_form(op->get_left()) || unsigned_by_form(op->get_right());
+    }
+    case AST::NodeType::Power:
+    case AST::NodeType::Sll:
+    case AST::NodeType::Srl:
+    case AST::NodeType::Sra:
+        return unsigned_by_form(AST::cast_to<AST::Operator>(expr)->get_left());
+    case AST::NodeType::Cond: {
+        const auto &cond = AST::cast_to<AST::Cond>(expr);
+        return unsigned_by_form(cond->get_left()) || unsigned_by_form(cond->get_right());
+    }
+    case AST::NodeType::IntConstN: {
+        // An unsized decimal number is signed, as one with `s` (§5.7.1).
+        const auto &number = AST::cast_to<AST::IntConstN>(expr);
+        return !number->get_sign() && (number->get_size() >= 0 || number->get_base() != 10);
+    }
+    case AST::NodeType::UnbasedUnsizedConst:
+    case AST::NodeType::Concat:
+    case AST::NodeType::Repeat:
+    case AST::NodeType::Ulnot:
+    case AST::NodeType::Uand:
+    case AST::NodeType::Unand:
+    case AST::NodeType::Uor:
+    case AST::NodeType::Unor:
+    case AST::NodeType::Uxor:
+    case AST::NodeType::Uxnor:
+    case AST::NodeType::Land:
+    case AST::NodeType::Lor:
+        return true;
+    case AST::NodeType::SizeCast:
+        return unsigned_by_form(AST::cast_to<AST::SizeCast>(expr)->get_expr());
+    case AST::NodeType::SigningCast:
+        return AST::cast_to<AST::SigningCast>(expr)->get_signing() ==
+               AST::SigningCast::SigningEnum::UNSIGNED;
+    default:
+        return is_comparison(expr->get_node_type());
+    }
 }
 
 } // namespace
@@ -305,6 +353,23 @@ int size_param_value(const AST::Param::Ptr &param)
     }
     rv->set_var(cast);
     return 0;
+}
+
+AST::Node::Ptr cast_to_width(const AST::Node::Ptr &width, const AST::Node::Ptr &expr,
+                             bool is_signed)
+{
+    AST::Node::Ptr cast =
+        std::make_shared<AST::SizeCast>(width, expr, expr->get_filename(), expr->get_line());
+    // A size cast keeps the sign of its operand (§6.24.1): the sign of the
+    // type is stated, unless the operand has it by its form.
+    if(is_signed || !unsigned_by_form(expr)) {
+        cast =
+            std::make_shared<AST::SigningCast>(cast,
+                                               is_signed ? AST::SigningCast::SigningEnum::SIGNED
+                                                         : AST::SigningCast::SigningEnum::UNSIGNED,
+                                               expr->get_filename(), expr->get_line());
+    }
+    return cast;
 }
 
 AST::Node::Ptr cast_to_type(const AST::Node::Ptr &expr, const AST::DataType::Ptr &type)

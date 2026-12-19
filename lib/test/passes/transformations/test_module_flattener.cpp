@@ -819,7 +819,7 @@ TEST(PassesTransformation_ModuleFlattener, size_cast_of_a_real)
     ASSERT_EQ(r.rc, 0);
     EXPECT_NE(r.text.find("assign st = { 8'sd3, 8'd1 };"), std::string::npos) << r.text;
     EXPECT_NE(r.text.find("assign sd = { 8'sd3, 8'sd3 };"), std::string::npos) << r.text;
-    EXPECT_NE(r.text.find("assign o = 8'sd5;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign o = 8'd5;"), std::string::npos) << r.text;
 
     const std::string head = "module t(input logic [7:0] i, output logic [15:0] o);\n"
                              "  typedef logic [7:0] b_t;\n"
@@ -874,6 +874,28 @@ TEST(PassesTransformation_ModuleFlattener, real_compared_with_unbased_unsized)
     ASSERT_EQ(r.rc, 0);
     EXPECT_NE(r.text.find("assign y = 5;"), std::string::npos) << r.text;
     EXPECT_NE(r.text.find("assign z = 6;"), std::string::npos) << r.text;
+}
+
+// A cast to a type gives the value the sign of the type (IEEE 1800-2017
+// §6.24.1), which the size cast written in its place does not: an unsigned
+// typedef, or a parameter of an unsigned type sized for an unbased unsized
+// literal, is zero-extended, whatever the sign of its operand.
+TEST(PassesTransformation_ModuleFlattener, cast_takes_sign_of_type)
+{
+    const auto r = flatten_design(
+        "module t #(parameter int K) (input logic signed [7:0] s, output logic [15:0] o,\n"
+        "                             output logic [15:0] p, output logic [15:0] q);\n"
+        "  typedef logic [7:0] b_t;\n"
+        "  localparam logic [7:0] P = K >>> '0;\n"
+        "  assign o = b_t'(s);\n"
+        "  assign p = 16'(b_t'(-8'sd1));\n"
+        "  assign q = P;\n"
+        "endmodule\n",
+        true);
+    ASSERT_EQ(r.rc, 0);
+    EXPECT_NE(r.text.find("assign o = unsigned'(8'(s));"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign p = 16'd255;"), std::string::npos) << r.text;
+    EXPECT_NE(r.text.find("assign q = unsigned'(8'(K >>> '0));"), std::string::npos) << r.text;
 }
 
 // A real is printed with the fewest digits that read back as the same value,

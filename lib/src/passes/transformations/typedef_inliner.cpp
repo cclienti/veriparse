@@ -5,6 +5,7 @@
 
 #include <veriparse/AST/node_cast.hpp>
 #include <veriparse/passes/transformations/param_value.hpp>
+#include <veriparse/passes/transformations/unbased_unsized.hpp>
 #include <veriparse/passes/analysis/dimensions.hpp>
 #include <veriparse/misc/math.hpp>
 #include <veriparse/logger/logger.hpp>
@@ -573,9 +574,9 @@ int TypedefInliner::substitute_typedef_cast(const AST::TypeCast::Ptr &cast,
 
     // An integral alias lowers to a size cast of its packed width (§6.24.1):
     // a vector type contributes its dims, an integer atom its fixed width
-    // (§6.11). A size cast keeps the operand's signedness, so a signed alias
-    // additionally wraps in a signing cast. Reject non-integral aliases
-    // loudly rather than mis-render.
+    // (§6.11). A size cast keeps the operand's signedness, so the alias's
+    // sign is stated by a signing cast. Reject non-integral aliases loudly
+    // rather than mis-render.
     bool is_signed = false;
     std::uint64_t width = 1;
     if(!integral_width(alias->type, named, "cast to typedef '" + name + "'", width, is_signed)) {
@@ -589,12 +590,7 @@ int TypedefInliner::substitute_typedef_cast(const AST::TypeCast::Ptr &cast,
     }
     const auto &size = std::make_shared<AST::IntConstN>(10, -1, true, Misc::Math::u64_to_mpz(width),
                                                         cast->get_filename(), cast->get_line());
-    AST::Node::Ptr lowered =
-        std::make_shared<AST::SizeCast>(size, operand, cast->get_filename(), cast->get_line());
-    if(is_signed) {
-        lowered = std::make_shared<AST::SigningCast>(lowered, AST::SigningCast::SigningEnum::SIGNED,
-                                                     cast->get_filename(), cast->get_line());
-    }
+    const AST::Node::Ptr lowered = UnbasedUnsized::cast_to_width(size, operand, is_signed);
     if(!parent) {
         LOG_ERROR_N(cast) << "cast to typedef '" << name << "' has no enclosing node";
         return 1;
