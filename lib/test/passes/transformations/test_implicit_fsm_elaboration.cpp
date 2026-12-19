@@ -11,6 +11,7 @@
 #include <veriparse/importers/yaml_importer.hpp>
 #include <veriparse/parser/verilog.hpp>
 #include <veriparse/AST/nodes.hpp>
+#include <veriparse/passes/transformations/expression_evaluation.hpp>
 #include <gtest/gtest.h>
 
 using namespace Veriparse;
@@ -180,8 +181,15 @@ static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
     ASSERT_TRUE(modules_map.count(test_name) == 1);                                                \
     const auto &module = modules_map[test_name];                                                   \
                                                                                                    \
-    ASSERT_TRUE(Passes::Transformations::ScopeResolution().run(module) != 0 ||                     \
-                Passes::Transformations::ImplicitFsmElaboration().run(module) != 0)
+    /* An expression that is refused stops the run with IllegalExpression. */                      \
+    bool refused = false;                                                                          \
+    try {                                                                                          \
+        refused = Passes::Transformations::ScopeResolution().run(module) != 0 ||                   \
+                  Passes::Transformations::ImplicitFsmElaboration().run(module) != 0;              \
+    } catch(const Passes::Transformations::IllegalExpression &) {                                  \
+        refused = true;                                                                            \
+    }                                                                                              \
+    ASSERT_TRUE(refused)
 
 // A straight-line one-shot: three waits become three states plus the hold
 // state a one-shot parks in; the preamble is the reset branch with the state
@@ -493,11 +501,21 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_real0) { TEST_CORE_SV; }
 // Such a constant is rounded by the integers it is assigned to: the formals
 // of a nested task, one of them a count, and a temporary.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_real1) { TEST_CORE_SV; }
+// A real formal given a call to a constant function holds the value the call
+// returns.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_real2) { TEST_CORE_SV; }
 // A value known at run time only: in a temporary, an input formal and an
 // inout one.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_real_err0) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_real_err1) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_real_err2) { TEST_ERROR_SV; }
+// A real computed at run time given to an integral formal, or to a decoded
+// output read later in its segment: a size cast would stand for the
+// conversion, and it does not convert a real (IEEE 1800-2017 §6.24.1).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_real_err3) { TEST_ERROR_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_real_err4) { TEST_ERROR_SV; }
+// A real output formal written with '<=' would be a real register.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_real_err5) { TEST_ERROR_SV; }
 
 // The wrap-around temptation: a temporary declared in a loop body whose
 // wait sits between the end-of-lap '=' and the next lap's read. The

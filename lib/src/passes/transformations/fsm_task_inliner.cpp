@@ -365,6 +365,9 @@ int FsmTaskInliner::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 
 int FsmTaskInliner::inline_module(const AST::Module::Ptr &module)
 {
+    m_real_names = ParamValue::real_names(module);
+    m_functions.clear();
+    Analysis::Module::get_function_dictionary(module, m_functions);
     m_tasks.clear();
     m_task_ordinal.clear();
     m_static_hoist.clear();
@@ -502,7 +505,7 @@ void FsmTaskInliner::hoist_declaration(const std::string &name, const AST::Node:
 /// constant at the call, or when an unbased unsized one cannot be sized
 /// because the formal's type gives no width here.
 AST::Node::Ptr FsmTaskInliner::constant_as_formal(const AST::Node::Ptr &actual,
-                                                  const AST::DataType::Ptr &type)
+                                                  const AST::DataType::Ptr &type) const
 {
     if(actual->is_node_type(AST::NodeType::UnbasedUnsizedConst)) {
         const auto sized =
@@ -510,7 +513,7 @@ AST::Node::Ptr FsmTaskInliner::constant_as_formal(const AST::Node::Ptr &actual,
         return sized && sized->is_node_category(AST::NodeType::Constant) ? sized : nullptr;
     }
     if(ParamValue::is_real(type)) {
-        const AST::Node::Ptr folded = ExpressionEvaluation().evaluate_node(actual);
+        const AST::Node::Ptr folded = ExpressionEvaluation(m_functions).evaluate_node(actual);
         const AST::Node::Ptr value = folded ? folded : actual;
         return value->is_node_category(AST::NodeType::Constant) ? ParamValue::as_real(value)
                                                                 : nullptr;
@@ -533,13 +536,24 @@ AST::Node::Ptr FsmTaskInliner::constant_as_formal(const AST::Node::Ptr &actual,
 /// would take the actual at its own type, and a real has no hardware.
 int FsmTaskInliner::refuse_real_capture(const FormalContext &ctx)
 {
-    if(!ParamValue::is_real(ctx.formal->get_type())) {
-        return 0;
+    if(ParamValue::is_real(ctx.formal->get_type())) {
+        LOG_ERROR_N(ctx.call) << "task '" << ctx.task_name << "': the actual for the real '"
+                              << ctx.fname
+                              << "' must be a constant, and the task must not assign it "
+                              << "with '<=': there is no hardware for a real computed at run time";
+        return 1;
     }
-    LOG_ERROR_N(ctx.call) << "task '" << ctx.task_name << "': the actual for the real '"
-                          << ctx.fname << "' must be a constant, and the task must not assign it "
-                          << "with '<=': there is no hardware for a real computed at run time";
-    return 1;
+    // The capture register holds the actual at the formal's width, which a
+    // size cast gives its readers: it does not convert a real (IEEE
+    // 1800-2017 §6.24.1). An output formal takes no actual in.
+    const bool copied_in = ctx.formal->get_direction() != AST::Arg::DirectionEnum::OUTPUT;
+    if(copied_in && ParamValue::is_real_expression(ctx.actual, m_real_names, m_functions)) {
+        LOG_ERROR_N(ctx.call) << "task '" << ctx.task_name << "': the actual for '" << ctx.fname
+                              << "' is a real computed at run time: there is no hardware for it "
+                                 "(IEEE 1800-2017 §6.24.1)";
+        return 1;
+    }
+    return 0;
 }
 
 /// An input formal (§13.3 copy-in): a '='-written one is a §6.1
@@ -623,7 +637,7 @@ int FsmTaskInliner::lower_copyout_formal(FormalContext &ctx)
             ctx.check_read_first->push_back(ctx.rname);
         }
     } else {
-        if(is_inout && refuse_real_capture(ctx)) {
+        if(refuse_real_capture(ctx)) {
             return 1;
         }
         hoist_declaration(ctx.rname, AST::to_node(ctx.formal->get_type()), fn, ln);

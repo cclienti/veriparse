@@ -273,6 +273,9 @@ private:
     /// carried by the environment. Author commits are never touched and §6
     /// still flags them.
     AST::Node::Ptr as_held_by(const std::string &target, const AST::Node::Ptr &value);
+    /// The names declared real in the module and its functions, and the
+    /// functions a constant value may call, gathered once per process.
+    void know_reals();
     void push_induced(const AST::Node::ListPtr &action,
                       const AST::NonblockingSubstitution::Ptr &src, const AST::Node::Ptr &rhs,
                       const std::string &fn, int ln);
@@ -409,6 +412,11 @@ private:
         /// The module under compilation, for by-name declaration lookups
         /// during collection.
         AST::Module::Ptr module;
+        /// The names declared real in the module and its functions, read
+        /// once a value is held by a register (§6.24.1 casts no real).
+        bool reals_known = false;
+        std::set<std::string> real_names;
+        Analysis::Module::FunctionMap functions;
         /// The marked process under compilation, excluded from the §6.2
         /// foreign-driver scan.
         AST::Pragmalist::Ptr pragmalist;

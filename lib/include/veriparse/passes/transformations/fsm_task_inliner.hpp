@@ -3,6 +3,7 @@
 #ifndef VERIPARSE_PASSES_TRANSFORMATIONS_FSM_TASK_INLINER
 #define VERIPARSE_PASSES_TRANSFORMATIONS_FSM_TASK_INLINER
 
+#include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/AST/nodes.hpp>
 #include <veriparse/passes/transformations/transformation_base.hpp>
 #include <veriparse/passes/analysis/unique_declaration.hpp>
@@ -82,8 +83,8 @@ private:
         std::vector<AST::Node::Ptr> *tail = nullptr;
         std::vector<std::string> *check_read_first = nullptr;
     };
-    static AST::Node::Ptr constant_as_formal(const AST::Node::Ptr &actual,
-                                             const AST::DataType::Ptr &type);
+    AST::Node::Ptr constant_as_formal(const AST::Node::Ptr &actual,
+                                      const AST::DataType::Ptr &type) const;
     int refuse_real_capture(const FormalContext &ctx);
     int lower_input_formal(FormalContext &ctx);
     int lower_copyout_formal(FormalContext &ctx);
@@ -108,6 +109,10 @@ private:
     /// Ports of interface type: their members are admissible actuals.
     std::set<std::string> m_iface_ports;
     AST::Module::Ptr m_module;
+    /// The names declared real in the module and its functions: a real
+    /// actual is a constant, or is refused.
+    std::set<std::string> m_real_names;
+    Analysis::Module::FunctionMap m_functions;
     AST::Pragmalist::Ptr m_pragmalist;
 };
 

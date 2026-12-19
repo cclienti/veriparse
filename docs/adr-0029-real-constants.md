@@ -181,6 +181,15 @@ There is no hardware for a real computed at run time. In a process marked
 
 A branch with no wait is copied as written, its `real` locals included.
 
+Two places write such a cast. `FsmTaskInliner` holds the actual of an
+integral input formal in a capture register: a real actual computed at run
+time is refused there, naming the task and the formal.
+`ImplicitFsmElaboration::as_held_by` gives a later reader the value a
+target holds, at its width: a real constant is rounded, and any other real
+is refused, naming the target. A value that goes through a wire of the
+process (a temporary, a copy-out) is converted by the wire's continuous
+assignment, and is accepted.
+
 ## 7. Order of the work
 
 Each step is one commit that passes the whole test suite. Steps 1 to 3 do
