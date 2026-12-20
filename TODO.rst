@@ -22,6 +22,12 @@ Fix
 
 Legal input gives a wrong result (a wrong value, a valid design rejected, a fault in the printed output).
 
+#. 2026-12-20: [verilower] A loop index declared in the module and read after an unrolled loop is
+   never assigned in the lowered module: ``for (i = 0; i < 4; i++) ... break;`` then
+   ``seen <= 3'(i);`` prints ``seen <= 3'(i)`` in every exit state, ``i`` undriven. Each exit state
+   knows the index: it should read its constant there. The rolled loop keeps ``i`` a register and
+   is right.
+
 #. 2026-12-17: [verilower] A static task of an interface or of a package called from processes of
    several modules shares one storage in the source (IEEE 1800-2017 §13.3.1) and not in the lowered
    modules. The check of ADR-0014 §7.4 sees one module at a time.
@@ -46,6 +52,19 @@ Gap
 ---
 
 Legal input is refused with a clear error, or left unfolded.
+
+#. 2026-12-20: [verilower] Mealy outputs (ADR-0014 §15): a decoded output that reads an input or
+   carries a register-valued expression, such as the index of a loop or a slice chosen per state
+   (``m_axi_tdata = to_lanes(reply_vec[335 - 64*j -: 64])`` in the reply loop). Today the
+   process decodes an index and a datapath outside it reads it, as in the verilog-ip ARP
+   responders. Needs its own ADR: the output then moves inside the cycle.
+
+#. 2026-12-20: [verilower] A register read before every path out of reset assigns it, with no
+   init value, is an error (ADR-0014 §6). Without an init value it is not in the reset branch, so
+   the source and the lowered module both read it unreset, and agree. Accept it, with a warning,
+   when the author leaves the init out; the verilog-ip ARP sources give ``sha_q``, ``spa_q`` and
+   ``my_ip_q`` a reset the hand-written designs do not have only to pass the check, on reads a
+   frame check or an unused function argument makes dead. Amends ADR-0014 §6: to decide.
 
 #. 2026-12-19: [parser][types] Accept any data type in a parameter declaration. IEEE 1800-2017 A.2.1.1
    gives ``parameter data_type_or_implicit list_of_param_assignments``, and the same for
@@ -120,6 +139,27 @@ Feature
 -------
 
 A new capability or optimisation the standard does not require.
+
+#. 2026-12-20: [verilower][generator] Smaller lowered code: fold the constant guards left by
+   unrolling (``if (1'b0)``, ``if (1'b1)``: 60 in the verilog-ip ARP lowered at 64 bits), and
+   print the actions of a state once rather than in each branch of its transition (the SPA
+   capture of the 64-bit ARP appears 20 times). Synthesis gives the same netlist; the printed
+   file and its reading shrink.
+
+#. 2026-12-20: [verilower][generator] Keep the chosen encoding through synthesis: print
+   ``(* fsm_encoding = "none" *)`` on the state register. Vivado infers an FSM from the lowered
+   state register and re-encodes it (one-hot or sequential), which undoes ``veriparse_encoding``:
+   on verilog-ip, uart_reg_if lowered goes from 116 LUT / 312 FF to 104 / 307 with the attribute,
+   and the 64-bit ARP with ``"output"`` from 132 LUT to 119, the hand-written figures. Other tools
+   ignore the attribute. An option should leave it out for those who want the tool's re-encoding,
+   which buys slack (+1.61 ns against +1.21 on uart_reg_if).
+
+#. 2026-12-20: [verilower] One parameterized module for several lowerings: a parameter that
+   changes the states (the stream width of the verilog-ip ARP) gives one module per value today
+   (``_w8`` .. ``_w64``). An option such as ``--variants DATA_WIDTH=8,16,32,64`` could print a
+   module keeping the parameter and choosing the lowering by ``generate``, a drop-in for the
+   parameterized hand-written design. To discuss before any work: naming, ports that depend on
+   the parameter, the state map.
 
 #. 2026-12-17: [verilower] Share the states of a long task that a process calls many times: one
    group of states and a register that holds the state to return to, as an optional transformation
