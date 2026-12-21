@@ -372,6 +372,16 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_for_err3) { TEST_ERROR_SV;
 // substitute forward within their own segment (§6.1), which is when the
 // source evaluates the test and the body's first reads.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_for0) { TEST_CORE_SV; }
+// An unrolled for whose module-level index is read after the loop
+// (§7.2, IEEE 1800-2017 §12.7.1): the index is the loop's register, set
+// as each iteration starts, and a break leaves the value of its iteration.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_for_index_after0) { TEST_CORE_SV; }
+// The loop of an inlined task whose bound is an argument, its index read
+// by code outside the process.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_for_index_after1) { TEST_CORE_SV; }
+// An index declared in the task, read after a loop a break can leave: its
+// value would be conditional, which only a register of the module takes.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_for_index_err0) { TEST_ERROR_SV; }
 // §8: break transitions past the innermost loop, continue takes its
 // back-edge — once states are explicit a jump is just an edge.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_jump0) { TEST_CORE_SV; }

@@ -54,6 +54,18 @@ public:
      */
     virtual int run(AST::Node::Ptr node) override;
 
+    /**
+     * @brief Name the module of a process unrolled on its own: its
+     * variables and the reads outside their loops are those of the module.
+     */
+    void set_module(const AST::Node::Ptr &module) { m_module = module; }
+
+    /**
+     * @brief The marked processes are lowered to machines after this pass:
+     * the index of the module is then the loop's register in them.
+     */
+    void set_fsm_lowering(bool fsm_lowering) { m_fsm_lowering = fsm_lowering; }
+
 private:
     /**
      * @brief Apply the LoopUnrolling transform.
@@ -212,9 +224,16 @@ private:
      * post or condition part of the for expression cannot be resolved
      * statically.
      *
+     * A loop whose body assigns its variable has no static range: it
+     * also returns nullptr then.
+     *
+     * When @p exit_value is given, it receives the value the loop variable
+     * holds once the condition fails.
+     *
      * @return The range pointer.
      */
-    RangePtr get_for_range(const AST::ForStatement::Ptr &for_node);
+    RangePtr get_for_range(const AST::ForStatement::Ptr &for_node,
+                           AST::Node::Ptr *exit_value = nullptr);
 
     /**
      * @brief Return the lvalue identifier name of a blocking
@@ -225,6 +244,49 @@ private:
     std::string get_cond_lvalue(const AST::BlockingSubstitution::Ptr &subst);
 
     /**
+     * @brief Whether @p node assigns @p name: as an assignment target,
+     * as the actual of an output, inout or ref formal, or in the body
+     * of a subroutine it calls. A call to a subroutine the module does
+     * not declare is taken to assign the names passed to it. A
+     * hierarchical call that may assign it sets @p deferred: its
+     * subroutine is known once the call resolves; a call to a subroutine
+     * the module does not declare sets @p undeclared to its name.
+     */
+    bool assigns(const AST::Node::Ptr &node, const std::string &name,
+                 std::set<std::string> &visited, bool &deferred, std::string &undeclared) const;
+
+    /// What the code around a for loop says of its variable, found on the
+    /// loop as written, before the unrolling copies and renames it.
+    struct LoopFacts
+    {
+        /// Something reads the value the loop leaves (IEEE 1800-2017 §12.7.1).
+        bool read_after = false;
+        /// Declared in the module or in one of its generate blocks.
+        bool static_index = false;
+        /// The body declares another variable of the same name.
+        bool declared_inside = false;
+        /// Whether the body assigns the variable; DEFERRED for a
+        /// hierarchical call, whose subroutine is known once it resolves.
+        enum class Assigned
+        {
+            NO,
+            YES,
+            DEFERRED
+        } assigned = Assigned::NO;
+        /// The subroutine the module does not declare that it is passed to.
+        std::string undeclared;
+    };
+
+    /// The facts of the body of @p loop alone, for its variable @p name.
+    LoopFacts loop_facts_of(const AST::ForStatement::Ptr &loop, const std::string &name) const;
+
+    /// The facts recorded for @p loop, or those of its body alone.
+    LoopFacts loop_facts(const AST::ForStatement::Ptr &loop) const;
+
+    /// Give the loops of @p to, a copy of @p from, the facts of theirs.
+    void copy_loop_facts(const AST::Node::ListPtr &from, const AST::Node::ListPtr &to);
+
+    /**
      * @brief Return the rvalue node of a blocking substitution.
      *
      * @return non-nullptr on success.
@@ -232,6 +294,10 @@ private:
     AST::Node::Ptr get_cond_rvalue(const AST::BlockingSubstitution::Ptr &subst);
 
 private:
+    /// Record the subroutines of @p module and the facts of each of its
+    /// for loops.
+    void collect_module_facts(const AST::Node::Ptr &module);
+
     Analysis::UniqueDeclaration::IdentifierSet m_scope_declared;
     DeclaredTypes m_types;
     ScopeMap m_scope_map;
@@ -247,6 +313,15 @@ private:
     /// variable takes its initial value at each entry (ADR-0014 §6).
     bool m_entry_values = false;
     std::set<std::string> m_lowered_tasks;
+    /// The module of a process unrolled on its own.
+    AST::Node::Ptr m_module;
+    /// The facts of each for loop, and of each copy the unrolling makes.
+    std::map<AST::Node::Ptr, LoopFacts> m_loop_facts;
+    /// The marked processes become machines: the index of the module is
+    /// the loop's register there.
+    bool m_fsm_lowering = false;
+    /// The tasks and functions of the module, by name.
+    std::map<std::string, AST::Node::Ptr> m_subroutines;
 
     /// The blocks, other than the body of an unrolled loop, by their path in
     /// the source, and the labels of each path.

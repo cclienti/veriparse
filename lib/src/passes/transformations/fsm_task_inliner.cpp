@@ -1270,7 +1270,7 @@ int FsmTaskInliner::inline_process(const AST::Initial::Ptr &initial)
     // in the second, post-inline run — after hoisting, seeded module-wide
     // both times — and the induced commits that second run's cloning
     // duplicated re-adopt by their generated shapes.
-    if(LoopUnrolling(m_declared).run(AST::to_node(initial))) {
+    if(unroll_loops(AST::to_node(initial))) {
         return 1;
     }
     Analysis::UniqueDeclaration::analyze(AST::to_node(initial), m_declared);
@@ -1281,11 +1281,19 @@ int FsmTaskInliner::inline_process(const AST::Initial::Ptr &initial)
     if(m_inlined.empty()) {
         return 0;
     }
-    if(LoopUnrolling(m_declared).run(AST::to_node(initial))) {
+    if(unroll_loops(AST::to_node(initial))) {
         return 1;
     }
     Analysis::UniqueDeclaration::analyze(AST::to_node(initial), m_declared);
     return 0;
+}
+
+int FsmTaskInliner::unroll_loops(const AST::Node::Ptr &initial)
+{
+    LoopUnrolling unrolling(m_declared);
+    unrolling.set_module(AST::to_node(m_module));
+    unrolling.set_fsm_lowering(true);
+    return unrolling.run(initial);
 }
 
 } // namespace Transformations

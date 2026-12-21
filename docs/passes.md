@@ -266,8 +266,11 @@ Statically unrolls `for` loops whose bounds and step are constant, and
 
 - The loop variable holds each value at its declared width and sign (`DeclaredTypes`, ADR-0027 §3): a genvar is a signed integer, a 4-bit variable wraps.
 - Evaluates loop bounds and `repeat` counts via `ExpressionEvaluation`; a
-  loop whose bounds, condition or count does not fold is warned about and
-  left intact rather than partially unrolled.
+  loop whose bounds, condition or count does not fold, or whose body
+  assigns its variable or declares another of its name, is warned about
+  and left intact rather than partially unrolled.
+- An index declared outside the loop and read after it holds the value the
+  loop left (ADR-0005 §3.2).
 - Lowers `break`/`continue` (ADR-0005 §3.2): `continue` is rewritten into the
   body before unrolling, each iteration guarding its own remainder; `break` is
   lowered across the flat unrolled list afterwards. A body mixing both, or

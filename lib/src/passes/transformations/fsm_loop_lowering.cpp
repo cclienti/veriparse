@@ -344,7 +344,8 @@ int FsmLoopLowering::check_rolled(const AST::Node::Ptr &loop, bool kept_rolled) 
     }
     if(!kept_rolled) {
         LOG_ERROR_N(loop) << "bounded loop with a cut point was not unrolled upstream "
-                          << "(non-constant bound, or a jump shape the unroller refuses): "
+                          << "(non-constant bound, a body that assigns the index, or a jump "
+                          << "shape the unroller refuses): "
                           << "mark it (* veriparse_no_unroll *) to compile it rolled, or "
                           << "make the bound constant";
         return 1;

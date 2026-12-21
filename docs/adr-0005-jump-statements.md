@@ -190,6 +190,38 @@ the source in simulation; the `!==` that would fix that is not synthesizable.
   guards that stops at the first taken break. A bare (unconditional) jump drops the
   unreachable remainder.
 
+An index declared outside the loop and read after it holds the value the
+loop left (IEEE 1800-2017 §12.7.1): the unrolled sequence carries the
+loop's init before the first iteration and each step before the next, the
+end value after the last, so the guard of a taken `break` skips them with
+the rest. The writes go where the value can be read: in a process or a
+subroutine that reads the index outside the loops that step it, and in
+every loop on an index read from outside the code that steps it: by the
+code outside the processes, by a process or a subroutine with no loop on
+it, through an output port of the module, or by a path through a block
+(`copy[0].m`, `blk.t`). A subroutine runs in the
+process that calls it, so its loop keeps the value any other code reads.
+An index only its loops read
+takes no write, so a Verilog loop variable shared by several processes
+gains no second driver; an inner loop that steps it again leaves its end
+value to the outer loop. A hierarchical call that passes the index waits
+for the call to resolve before the loop is unrolled. A body that
+assigns the index (directly, through an inner loop on the same name, a
+task's `output`, `inout` or `ref` argument, in the header or the body,
+or a subroutine that writes it) sets the iterations at run time: the loop
+has no static range and is left as written, with a warning. A call to a
+subroutine the module does not declare is taken to assign the index
+passed to it as a variable or a select of one. A name that carries a
+hierarchical path or a scope (`st.i`, `bus.i`) is another variable, read
+or written, and a recursive call of an automatic subroutine does not
+write the index of the activation that loops (IEEE 1800-2017 §13.3.1,
+§13.4.2).
+A body that declares
+another variable of the index's name is left as written too: the copies
+replace the index by name. These facts are found on each loop as written,
+before the unrolling copies and renames it, and every copy of a loop
+carries those of the original.
+
 Downstream constant folding collapses guards whose condition is compile-time
 constant, so the constant case needs no special path.
 

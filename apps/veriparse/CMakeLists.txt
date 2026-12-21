@@ -349,6 +349,13 @@ if(NOT WIN32)
       ${CMAKE_CURRENT_SOURCE_DIR}/test/scope_blocks/cosim/tb_scope_blocks.sv
       scope_blocks)
 
+    # The index of a for loop read after it, and the loops whose body
+    # assigns it, which stay as written (IEEE 1800-2017 §12.7.1).
+    add_flat_sv_cosim(loop_index
+      ${CMAKE_CURRENT_SOURCE_DIR}/test/loop_index/src/loop_index.sv
+      ${CMAKE_CURRENT_SOURCE_DIR}/test/loop_index/cosim/tb_loop_index.sv
+      loop_index)
+
     # Random designs that declare a few names in every kind of scope. The
     # seeds are fixed: the script writes the same designs everywhere.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
@@ -442,6 +449,14 @@ if(NOT WIN32)
     # rolled countdown's first and last lap, and the captured non-constant
     # count entering and skipping (§11.2's back-edge coverage).
     add_verilower_sv_cosim(NAME count_line)
+
+    # The index of an unrolled loop declared in the module and read after
+    # the loop (§7.2, IEEE 1800-2017 §12.7.1): the iteration a break leaves,
+    # the end value read past a later wait, the index of a task's loop.
+    add_verilower_sv_cosim(NAME index_line)
+
+    # The same, for an index declared in a generate loop: one per copy.
+    add_verilower_sv_cosim(NAME index_gen)
 
     # The ADR's worked example, end to end (§2, §12 phase 6): the perpetual
     # A.1 transmitter — prologue, forever, wait-state, unrolled DATA group,

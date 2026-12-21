@@ -347,7 +347,7 @@ int ImplicitFsmElaboration::collect_body(const AST::Node::Ptr &node,
         arm_scope.writable.clear();
         arm_scope.verbatim =
             scope.verbatim || !(contains_event_statement(node) || contains_jump(node) ||
-                                contains_outer_blocking(node));
+                                contains_outer_blocking(node) || contains_exit_value(node));
         bool arms_wait = false;
         if(collect_body(ifs->get_true_statement(), waits, clock, arms_wait, arm_scope)) {
             return 1;
@@ -360,7 +360,8 @@ int ImplicitFsmElaboration::collect_body(const AST::Node::Ptr &node,
         if(check_impure_calls(ifs->get_cond())) {
             return 1;
         }
-        if(arms_wait || contains_jump(node) || contains_outer_blocking(node)) {
+        if(arms_wait || contains_jump(node) || contains_outer_blocking(node) ||
+           contains_exit_value(node)) {
             m_proc.forking.insert(node.get());
         }
         has_wait |= arms_wait;
@@ -373,7 +374,7 @@ int ImplicitFsmElaboration::collect_body(const AST::Node::Ptr &node,
         arm_scope.writable.clear();
         arm_scope.verbatim =
             scope.verbatim || !(contains_event_statement(node) || contains_jump(node) ||
-                                contains_outer_blocking(node));
+                                contains_outer_blocking(node) || contains_exit_value(node));
         bool arms_wait = false;
         std::size_t defaults = 0;
         if(caselist) {
@@ -399,7 +400,8 @@ int ImplicitFsmElaboration::collect_body(const AST::Node::Ptr &node,
         // case equality (IEEE 1800-2017 §12.5): an item with x/z bits can
         // never satisfy the guard, so it is rejected, not silently dropped.
         // A cut-point-free case stays verbatim and keeps its semantics.
-        const bool forking = arms_wait || contains_jump(node) || contains_outer_blocking(node);
+        const bool forking = arms_wait || contains_jump(node) || contains_outer_blocking(node) ||
+                             contains_exit_value(node);
         if(forking && caselist) {
             for(const auto &arm : *caselist) {
                 const auto &conds = arm->get_cond();
@@ -1489,6 +1491,9 @@ void ImplicitFsmElaboration::adopt_markers(const AST::Node::Ptr &node)
         if(kind == 3) {
             m_inline.captures.insert(nba.get());
             m_inline.counts.insert(nba.get());
+        } else if(kind == 4) {
+            m_inline.captures.insert(nba.get());
+            m_inline.exits.insert(nba.get());
         } else if(kind == 1) {
             m_inline.captures.insert(nba.get());
         } else {
@@ -1511,6 +1516,26 @@ bool ImplicitFsmElaboration::contains_induced(const AST::Node::Ptr &node) const
     }
     for(const auto &child : *children) {
         if(contains_induced(child)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ImplicitFsmElaboration::contains_exit_value(const AST::Node::Ptr &node) const
+{
+    if(!node) {
+        return false;
+    }
+    if(m_inline.exits.count(node.get())) {
+        return true;
+    }
+    const auto &children = node->get_children();
+    if(!children) {
+        return false;
+    }
+    for(const auto &child : *children) {
+        if(contains_exit_value(child)) {
             return true;
         }
     }
