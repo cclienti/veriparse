@@ -182,6 +182,7 @@ private:
     /// block per call site, formals as locals, hoisting per lifetime.
     void adopt_markers(const AST::Node::Ptr &node);
     bool contains_induced(const AST::Node::Ptr &node) const;
+    bool contains_exit_value(const AST::Node::Ptr &node) const;
     AST::Node::Ptr emit_verbatim(const AST::Node::Ptr &stmt, Env &env,
                                  std::set<std::string> &committed);
     int compile_process(const AST::Module::Ptr &module, const AST::Node::Ptr &parent,
@@ -362,6 +363,9 @@ private:
         /// The captures that load a rolled repeat's count: their value
         /// is wider than the register by design and travels as written.
         std::set<const AST::Node *> counts;
+        /// The captures of the value an unrolled loop leaves in its
+        /// index: a branch holding one is on the path cover (§7.2).
+        std::set<const AST::Node *> exits;
     };
     InlineState m_inline;
 

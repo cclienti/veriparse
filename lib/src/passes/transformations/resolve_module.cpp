@@ -127,7 +127,9 @@ int ResolveModule::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         return 1;
     }
 
-    if(LoopUnrolling().run(node)) {
+    LoopUnrolling unrolling;
+    unrolling.set_fsm_lowering(m_fsm_elaboration);
+    if(unrolling.run(node)) {
         LOG_ERROR_N(node) << "Failed to unroll loops";
         return 1;
     }
@@ -188,7 +190,9 @@ int ResolveModule::process(AST::Node::Ptr node, AST::Node::Ptr parent)
             LOG_ERROR_N(node) << "Failed to remove nested blocks";
             return 1;
         }
-        if(LoopUnrolling().run(node)) {
+        LoopUnrolling spliced_unrolling;
+        spliced_unrolling.set_fsm_lowering(m_fsm_elaboration);
+        if(spliced_unrolling.run(node)) {
             LOG_ERROR_N(node) << "Failed to unroll loops";
             return 1;
         }

@@ -59,6 +59,8 @@ private:
     int inline_process(const AST::Initial::Ptr &initial);
 
     int inline_calls_in(const AST::Node::Ptr &node, std::set<std::string> &visiting);
+    /// Unroll the bounded loops of @p initial, a process of m_module.
+    int unroll_loops(const AST::Node::Ptr &initial);
     AST::Node::Ptr expand_call(const AST::Call::Ptr &call, std::set<std::string> &visiting);
 
     /// One formal's lowering context inside expand_call: the call site,

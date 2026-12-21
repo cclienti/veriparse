@@ -7,6 +7,8 @@
 #include <veriparse/passes/transformations/annotate_declaration.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
 #include <veriparse/passes/transformations/variable_folding.hpp>
+#include "implicit_fsm_detail.hpp"
+#include <veriparse/passes/analysis/lvalue.hpp>
 #include <veriparse/passes/analysis/module.hpp>
 #include <veriparse/passes/analysis/statement.hpp>
 #include <veriparse/generators/verilog_generator.hpp>
@@ -274,6 +276,292 @@ bool mentions(const AST::Node::Ptr &node, const std::string &name)
     return false;
 }
 
+/// The plain variable a for loop steps, or an empty name.
+std::string stepped_name(const AST::ForStatement::Ptr &loop)
+{
+    const auto &pre = loop->get_pre();
+    if(!pre || !pre->get_left() || !pre->get_left()->get_var() ||
+       !pre->get_left()->get_var()->is_node_category(AST::NodeType::Identifier)) {
+        return "";
+    }
+    return AST::cast_to<AST::Identifier>(pre->get_left()->get_var())->get_name();
+}
+
+/// A process or a subroutine: the code a loop index belongs to.
+bool is_context(const AST::Node::Ptr &node)
+{
+    return node->is_node_type(AST::NodeType::Initial) ||
+           node->is_node_category(AST::NodeType::Always) ||
+           node->is_node_type(AST::NodeType::Function) || node->is_node_type(AST::NodeType::Task);
+}
+
+/// Collect in @p out the variables of this scope the target @p node
+/// writes: the variable under its selects, each part of a concatenation.
+/// A name that carries a hierarchical path or a scope names another
+/// variable, and a select or the index of a path only reads.
+void collect_local_targets(const AST::Node::Ptr &node, std::vector<std::string> &out)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_category(AST::NodeType::Identifier)) {
+        const auto id = AST::cast_to<AST::Identifier>(node);
+        if(!id->get_hier() && !id->get_scope()) {
+            out.push_back(id->get_name());
+        }
+    } else if(node->is_node_category(AST::NodeType::Indirect)) {
+        collect_local_targets(AST::cast_to<AST::Indirect>(node)->get_var(), out);
+    } else if(node->is_node_category(AST::NodeType::Concat)) {
+        if(const auto &parts = AST::cast_to<AST::Concat>(node)->get_list()) {
+            for(const AST::Node::Ptr &part : *parts) {
+                collect_local_targets(part, out);
+            }
+        }
+    }
+}
+
+/// The variables of this scope an assignment target writes.
+std::vector<std::string> local_targets(const AST::Lvalue::Ptr &lvalue)
+{
+    std::vector<std::string> names;
+    collect_local_targets(lvalue->get_var(), names);
+    return names;
+}
+
+/// For each formal of a task or a function, in order, whether the
+/// subroutine may write the actual: an output, inout or ref formal,
+/// declared in the header or, in the Verilog style, in the body.
+std::vector<bool> written_formals(const AST::Node::Ptr &subroutine)
+{
+    const bool task = subroutine->is_node_type(AST::NodeType::Task);
+    const AST::Arg::ListPtr args = task ? AST::cast_to<AST::Task>(subroutine)->get_args()
+                                        : AST::cast_to<AST::Function>(subroutine)->get_args();
+    const AST::Node::ListPtr stmts =
+        task ? AST::cast_to<AST::Task>(subroutine)->get_statements()
+             : AST::cast_to<AST::Function>(subroutine)->get_statements();
+    std::vector<bool> written;
+    if(args && !args->empty()) {
+        for(const auto &arg : *args) {
+            const auto direction = arg->get_direction();
+            written.push_back(direction == AST::Arg::DirectionEnum::OUTPUT ||
+                              direction == AST::Arg::DirectionEnum::INOUT ||
+                              direction == AST::Arg::DirectionEnum::REF);
+        }
+    } else if(stmts) {
+        for(const auto &stmt : *stmts) {
+            if(!stmt || !stmt->is_node_type(AST::NodeType::Port)) {
+                continue;
+            }
+            const auto direction = AST::cast_to<AST::Port>(stmt)->get_direction();
+            if(direction == AST::Port::DirectionEnum::NONE) {
+                continue;
+            }
+            written.push_back(direction == AST::Port::DirectionEnum::OUTPUT ||
+                              direction == AST::Port::DirectionEnum::INOUT ||
+                              direction == AST::Port::DirectionEnum::REF);
+        }
+    }
+    return written;
+}
+
+/// Collect in @p out the variables declared in the module or in its
+/// generate blocks: those outside any procedural construct.
+void collect_static_vars(const AST::Node::Ptr &node, std::set<std::string> &out)
+{
+    if(!node || node->is_node_type(AST::NodeType::Initial) ||
+       node->is_node_category(AST::NodeType::Always) ||
+       node->is_node_type(AST::NodeType::Function) || node->is_node_type(AST::NodeType::Task)) {
+        return;
+    }
+    if(node->is_node_category(AST::NodeType::Var)) {
+        out.insert(AST::cast_to<AST::Var>(node)->get_name());
+        return;
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        collect_static_vars(child, out);
+    }
+}
+
+/// Collect in @p out the names @p node reads, but those of @p stepping
+/// inside a loop that steps them: the loop owns those reads. The whole
+/// target of an assignment is a write, not a read.
+void collect_reads_after_loops(const AST::Node::Ptr &node, const std::set<std::string> &stepping,
+                               std::set<std::string> &out, bool skip_contexts = false)
+{
+    if(!node || (skip_contexts && is_context(node))) {
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::ForStatement)) {
+        const auto loop = AST::cast_to<AST::ForStatement>(node);
+        const std::string name = stepped_name(loop);
+        // A loop that steps again the index of an enclosing loop leaves its
+        // value to that loop's condition and step.
+        if(!name.empty() && stepping.count(name)) {
+            out.insert(name);
+        }
+        if(!name.empty() && !stepping.count(name)) {
+            // The init reads the value an earlier loop left, before this
+            // one steps the index.
+            collect_reads_after_loops(loop->get_pre()->get_right(), stepping, out, skip_contexts);
+            std::set<std::string> inner = stepping;
+            inner.insert(name);
+            collect_reads_after_loops(loop->get_cond(), inner, out, skip_contexts);
+            collect_reads_after_loops(loop->get_post(), inner, out, skip_contexts);
+            collect_reads_after_loops(loop->get_statement(), inner, out, skip_contexts);
+            return;
+        }
+    }
+    if(node->is_node_type(AST::NodeType::Lvalue)) {
+        const auto &var = AST::cast_to<AST::Lvalue>(node)->get_var();
+        if(var && var->is_node_category(AST::NodeType::Identifier)) {
+            return;
+        }
+    }
+    if(node->is_node_category(AST::NodeType::Identifier)) {
+        // A name that carries a hierarchical path or a scope reads another
+        // variable.
+        const auto id = AST::cast_to<AST::Identifier>(node);
+        if(!id->get_hier() && !id->get_scope() && !stepping.count(id->get_name())) {
+            out.insert(id->get_name());
+        }
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        collect_reads_after_loops(child, stepping, out, skip_contexts);
+    }
+}
+
+/// The for loops of @p node, outer ones first, in the order of the text.
+void collect_for_loops(const AST::Node::Ptr &node, std::vector<AST::ForStatement::Ptr> &out)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::ForStatement)) {
+        out.push_back(AST::cast_to<AST::ForStatement>(node));
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        collect_for_loops(child, out);
+    }
+}
+
+/// Collect in @p out the labels of the blocks of @p node.
+void collect_block_labels(const AST::Node::Ptr &node, std::set<std::string> &out)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::Block)) {
+        const std::string &label = AST::cast_to<AST::Block>(node)->get_scope();
+        if(!label.empty()) {
+            out.insert(label);
+        }
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        collect_block_labels(child, out);
+    }
+}
+
+/// Collect in @p out the variables @p node names by a path through one of
+/// the blocks @p labels (`copy[0].m`, `blk.t`): a path through a variable
+/// or an instance names a member of it, another variable.
+void collect_path_reads(const AST::Node::Ptr &node, const std::set<std::string> &labels,
+                        std::set<std::string> &out)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_category(AST::NodeType::Identifier)) {
+        const auto id = AST::cast_to<AST::Identifier>(node);
+        const auto path = id->get_hier() ? id->get_hier()->get_labellist() : nullptr;
+        if(path && !path->empty() && path->front() && labels.count(path->front()->get_name())) {
+            out.insert(id->get_name());
+        }
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        collect_path_reads(child, labels, out);
+    }
+}
+
+/// Whether @p node declares a variable named @p name: in a block, or in
+/// the header of a loop.
+bool declares(const AST::Node::Ptr &node, const std::string &name)
+{
+    if(!node) {
+        return false;
+    }
+    if(node->is_node_category(AST::NodeType::Var) &&
+       AST::cast_to<AST::Var>(node)->get_name() == name) {
+        return true;
+    }
+    if(node->is_node_type(AST::NodeType::ForStatement)) {
+        const auto loop = AST::cast_to<AST::ForStatement>(node);
+        if(loop->get_var_decl() != AST::ForStatement::Var_declEnum::NONE &&
+           stepped_name(loop) == name) {
+            return true;
+        }
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        if(declares(child, name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Whether @p node declares a variable @p name with a static lifetime.
+bool declares_static(const AST::Node::Ptr &node, const std::string &name)
+{
+    if(!node) {
+        return false;
+    }
+    if(node->is_node_category(AST::NodeType::Var)) {
+        const auto var = AST::cast_to<AST::Var>(node);
+        if(var->get_name() == name && var->get_lifetime() == AST::Var::LifetimeEnum::STATIC) {
+            return true;
+        }
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        if(declares_static(child, name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Whether each activation of @p subroutine has its own variable @p name.
+bool has_own_copy(const AST::Node::Ptr &subroutine, const std::string &name)
+{
+    const bool automatic = subroutine->is_node_type(AST::NodeType::Function)
+                               ? AST::cast_to<AST::Function>(subroutine)->get_lifetime() ==
+                                     AST::Function::LifetimeEnum::AUTOMATIC
+                               : AST::cast_to<AST::Task>(subroutine)->get_lifetime() ==
+                                     AST::Task::LifetimeEnum::AUTOMATIC;
+    return automatic && declares(subroutine, name) && !declares_static(subroutine, name);
+}
+
+/// The processes and subroutines of @p node.
+void collect_contexts(const AST::Node::Ptr &node, std::vector<AST::Node::Ptr> &out)
+{
+    if(!node) {
+        return;
+    }
+    if(is_context(node)) {
+        out.push_back(node);
+        return;
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        collect_contexts(child, out);
+    }
+}
+
 /// What a run through a statement does first with a variable.
 enum class FirstUse
 {
@@ -496,7 +784,141 @@ int LoopUnrolling::run(AST::Node::Ptr node)
 {
     m_types.clear();
     m_types.collect(node);
+    if(m_module) {
+        collect_module_facts(m_module);
+    }
     return process(node, nullptr);
+}
+
+void LoopUnrolling::collect_module_facts(const AST::Node::Ptr &module)
+{
+    m_subroutines.clear();
+    if(const auto &tasks = Analysis::Module::get_task_nodes(module)) {
+        for(const auto &task : *tasks) {
+            m_subroutines[task->get_name()] = AST::to_node(task);
+        }
+    }
+    if(const auto &functions = Analysis::Module::get_function_nodes(module)) {
+        for(const auto &function : *functions) {
+            m_subroutines[function->get_name()] = AST::to_node(function);
+        }
+    }
+    std::set<std::string> static_vars;
+    collect_static_vars(module, static_vars);
+
+    // The names each process and subroutine reads after its loops, and
+    // those the code outside them reads.
+    std::vector<AST::Node::Ptr> contexts;
+    collect_contexts(module, contexts);
+    std::vector<std::set<std::string>> context_reads;
+    std::set<std::string> read;
+    for(const AST::Node::Ptr &context : contexts) {
+        std::set<std::string> reads;
+        collect_reads_after_loops(context, {}, reads);
+        read.insert(reads.begin(), reads.end());
+        context_reads.push_back(std::move(reads));
+    }
+    std::set<std::string> outside_reads;
+    collect_reads_after_loops(module, {}, outside_reads, true);
+    read.insert(outside_reads.begin(), outside_reads.end());
+
+    // What reads an index from outside the code that steps it: the code
+    // outside the processes, a process or a subroutine with no loop on
+    // it, the outside of the module through an output port, and a path
+    // through a block.
+    std::set<std::string> external = outside_reads;
+    for(std::size_t c = 0; c < contexts.size(); ++c) {
+        std::vector<AST::ForStatement::Ptr> loops;
+        collect_for_loops(contexts[c], loops);
+        std::set<std::string> stepped;
+        for(const auto &loop : loops) {
+            stepped.insert(stepped_name(loop));
+        }
+        for(const auto &name : context_reads[c]) {
+            if(!stepped.count(name)) {
+                external.insert(name);
+            }
+        }
+    }
+    if(module->is_node_type(AST::NodeType::Module)) {
+        for(const auto &name : Analysis::Module::get_output_names(module)) {
+            external.insert(name);
+        }
+        for(const auto &name : Analysis::Module::get_inout_names(module)) {
+            external.insert(name);
+        }
+    }
+    std::set<std::string> labels;
+    collect_block_labels(module, labels);
+    collect_path_reads(module, labels, external);
+    // The facts of each loop, found on the loop as written: the copies the
+    // unrolling makes take them along, whatever names they are given.
+    m_loop_facts.clear();
+    for(std::size_t c = 0; c < contexts.size(); ++c) {
+        const auto &reads = context_reads[c];
+        std::vector<AST::ForStatement::Ptr> loops;
+        collect_for_loops(contexts[c], loops);
+        for(const auto &loop : loops) {
+            const std::string name = stepped_name(loop);
+            if(name.empty()) {
+                continue;
+            }
+            LoopFacts facts = loop_facts_of(loop, name);
+            // Read in the loop's own code after it, or from outside the
+            // code that steps it (IEEE 1800-2017 §12.7.1): another process
+            // that loops on the index reads its own value. A subroutine
+            // runs in the process that calls it: the caller may read what
+            // it left.
+            const bool subroutine = contexts[c]->is_node_type(AST::NodeType::Function) ||
+                                    contexts[c]->is_node_type(AST::NodeType::Task);
+            facts.read_after =
+                reads.count(name) || external.count(name) || (subroutine && read.count(name));
+            facts.static_index = static_vars.count(name) != 0;
+            m_loop_facts[AST::to_node(loop)] = facts;
+        }
+    }
+}
+
+LoopUnrolling::LoopFacts LoopUnrolling::loop_facts_of(const AST::ForStatement::Ptr &loop,
+                                                      const std::string &name) const
+{
+    LoopFacts facts;
+    facts.declared_inside = declares(loop->get_statement(), name);
+    std::set<std::string> visited;
+    bool deferred = false;
+    if(assigns(loop->get_statement(), name, visited, deferred, facts.undeclared)) {
+        facts.assigned = deferred ? LoopFacts::Assigned::DEFERRED : LoopFacts::Assigned::YES;
+    }
+    return facts;
+}
+
+LoopUnrolling::LoopFacts LoopUnrolling::loop_facts(const AST::ForStatement::Ptr &loop) const
+{
+    const auto found = m_loop_facts.find(AST::to_node(loop));
+    if(found != m_loop_facts.end()) {
+        return found->second;
+    }
+    // A loop outside every process, or unrolled with no module around it:
+    // only its own body is known.
+    return loop_facts_of(loop, stepped_name(loop));
+}
+
+void LoopUnrolling::copy_loop_facts(const AST::Node::ListPtr &from, const AST::Node::ListPtr &to)
+{
+    std::vector<AST::ForStatement::Ptr> originals;
+    std::vector<AST::ForStatement::Ptr> copies;
+    for(const auto &node : *from) {
+        collect_for_loops(node, originals);
+    }
+    for(const auto &node : *to) {
+        collect_for_loops(node, copies);
+    }
+    for(std::size_t i = 0; i < originals.size() && i < copies.size(); ++i) {
+        const auto found = m_loop_facts.find(AST::to_node(originals[i]));
+        if(found != m_loop_facts.end()) {
+            m_loop_facts[AST::to_node(copies[i])] = found->second;
+        }
+    }
 }
 
 int LoopUnrolling::process(AST::Node::Ptr node, AST::Node::Ptr parent)
@@ -937,7 +1359,8 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
         const std::string scope = loop_scope(for_node->get_statement(), for_node);
 
         // Look for the current for loop range
-        LoopUnrolling::RangePtr for_range = LoopUnrolling::get_for_range(for_node);
+        AST::Node::Ptr exit_value;
+        LoopUnrolling::RangePtr for_range = LoopUnrolling::get_for_range(for_node, &exit_value);
         if(for_range) {
             LOG_TRACE_N(for_node) << print_for_range(*for_range);
 
@@ -951,8 +1374,53 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
             }
             bool first = true;
 
+            // An index declared outside the loop holds, after it, the value
+            // the loop left: the one of the iteration a break leaves, or
+            // the first that fails the condition (IEEE 1800-2017 §12.7.1).
+            // Where something reads it there, the copies carry the loop's
+            // own init and steps, each before its iteration and the last
+            // after them, so that a break skips those that follow it. In a
+            // machine the index of the module is the loop's register, its
+            // writes induced commits, as in a rolled loop (ADR-0014 §7.2).
+            const LoopFacts facts = loop_facts(for_node);
+            const bool keeps_value =
+                m_procedural && for_node->get_var_decl() == AST::ForStatement::Var_declEnum::NONE &&
+                exit_value && stepped_name(for_node) == for_range->first && facts.read_after;
+            // The lowering takes a conditional value only in a register,
+            // and a break makes the writes of the index conditional.
+            if(keeps_value && lower_break_after && m_fsm_lowering && m_entry_values &&
+               !facts.static_index) {
+                LOG_ERROR_N(for_node)
+                    << "loop index '" << for_range->first << "' is read after a loop a break "
+                    << "can leave, in a marked process: declare the index in the module, where "
+                    << "it is the loop's register";
+                return 1;
+            }
+            const auto index_write = [&](const AST::Node::Ptr &value) {
+                const std::string &fn = for_node->get_filename();
+                const int ln = for_node->get_line();
+                const auto &target = for_node->get_pre()->get_left()->get_var();
+                if(m_fsm_lowering && m_entry_values && facts.static_index) {
+                    return FsmDetail::make_induced_marker(
+                        FsmDetail::make_nba_to(target->clone(), value->clone(), fn, ln),
+                        FsmDetail::k_exit_marker, fn, ln);
+                }
+                auto lvalue = std::make_shared<AST::Lvalue>(fn, ln);
+                lvalue->set_var(target->clone());
+                auto rvalue = std::make_shared<AST::Rvalue>(fn, ln);
+                rvalue->set_var(value->clone());
+                auto write = std::make_shared<AST::BlockingSubstitution>(fn, ln);
+                write->set_left(lvalue);
+                write->set_right(rvalue);
+                return AST::to_node(write);
+            };
+
             for(AST::Node::Ptr p : for_range->second) {
+                if(keeps_value) {
+                    unrolled_stmts->push_back(index_write(p));
+                }
                 auto stmts_copy = AST::Node::clone_list(stmts);
+                copy_loop_facts(stmts, stmts_copy);
 
                 ASTReplace::replace_identifier(stmts_copy, for_range->first, p);
 
@@ -970,6 +1438,9 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
                     return 1;
                 }
                 first = false;
+            }
+            if(keeps_value) {
+                unrolled_stmts->push_back(index_write(exit_value));
             }
 
             return install_unrolled(parent, node, unrolled_stmts, lower_break_after);
@@ -1026,6 +1497,7 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
             }
             for(unsigned long x = 0; x < count; x++) {
                 AST::Node::ListPtr stmts_copy = AST::Node::clone_list(stmts);
+                copy_loop_facts(stmts, stmts_copy);
 
                 const std::string loop_value = std::to_string(x);
                 const std::string src_scope = scope + "[" + loop_value + "]";
@@ -1050,6 +1522,7 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
         m_automatic =
             AST::cast_to<AST::Module>(node)->get_lifetime() == AST::Module::LifetimeEnum::AUTOMATIC;
         m_lowered_tasks = tasks_of_the_machines(node);
+        collect_module_facts(node);
         break;
     }
     case AST::NodeType::Initial:
@@ -1328,7 +1801,88 @@ int LoopUnrolling::rename_scoped_identifiers(AST::Node::Ptr node, AST::Node::Ptr
     });
 }
 
-LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Ptr &for_node)
+bool LoopUnrolling::assigns(const AST::Node::Ptr &node, const std::string &name,
+                            std::set<std::string> &visited, bool &deferred,
+                            std::string &undeclared) const
+{
+    if(!node) {
+        return false;
+    }
+    const auto writes = [&name](const AST::Node::Ptr &target) {
+        auto lvalue = std::make_shared<AST::Lvalue>();
+        lvalue->set_var(target->clone());
+        const auto names = local_targets(lvalue);
+        return std::find(names.begin(), names.end(), name) != names.end();
+    };
+    if(node->is_node_type(AST::NodeType::Lvalue)) {
+        const auto &var = AST::cast_to<AST::Lvalue>(node)->get_var();
+        if(var && writes(var)) {
+            return true;
+        }
+    }
+    if(node->is_node_category(AST::NodeType::Call)) {
+        const auto call = AST::cast_to<AST::Call>(node);
+        const auto found = (call->get_hier() || call->get_scope())
+                               ? m_subroutines.end()
+                               : m_subroutines.find(call->get_name());
+        const auto &actuals = call->get_args();
+        // The subroutine of a hierarchical call is known once the call
+        // resolves, and the passes run again over the module then.
+        if(call->get_hier() && actuals) {
+            for(const AST::Node::Ptr &actual : *actuals) {
+                if(actual && writes(actual)) {
+                    deferred = true;
+                    return true;
+                }
+            }
+        }
+        if(found == m_subroutines.end()) {
+            // Only a variable, a select of one or a concatenation of them
+            // can stand for an output formal.
+            if(actuals) {
+                for(const AST::Node::Ptr &actual : *actuals) {
+                    if(actual &&
+                       (actual->is_node_type(AST::NodeType::Identifier) ||
+                        actual->is_node_category(AST::NodeType::Indirect) ||
+                        actual->is_node_type(AST::NodeType::Concat)) &&
+                       writes(actual)) {
+                        undeclared = call->get_name();
+                        return true;
+                    }
+                }
+            }
+        } else {
+            const AST::Node::Ptr &subroutine = found->second;
+            const std::vector<bool> written = written_formals(subroutine);
+            if(actuals) {
+                std::size_t position = 0;
+                for(const AST::Node::Ptr &actual : *actuals) {
+                    if(position < written.size() && written[position] && actual && writes(actual)) {
+                        return true;
+                    }
+                    ++position;
+                }
+            }
+            // Each activation of an automatic subroutine has its own
+            // variables (IEEE 1800-2017 §13.3.1, §13.4.2): a recursive call
+            // does not write the caller's copy of one.
+            if(!has_own_copy(subroutine, name) && visited.insert(found->first).second &&
+               assigns(subroutine, name, visited, deferred, undeclared)) {
+                return true;
+            }
+        }
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        if(assigns(child, name, visited, deferred, undeclared)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Ptr &for_node,
+                                                     AST::Node::Ptr *exit_value)
 {
     const AST::BlockingSubstitution::Ptr pre_subst = for_node->get_pre();
     if(!pre_subst) {
@@ -1361,6 +1915,37 @@ LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Pt
     if(loop_post_lvalue != loop_pre_lvalue) {
         LOG_WARNING_N(for_node) << "pre-condition and post-condition lvalues are different, "
                                 << "could not unroll loop";
+        return nullptr;
+    }
+
+    // The values of the variable are those its init and step give only
+    // when the body leaves it alone; a body that assigns it sets the
+    // iterations at run time, so the loop stays as written.
+    // A genvar is never assigned in the generate block it steps (IEEE
+    // 1800-2017 §27.4): only a procedural loop can have a body that
+    // changes its iterations.
+    const LoopFacts facts = m_procedural ? loop_facts(for_node) : LoopFacts();
+    if(facts.declared_inside) {
+        LOG_WARNING_N(for_node) << "the loop body declares another '" << loop_pre_lvalue
+                                << "', could not unroll loop";
+        return nullptr;
+    }
+    switch(facts.assigned) {
+    case LoopFacts::Assigned::NO:
+        break;
+    case LoopFacts::Assigned::DEFERRED:
+        LOG_DEBUG_N(for_node) << "the loop passes '" << loop_pre_lvalue
+                              << "' to a hierarchical call, left until the call resolves";
+        return nullptr;
+    case LoopFacts::Assigned::YES:
+        if(!facts.undeclared.empty()) {
+            LOG_WARNING_N(for_node) << "the loop passes '" << loop_pre_lvalue << "' to '"
+                                    << facts.undeclared << "', which the module does not "
+                                    << "declare: it may assign it, could not unroll loop";
+        } else {
+            LOG_WARNING_N(for_node) << "the loop body assigns the loop variable '"
+                                    << loop_pre_lvalue << "', could not unroll loop";
+        }
         return nullptr;
     }
 
@@ -1461,6 +2046,9 @@ LoopUnrolling::RangePtr LoopUnrolling::get_for_range(const AST::ForStatement::Pt
         } else {
             break;
         }
+    }
+    if(exit_value) {
+        *exit_value = replace_map[loop_pre_lvalue];
     }
     return range;
 }

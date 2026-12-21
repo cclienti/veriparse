@@ -22,12 +22,6 @@ Fix
 
 Legal input gives a wrong result (a wrong value, a valid design rejected, a fault in the printed output).
 
-#. 2026-12-20: [verilower] A loop index declared in the module and read after an unrolled loop is
-   never assigned in the lowered module: ``for (i = 0; i < 4; i++) ... break;`` then
-   ``seen <= 3'(i);`` prints ``seen <= 3'(i)`` in every exit state, ``i`` undriven. Each exit state
-   knows the index: it should read its constant there. The rolled loop keeps ``i`` a register and
-   is right.
-
 #. 2026-12-17: [verilower] A static task of an interface or of a package called from processes of
    several modules shares one storage in the source (IEEE 1800-2017 §13.3.1) and not in the lowered
    modules. The check of ADR-0014 §7.4 sees one module at a time.

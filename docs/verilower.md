@@ -252,7 +252,7 @@ source line and the governing rule — there is no silent approximation
 | `=` to a module-level variable | a decoded output: one `always_comb` arm per state over the state register ([Decoded outputs](#decoded-outputs--module-level-)) |
 | `if` / `else` around waits | a control-flow fork: one transition per path, guarded by the condition's **entry value** |
 | `case` around waits | the same fork, one guarded transition per item (`==` against each label); items must be x/z-free |
-| bounded `for` / `repeat` / `while` | **unrolled** — each iteration contributes its own states |
+| bounded `for` / `repeat` / `while` | **unrolled** — each iteration contributes its own states; a `for` index declared in the module and read after the loop is a register holding the value the loop left |
 | `(* veriparse_no_unroll *) repeat (N) …` | one rolled state group with an induced countdown register (`__fsm_cnt`); `N` may be non-constant, as a plain signal — it is captured at loop entry (IEEE 1800-2017 §12.7.2) |
 | `(* veriparse_no_unroll *) for (i = …) …` | one rolled state group driving the author's own index register `i` (module-level, its declared type), honouring init/test/step |
 | nested rolled loops | one countdown per nesting **depth** (`__fsm_cnt`, `__fsm_cnt2`, …), each re-initialised on entry; sequential loops at the same depth share their depth's register |

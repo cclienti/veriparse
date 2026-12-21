@@ -1377,6 +1377,30 @@ visible in the state map (§10.2), and an unusually large expansion draws
 a §2-style informational note pointing at `veriparse_no_unroll` — the
 `BAUD_DIV = 100` timer is almost always meant rolled.
 
+**An index read after its unrolled loop.** IEEE 1800-2017 §12.7.1 leaves
+an index declared outside the `for` holding, after the loop, the value of
+the iteration a `break` leaves, or the first value that fails the test.
+The copies carry no index, so a read after the loop
+(`for (i = 0; i < 4; i++) begin ... if (last) break; end seen <= i;`)
+would name a variable nothing assigns. `LoopUnrolling` therefore gives
+the copies the loop's own init and steps when something can read the
+value the loop left (ADR-0005 §3.2): each value before its iteration, the
+end value after the last, so a `break` skips those that follow it. When
+the machines are lowered, in a marked process, the index declared in
+the module, or in one of its generate blocks, where each copy of a
+generate loop has its own, becomes the loop's register, as in the rolled
+form: each write
+is an induced commit (§6.1) forwarded in its segment, and a branch holding
+one is on the path cover even with no cut point in it, since what follows
+reads the value it chose. An index declared in the process, in a scope a
+cut point spans, is refused as any such temporary is (§6): like the rolled
+index, it is declared in the module. An index that only its loops read
+takes no write, and the lowered machine is unchanged. A body that assigns
+the index itself sets the iterations at run time: the unroller leaves the
+loop as written, and its cut point is refused as that of any loop left
+rolled without the mark (§9); the rolled form refuses the second write
+to its index as well.
+
 ### 7.3 Data-dependent loops containing a cut point
 
 `while (cond) …` and `forever …` become
@@ -1888,7 +1912,7 @@ unmarked column has already been misread once.
 | `(* veriparse_no_unroll *)` on a loop without a cut point | the hint is inert — the loop runs in zero time, there is no state to save — and honouring it would need unrolling machinery this pass deliberately lacks (ADR §7.2); the fix is deleting the attribute | ADR §7.2 |
 | `break`/`continue` outside a loop the CFG sees | nothing to jump within: in an unrolled loop the jumps were the unroller's business (ADR §8), and stray ones have no target | ADR §8 |
 | a rolled `for` missing init, test or step, or whose init and step assign different registers | the lowering honours the construct's full contract on one index register; half a contract is a different construct | ADR §7.2 |
-| a bounded loop with a cut point the unroller left behind, **without** `veriparse_no_unroll` | rolled is opt-in: a bound that stopped folding (a `--param-map` keep, an unresolvable expression) or a jump shape the unroller refuses must not change the state count in silence — mark the loop rolled or make the bound constant (ADR §7.2, §8) | ADR §7.2, §8 |
+| a bounded loop with a cut point the unroller left behind, **without** `veriparse_no_unroll` | rolled is opt-in: a bound that stopped folding (a `--param-map` keep, an unresolvable expression), a body that assigns the index, or a jump shape the unroller refuses must not change the state count in silence — mark the loop rolled or make the bound constant (ADR §7.2, §8) | ADR §7.2, §8 |
 | two `<=` to selects of one register that share a bit on one path, or a whole `<=` and a select on one path | the bit is committed twice (§6): the first value never takes effect, and simulators were measured to disagree on such a source | ADR §6, §6.4 |
 | a `<=` to a select whose bits are not constant (a variable index, an array element) beside another `<=` to the same register in its segment | the two cannot be shown to write different bits; one such select per register and path is accepted | ADR §6.4 |
 | a `<=` to a concatenation (`{a, b} <= x`) | it names no single register for the per-register rules; assign each signal on its own | ADR §6.4 |
@@ -1928,6 +1952,7 @@ unmarked column has already been misread once.
 | a path between two cut points that skips a decoded output | totality (§6.2): the skip is where the source *holds* and the comb *tracks* — a rolled lap cannot re-assert, §7.3's `while` spells the per-lap form | ADR §6.2 |
 | a decoded output's value or arrival guard reading a register committed by its own arriving path | stability (§6.2): the arm re-evaluates over post-edge values where the source read entry values — the emitted decode would be off by one commit | ADR §6.2 |
 | `"output"` encoding with a guarded-tree or non-constant arm, or with no decoded output at all | a state bit is one literal per state (§6.2); a hint with nothing to encode is inert (§3) | ADR §3, §6.2 |
+| an index declared in the process or in a task, read after an unrolled loop a `break` can leave | the unrolled writes of the index sit under the guards of the break, and a conditional value is taken only by a register (ADR §6.1): the index is declared in the module, where it is the loop's register | ADR §6.1, §7.2 |
 | a target written by two schedulable processes, or by one and any other process | IEEE §9.2.2.4: *"Variables on the left-hand side of assignments within an `always_ff` procedure … shall not be written to by any other process."* The source is merely a race; the **output would not conform**, which is the stronger reason to refuse. The check sees processes, continuous assigns, generate blocks, the tasks other processes call, and — when the driver supplies the parsed modules, as verilower does — **instance output and inout ports**, scope-aware; an instantiated module missing from the map is a black box and skipped | IEEE §9.2.2.4 |
 
 **System functions are not system tasks, and the row above must not be

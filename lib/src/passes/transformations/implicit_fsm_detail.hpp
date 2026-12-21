@@ -139,8 +139,13 @@ constexpr const char *k_copyout_marker = "veriparse_fsm_copyout";
 /// written. Its register is clog2(count) wide, one bit short of the
 /// count, and only `count - 1` ever reaches it.
 constexpr const char *k_count_marker = "veriparse_fsm_count";
+/// The value an unrolled loop leaves in its index, declared at module
+/// level and read after the loop (§7.2): a capture whose branch, cut
+/// point or not, is on the path cover, since what follows reads it.
+constexpr const char *k_exit_marker = "veriparse_fsm_exit";
 
-/// 0 = not a marker; 1 = capture; 2 = copy-out. A marker is a Pragmalist
+/// 0 = not a marker; 1 = capture; 2 = copy-out; 3 = count; 4 = exit
+/// value. A marker is a Pragmalist
 /// carrying exactly the internal pragma around one nonblocking assignment.
 inline int induced_marker_kind(const AST::Node::Ptr &node)
 {
@@ -163,6 +168,9 @@ inline int induced_marker_kind(const AST::Node::Ptr &node)
         }
         if(pragma->get_name() == k_copyout_marker) {
             return 2;
+        }
+        if(pragma->get_name() == k_exit_marker) {
+            return 4;
         }
     }
     return 0;

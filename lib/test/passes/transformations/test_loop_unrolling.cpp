@@ -87,3 +87,18 @@ TEST(PassesTransformation_LoopUnrolling, loop_unrolling_break_init0) { TEST_CORE
 // The same break/continue lowering applies to `repeat` loops (§12.8).
 TEST(PassesTransformation_LoopUnrolling, loop_unrolling_repeat_break0) { TEST_CORE_SV; }
 TEST(PassesTransformation_LoopUnrolling, loop_unrolling_repeat_continue0) { TEST_CORE_SV; }
+// An index declared outside its loop keeps the value the loop left, read
+// after it (IEEE 1800-2017 §12.7.1): the copies carry its init and steps,
+// a break skipping those after it. An index only its loop reads carries
+// nothing.
+TEST(PassesTransformation_LoopUnrolling, loop_unrolling_index_after0) { TEST_CORE_SV; }
+TEST(PassesTransformation_LoopUnrolling, loop_unrolling_index_after1) { TEST_CORE_SV; }
+TEST(PassesTransformation_LoopUnrolling, loop_unrolling_index_after2) { TEST_CORE_SV; }
+TEST(PassesTransformation_LoopUnrolling, loop_unrolling_index_after3) { TEST_CORE_SV; }
+TEST(PassesTransformation_LoopUnrolling, loop_unrolling_index_after4) { TEST_CORE_SV; }
+TEST(PassesTransformation_LoopUnrolling, loop_unrolling_index_after5) { TEST_CORE_SV; }
+TEST(PassesTransformation_LoopUnrolling, loop_unrolling_index_after6) { TEST_CORE_SV; }
+TEST(PassesTransformation_LoopUnrolling, loop_unrolling_index_after7) { TEST_CORE_SV; }
+TEST(PassesTransformation_LoopUnrolling, loop_unrolling_index_after8) { TEST_CORE_SV; }
+TEST(PassesTransformation_LoopUnrolling, loop_unrolling_index_written0) { TEST_CORE_SV; }
+TEST(PassesTransformation_LoopUnrolling, loop_unrolling_index_written1) { TEST_CORE_SV; }
