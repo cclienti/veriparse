@@ -1294,10 +1294,16 @@ int LoopUnrolling::unroll_iteration(const AST::Node::Ptr &loop, const AST::Node:
         return 1;
     }
 
-    if(!first && !m_fsm_process) {
-        rename_labels(block_tmp->get_statements(), dest_scope);
+    // A body whose nested loops all unrolled to nothing has no statement
+    // left.
+    const AST::Node::ListPtr unrolled = block_tmp->get_statements();
+    if(!unrolled) {
+        return 0;
     }
-    unrolled_stmts->splice(unrolled_stmts->end(), *block_tmp->get_statements());
+    if(!first && !m_fsm_process) {
+        rename_labels(unrolled, dest_scope);
+    }
+    unrolled_stmts->splice(unrolled_stmts->end(), *unrolled);
     return 0;
 }
 

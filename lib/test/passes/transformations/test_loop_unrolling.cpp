@@ -102,3 +102,5 @@ TEST(PassesTransformation_LoopUnrolling, loop_unrolling_index_after7) { TEST_COR
 TEST(PassesTransformation_LoopUnrolling, loop_unrolling_index_after8) { TEST_CORE_SV; }
 TEST(PassesTransformation_LoopUnrolling, loop_unrolling_index_written0) { TEST_CORE_SV; }
 TEST(PassesTransformation_LoopUnrolling, loop_unrolling_index_written1) { TEST_CORE_SV; }
+// A nested loop that unrolls to no statement leaves an empty iteration.
+TEST(PassesTransformation_LoopUnrolling, loop_unrolling_nested_empty0) { TEST_CORE_SV; }
