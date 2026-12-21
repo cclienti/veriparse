@@ -382,6 +382,11 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_for_index_after1) { TEST_C
 // An index declared in the task, read after a loop a break can leave: its
 // value would be conditional, which only a register of the module takes.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_for_index_err0) { TEST_ERROR_SV; }
+// Each find-first loop whose index is read later forks the cycle once for
+// each exit: three of them in one cycle pass the most paths a state walks.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_path_limit_err0) { TEST_ERROR_SV; }
+// The same before the first wait, where no branch may fork.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_path_limit_err1) { TEST_ERROR_SV; }
 // §8: break transitions past the innermost loop, continue takes its
 // back-edge — once states are explicit a jump is just an edge.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_jump0) { TEST_CORE_SV; }

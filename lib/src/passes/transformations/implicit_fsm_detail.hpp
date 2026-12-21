@@ -291,6 +291,10 @@ using RangeOf = std::function<bool(const std::string &name, long &msb, long &lsb
 /// The widest register tracked bit by bit; a wider one is tracked whole.
 constexpr long k_max_tracked_bits = 4096;
 
+/// The most paths walked out of one state: each is a guarded branch of the
+/// state's arm, and independent branches in one cycle multiply them.
+constexpr std::size_t k_max_state_paths = 1024;
+
 /// What parts the register from the rest of a key: a character no
 /// identifier key holds, a hierarchical name with its indexes included.
 constexpr char k_key_separator = '\x01';

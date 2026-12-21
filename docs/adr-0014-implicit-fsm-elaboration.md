@@ -1392,7 +1392,8 @@ generate loop has its own, becomes the loop's register, as in the rolled
 form: each write
 is an induced commit (§6.1) forwarded in its segment, and a branch holding
 one is on the path cover even with no cut point in it, since what follows
-reads the value it chose. An index declared in the process, in a scope a
+reads the value it chose: the paths of several such loops in one cycle
+multiply, up to the limit of §9. An index declared in the process, in a scope a
 cut point spans, is refused as any such temporary is (§6): like the rolled
 index, it is declared in the module. An index that only its loops read
 takes no write, and the lowered machine is unchanged. A body that assigns
@@ -1954,6 +1955,7 @@ unmarked column has already been misread once.
 | `"output"` encoding with a guarded-tree or non-constant arm, or with no decoded output at all | a state bit is one literal per state (§6.2); a hint with nothing to encode is inert (§3) | ADR §3, §6.2 |
 | an index declared in the process or in a task, read after an unrolled loop a `break` can leave | the unrolled writes of the index sit under the guards of the break, and a conditional value is taken only by a register (ADR §6.1): the index is declared in the module, where it is the loop's register | ADR §6.1, §7.2 |
 | a target written by two schedulable processes, or by one and any other process | IEEE §9.2.2.4: *"Variables on the left-hand side of assignments within an `always_ff` procedure … shall not be written to by any other process."* The source is merely a race; the **output would not conform**, which is the stronger reason to refuse. The check sees processes, continuous assigns, generate blocks, the tasks other processes call, and — when the driver supplies the parsed modules, as verilower does — **instance output and inout ports**, scope-aware; an instantiated module missing from the map is a black box and skipped | IEEE §9.2.2.4 |
+| more than 1024 paths leaving one state, or before the first wait | each is a guarded branch of the state's arm, and the branches of one cycle that hold a jump or choose a value read later multiply (three find-first loops of 16 give 4913): the machine would be unusable long before the walk ends. A cut point between them splits the cycle | ADR §4, §7.2 |
 
 **System functions are not system tasks, and the row above must not be
 written as if they were.** `$clog2`, `$bits`, `$size`, `$left`/`$right`,

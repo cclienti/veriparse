@@ -756,8 +756,21 @@ int ImplicitFsmElaboration::walk_paths(std::size_t from, const AST::Node::Ptr &g
         }
         if(from == k_entry) {
             entry.push_back(Transition{guard, action, next, decode});
+            if(entry.size() > k_max_state_paths) {
+                LOG_ERROR_N(m_proc.process)
+                    << "more than " << k_max_state_paths << " paths before the first wait: "
+                    << "the reset branch cannot fork";
+                return 1;
+            }
         } else {
             states[from].out.push_back(Transition{guard, action, next, decode});
+            if(states[from].out.size() > k_max_state_paths) {
+                LOG_ERROR_N(states[from].cut_points.front().wait)
+                    << "more than " << k_max_state_paths << " paths leave the state at this "
+                    << "wait: the branches of one cycle that hold a jump or decide a value "
+                    << "read later multiply. A cut point between them splits the cycle";
+                return 1;
+            }
         }
         return 0;
     };
@@ -1772,6 +1785,7 @@ int ImplicitFsmElaboration::compile_process(const AST::Module::Ptr &module,
     }
     std::vector<Transition> entry;
     std::vector<Frame> frames;
+    m_proc.process = initial;
     push_frame(frames, initial->get_statement());
     if(walk_paths(k_entry, nullptr, std::make_shared<AST::Node::List>(), frames, Env{}, {},
                   machine.states, entry)) {
