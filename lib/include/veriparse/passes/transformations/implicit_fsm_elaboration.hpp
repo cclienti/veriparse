@@ -372,6 +372,9 @@ private:
     /// One process's walk and emission state.
     struct ProcessState
     {
+        /// The process being lowered.
+        AST::Node::Ptr process;
+
         /// Branches whose subtree holds a cut point — the ones that fork
         /// the path walk — and each wait's state index, both filled by
         /// collect_body.
