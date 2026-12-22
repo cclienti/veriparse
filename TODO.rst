@@ -140,14 +140,6 @@ A new capability or optimisation the standard does not require.
    capture of the 64-bit ARP appears 20 times). Synthesis gives the same netlist; the printed
    file and its reading shrink.
 
-#. 2026-12-20: [verilower][generator] Keep the chosen encoding through synthesis: print
-   ``(* fsm_encoding = "none" *)`` on the state register. Vivado infers an FSM from the lowered
-   state register and re-encodes it (one-hot or sequential), which undoes ``veriparse_encoding``:
-   on verilog-ip, uart_reg_if lowered goes from 116 LUT / 312 FF to 104 / 307 with the attribute,
-   and the 64-bit ARP with ``"output"`` from 132 LUT to 119, the hand-written figures. Other tools
-   ignore the attribute. An option should leave it out for those who want the tool's re-encoding,
-   which buys slack (+1.61 ns against +1.21 on uart_reg_if).
-
 #. 2026-12-20: [verilower] One parameterized module for several lowerings: a parameter that
    changes the states (the stream width of the verilog-ip ARP) gives one module per value today
    (``_w8`` .. ``_w64``). An option such as ``--variants DATA_WIDTH=8,16,32,64`` could print a

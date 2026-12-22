@@ -286,10 +286,10 @@ behavioural simulation is untouched and the hard constraint above is fully
 preserved — and the mechanism exists in the standard precisely to carry
 tool-specific hints. It is also not new syntax to the audience: Vivado,
 Quartus and Yosys already steer synthesis this way (`fsm_encoding`,
-`ram_style`, `async_reg`).
+`syn_encoding`, `ram_style`, `async_reg`).
 
 Every attribute this ADR defines is prefixed `veriparse_`, and
-`fsm_encoding` is exactly why: Vivado and Quartus both already define that
+`fsm_encoding` is exactly why: Vivado and Yosys both already define that
 name with their own values. An unprefixed `fsm_encoding` here would either
 be reinterpreted by them or silently pick up a value meant for them. The
 prefix is on the *hints* as well as on the §2 marker, because a convention
@@ -2007,6 +2007,38 @@ is untouched; the lowered file is clean of Verilator's `CASEINCOMPLETE`,
 which the cosimulations no longer waive. A synthesis tool that re-encodes
 the machine may drop the arm unless told to keep a safe state; that is the
 tool's attribute to set, not this pass's.
+
+**A synthesis attribute on the state register is the user's to choose**
+(2026-12-21). Vivado and Yosys recognize a machine in the lowered module and
+choose its codes again, which undoes the `veriparse_encoding` of §3 and,
+under `"output"`, puts back the decode gates that encoding is chosen to
+remove. An attribute on the register prevents it, and each tool has its own:
+`fsm_encoding = "none"` for Vivado and Yosys, `syn_encoding` for Quartus and
+Synplify, which do not take the same values for it. `--fsm-state-attribute`,
+on `verilower` and on `veriflat --fsm`, gives the attributes every state
+register of the run carries:
+
+```systemverilog
+// --fsm-state-attribute 'fsm_encoding = "none"'
+(* fsm_encoding = "none" *) logic [3:0] __fsm_state;
+```
+
+Measured with it (Vivado 2026.2, xc7z020, out of context, 5 ns, place and
+route), on two designs of verilog-ip:
+
+| Design | Encoding | No attribute | `fsm_encoding = "none"` |
+|---|---|---|---|
+| `uart_reg_if` | binary | 116 LUT, 312 FF, +1.38 ns | 104 LUT, 307 FF, +1.01 ns |
+| ARP responder, 64 bits | output | 132 LUT, 248 FF, +0.30 ns | 119 LUT, 251 FF, +0.38 ns |
+
+*None is printed by default.* Printing `fsm_encoding = "none"` on every
+register was weighed and refused: it puts the attribute of two tools in the
+file of every user, and says nothing to the others, whose machine is still
+encoded again. The pass knows no tool: it prints the list it is given (IEEE
+1800-2017 §5.12), each attribute a name, or a name and a literal. Any other
+value is refused: a name in it would be the design's. It is an option and
+not a hint of §3 for the reason `--fsm-merge` is one (§10.4): it says
+nothing about the design, and the same source goes to several tools.
 
 **Not a `typedef enum` — and the honest argument is narrower than
 "never".** The obvious emission is `typedef enum logic [3:0] {…}

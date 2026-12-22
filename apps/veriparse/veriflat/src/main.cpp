@@ -3,6 +3,7 @@
 #include "config.hpp"
 #include "tool_output.hpp"
 #include "parameters_overloading.hpp"
+#include "state_attribute.hpp"
 
 #include <veriparse/logger/logger.hpp>
 #include <veriparse/parser/preprocessor.hpp>
@@ -73,6 +74,9 @@ static int veriflat(int argc, char *argv[])
         "instance at its own parameters")(
         "fsm-merge", boost::program_options::bool_switch(&config.fsm_merge),
         "With --fsm, merge the equivalent states of each machine")(
+        "fsm-state-attribute",
+        boost::program_options::value<std::string>(&config.fsm_state_attribute),
+        "With --fsm, put an attribute on the state registers, such as fsm_encoding = \"none\"")(
         "suffix", boost::program_options::value<std::string>(&config.suffix)->default_value(""),
         "Append to the emitted module's name, so the output can sit beside "
         "its source in one testbench")("sv", boost::program_options::bool_switch(&config.sv_mode),
@@ -304,6 +308,10 @@ static int veriflat(int argc, char *argv[])
         LOG_ERROR << "--fsm-merge needs --fsm: no machine is compiled without it";
         return 1;
     }
+    if(!config.fsm_state_attribute.empty() && !config.fsm_elaboration) {
+        LOG_ERROR << "--fsm-state-attribute needs --fsm: no machine is compiled without it";
+        return 1;
+    }
 
     if(!config.fsm_elaboration) {
         for(const auto &elt : modules_map) {
@@ -335,6 +343,10 @@ static int veriflat(int argc, char *argv[])
 
     Veriparse::Passes::Transformations::FsmOptions fsm_options;
     fsm_options.merge = config.fsm_merge;
+    if(!parse_state_attribute(config.fsm_state_attribute, config.sv_mode,
+                              fsm_options.state_attributes)) {
+        return 1;
+    }
     Veriparse::Passes::Transformations::ModuleFlattener flattener(
         param_args, modules_map, config.deadcode_during_flatten, interfaces_map,
         config.fsm_elaboration, nullptr, fsm_options);

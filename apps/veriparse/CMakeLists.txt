@@ -613,6 +613,17 @@ if(NOT WIN32)
                      && grep -q -- '--fsm-merge needs --fsm' ${CMAKE_CURRENT_BINARY_DIR}/merge_flat.log")
     set_tests_properties(test_veriflat_fsm_merge_needs_fsm PROPERTIES LABELS unittest)
 
+    # The state registers carry the attributes given, two machines flattened
+    # together included, and none by default (ADR-0014 §10). A malformed
+    # list is refused.
+    add_test(NAME test_fsm_state_attribute
+             COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test/cli/state_attribute.sh
+                     $<TARGET_FILE:verilower> $<TARGET_FILE:veriflat>
+                     ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/fsm_flat/src/fsm_flat.sv
+                     ${CMAKE_CURRENT_SOURCE_DIR}/test/verilower/decode_enc/src/decode_enc.sv
+                     ${CMAKE_CURRENT_BINARY_DIR}/state_attribute)
+    set_tests_properties(test_fsm_state_attribute PROPERTIES LABELS unittest)
+
     # The §10.2 state map and its graphviz view on the ADR's own example:
     # the JSON carries the labelled names and the reset contract, the dot
     # marks the entry with a double circle — and keeps the edges bare of

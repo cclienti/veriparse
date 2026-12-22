@@ -1010,3 +1010,20 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_merge0) { TEST_CORE_MERGE_
 // States differing in a decoded output, a commit or where they lead stay
 // apart.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_merge1) { TEST_CORE_MERGE_SV; }
+// The state register under the attributes the user gives: one with a value,
+// one without (§10).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_state_attr0)
+{
+    auto value = std::make_shared<AST::StringConst>();
+    value->set_value("none");
+    auto encoding = std::make_shared<AST::Pragma>();
+    encoding->set_name("fsm_encoding");
+    encoding->set_expression(AST::to_node(value));
+    auto keep = std::make_shared<AST::Pragma>();
+    keep->set_name("keep");
+    Passes::Transformations::FsmOptions options;
+    options.state_attributes = std::make_shared<AST::Pragma::List>();
+    options.state_attributes->push_back(encoding);
+    options.state_attributes->push_back(keep);
+    TEST_CORE_SV_WITH(options);
+}

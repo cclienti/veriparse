@@ -4,6 +4,7 @@
 #include "report.hpp"
 #include "tool_output.hpp"
 #include "parameters_overloading.hpp"
+#include "state_attribute.hpp"
 
 #include <veriparse/logger/logger.hpp>
 #include <veriparse/parser/preprocessor.hpp>
@@ -87,7 +88,10 @@ static int verilower(int argc, char *argv[])
         "fsm-dot-values", boost::program_options::bool_switch(&config.fsm_dot_values),
         "Label the graphviz edges with the register updates too")(
         "fsm-merge", boost::program_options::bool_switch(&config.fsm_merge),
-        "Merge the equivalent states of each machine");
+        "Merge the equivalent states of each machine")(
+        "fsm-state-attribute",
+        boost::program_options::value<std::string>(&config.fsm_state_attribute),
+        "Put an attribute on the state registers, such as fsm_encoding = \"none\"");
 
     boost::program_options::options_description hidden("positional");
     hidden.add_options()("verilog-file",
@@ -303,6 +307,10 @@ static int verilower(int argc, char *argv[])
     Veriparse::Passes::Transformations::ImplicitFsmElaboration::FsmReport fsm_report;
     Veriparse::Passes::Transformations::FsmOptions fsm_options;
     fsm_options.merge = config.fsm_merge;
+    if(!parse_state_attribute(config.fsm_state_attribute, config.sv_mode,
+                              fsm_options.state_attributes)) {
+        return 1;
+    }
     Veriparse::Passes::Transformations::ResolveModule resolver(
         param_args, modules_map, true, true, &fsm_report, interfaces_map, fsm_options);
     if(resolver.run(module) != 0) {

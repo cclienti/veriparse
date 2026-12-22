@@ -145,6 +145,8 @@ options:
   --fsm-dot arg             Write a graphviz view of the compiled machines to FILE
   --fsm-dot-values          Label the graphviz edges with the register updates too
   --fsm-merge               Merge the equivalent states of each machine
+  --fsm-state-attribute arg Put an attribute on the state registers, such as
+                            fsm_encoding = "none"
 ```
 
 `verilower` runs the same design preamble as `veriflat` (preprocessing,
@@ -710,6 +712,15 @@ not folded — sizing is the simulator's job, IEEE §11.8.2). It requires every 
 be **one constant per state** (a fork-arrival tree or a register-valued
 expression is rejected), and the composed register may be wider than
 binary — the trade is yours by hint.
+
+A synthesis tool may recognize the machine and encode it again.
+`--fsm-state-attribute` puts on the state registers the attribute that tells
+it not to:
+
+| Tool | Attribute |
+|---|---|
+| Vivado, Yosys | `--fsm-state-attribute 'fsm_encoding = "none"'` |
+| Quartus | `--fsm-state-attribute 'syn_encoding = "user"'` (from its documentation, not tested) |
 
 ---
 

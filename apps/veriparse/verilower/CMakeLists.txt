@@ -13,7 +13,8 @@ project (verilower)
 file (GLOB source_files
   src/main.cpp
   ../common/tool_output.cpp
-  ../common/parameters_overloading.cpp)
+  ../common/parameters_overloading.cpp
+  ../common/state_attribute.cpp)
 
 
 ########################################
