@@ -13,7 +13,8 @@ namespace Logger
 /**
  * Return a string that contains the error message followed by
  * the highlighted content around the error location in the
- * given file.
+ * given file, or the message and the location alone when the
+ * file cannot be read: the source may be a text in memory.
  *
  * The location is described by (begin_line, begin_col) and
  * (end_line, end_col).

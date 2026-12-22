@@ -29,7 +29,8 @@ Veriparse::AST::ParamArg::ListPtr overload_parameters(const std::string &paramet
     if(!node.IsNull()) {
         if(node.IsMap()) {
             std::stringstream ssparams;
-            ssparams << "module params;";
+            // Names the option as the file a syntax error is in.
+            ssparams << "`line 1 \"--param-map\" 0\nmodule params;";
             for(auto param : node) {
                 if(param.second.IsScalar()) {
                     // The scalar as written: streaming the node would quote a

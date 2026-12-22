@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2013-2026 Christophe Clienti
+#include <veriparse/logger/file_report.hpp>
 #include <veriparse/logger/logger.hpp>
 
 #include <gtest/gtest.h>
@@ -71,4 +72,14 @@ TEST(MiscLogger, ClassNameWithParenthesesBeforeTheArguments)
               "Order");
     EXPECT_EQ(get_class_name("void Veriparse::Passes::Walker::run(T) [with T = int]"), "Walker");
     EXPECT_EQ(get_class_name("decltype(auto) Veriparse::Passes::Walker::get(int)"), "Walker");
+}
+
+// A source that cannot be read keeps its error and location; only the
+// excerpt is missing. A text in memory may have no name either.
+TEST(MiscLogger, FileReportWithoutFile)
+{
+    using Veriparse::Logger::file_report;
+    EXPECT_EQ(file_report("syntax error", "--param-map", 1, 1, 3, 4),
+              "in file \"--param-map\", line 1: syntax error");
+    EXPECT_EQ(file_report("syntax error", "", 2, 3, 1, 1), "line 2 to 3: syntax error");
 }
