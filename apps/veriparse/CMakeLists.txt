@@ -685,6 +685,14 @@ if(NOT WIN32)
                      && ! grep -q 'parameter int N' ${CMAKE_CURRENT_BINARY_DIR}/flat_param.v")
     set_tests_properties(test_flat_param_map PROPERTIES LABELS unittest)
 
+    # A syntax error in the map says what it is, and that it is in the map.
+    add_test(NAME test_param_map_syntax_error
+             COMMAND sh -c "! $<TARGET_FILE:veriflat> --sv -t flat_param -p '{N: 6 +}' \
+                     -o ${CMAKE_CURRENT_BINARY_DIR}/flat_param_bad.v --log ${CMAKE_CURRENT_BINARY_DIR}/flat_param_bad.log \
+                     ${CMAKE_CURRENT_SOURCE_DIR}/test/flat_param/src/flat_param.sv \
+                     && grep -q 'in file \"--param-map\", line 1: syntax error' ${CMAKE_CURRENT_BINARY_DIR}/flat_param_bad.log")
+    set_tests_properties(test_param_map_syntax_error PROPERTIES LABELS unittest)
+
     # A --sv map value is SystemVerilog too: '1 (YAML "\x271") overrides the
     # 8-bit SEED with all ones, sized to SEED before it is selected.
     add_test(NAME test_flat_param_map_unbased

@@ -21,15 +21,13 @@ std::string file_report(const std::string &err_message, const std::string &filen
     std::string s;
     std::ifstream f(filename);
 
-    if(!f) {
-        return std::string("Could not open \"") + filename + "\"";
-    }
-
     // How many lines to get before and after the error
     context = (context <= 0) ? 1 : context;
 
     // Error prologue
-    ss << "in file \"" << filename << "\", ";
+    if(!filename.empty()) {
+        ss << "in file \"" << filename << "\", ";
+    }
 
     if(begin_line == end_line) {
         ss << "line " << begin_line << ": ";
@@ -39,6 +37,11 @@ std::string file_report(const std::string &err_message, const std::string &filen
 
     std::string errmsg = Misc::StringUtils::replace_all(err_message, "\"'", "\"");
     ss << Misc::StringUtils::replace_all(errmsg, "'\"", "\"");
+
+    // Text that comes from no file has no content to show.
+    if(!f) {
+        return ss.str();
+    }
     ss << ":";
 
     // Seek to the line before the error
