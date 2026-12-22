@@ -34,6 +34,42 @@ namespace
 // otherwise route a LogicType-stored-as-DataType to render_datatype (empty).
 AST::Node::Ptr as_node(const AST::Node::Ptr &n) { return std::static_pointer_cast<AST::Node>(n); }
 
+// True when an `else` written right after @p node would be taken by a
+// conditional or an assertion at its end: an `else` goes with the closest
+// one that has none (IEEE 1800-2017 §12.4). Only the nodes that end with a
+// keyword of their own are known to be safe: any other is taken to end with
+// what it holds, so a kind of statement unknown here is enclosed.
+bool takes_next_else(const AST::Node::Ptr &node)
+{
+    if(!node) {
+        return false;
+    }
+    if(node->is_node_type(AST::NodeType::IfStatement)) {
+        const auto &other = AST::cast_to<AST::IfStatement>(node)->get_false_statement();
+        return !other || takes_next_else(other);
+    }
+    if(node->is_node_category(AST::NodeType::ImmediateAssertion)) {
+        const auto &fail = AST::cast_to<AST::ImmediateAssertion>(node)->get_fail_statement();
+        return !fail || takes_next_else(fail);
+    }
+    if(node->is_node_category(AST::NodeType::CaseStatement)) {
+        return false;
+    }
+    switch(node->get_node_type()) {
+    case AST::NodeType::Block:
+    case AST::NodeType::ParallelBlock:
+    case AST::NodeType::DoWhileStatement:
+    case AST::NodeType::GenerateStatement:
+    case AST::NodeType::Function:
+    case AST::NodeType::Task:
+        return false;
+    default:
+        break;
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    return children && std::any_of(children->begin(), children->end(), takes_next_else);
+}
+
 // The fewest significant digits that read back as the finite @p value, written
 // plain or with an exponent, whichever is shorter, plain on a tie. A large
 // whole number is written with those digits and zeros after them, which
@@ -1998,8 +2034,10 @@ std::string VerilogGenerator::render_ifstatement(const AST::IfStatement::Ptr nod
         const AST::Node::Ptr false_stmt = node->get_false_statement();
 
         std::string cond_string = StringUtils::delete_surrounding_brackets(render(cond));
-        std::string true_stmt_string = statement_or_null_to_string(true_stmt);
         std::string false_stmt_string = block_or_single_statement_to_string(false_stmt);
+        std::string true_stmt_string = false_stmt_string.empty()
+                                           ? statement_or_null_to_string(true_stmt)
+                                           : statement_before_else_to_string(true_stmt);
 
         result = "if(" + cond_string + ")" + true_stmt_string;
 
@@ -2736,15 +2774,8 @@ VerilogGenerator::immediate_assertion_to_string(const std::string &keyword,
         if(!fail_stmt) {
             result += statement_or_null_to_string(pass_stmt);
         } else {
-            // A pass statement that could take the `else` for itself is
-            // enclosed in a block, so the `else` stays with this assertion.
-            const bool takes_else =
-                pass_stmt && (pass_stmt->is_node_type(AST::NodeType::IfStatement) ||
-                              pass_stmt->is_node_category(AST::NodeType::ImmediateAssertion));
-            if(takes_else) {
-                result += " begin\n" + indent(render(pass_stmt)) + "\nend";
-            } else {
-                result += block_or_single_statement_to_string(pass_stmt);
+            if(pass_stmt) {
+                result += statement_before_else_to_string(pass_stmt);
             }
             result += "\nelse" + fail_str;
         }
@@ -2766,6 +2797,13 @@ std::string VerilogGenerator::statement_or_null_to_string(AST::Node::Ptr stmt) c
     // statement (IEEE 1800-2017 A.6.4 statement_or_null).
     const std::string result = block_or_single_statement_to_string(stmt);
     return result.empty() ? ";" : result;
+}
+
+std::string VerilogGenerator::statement_before_else_to_string(AST::Node::Ptr stmt) const
+{
+    // Enclosed in a block when it would take the `else` for itself.
+    return takes_next_else(stmt) ? " begin\n" + indent(render(stmt)) + "\nend"
+                                 : statement_or_null_to_string(stmt);
 }
 
 std::string VerilogGenerator::block_or_single_statement_to_string(AST::Node::Ptr stmt) const

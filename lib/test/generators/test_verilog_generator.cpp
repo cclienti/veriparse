@@ -333,3 +333,65 @@ TEST(VerilogGeneratorTest, sizecast_without_size)
     cast->set_expr(AST::to_node(expr));
     EXPECT_EQ("'(x)", Generators::VerilogGenerator().render(AST::to_node(cast)));
 }
+
+// An `else` goes with the closest conditional that has none: a statement
+// that ends with such a one is enclosed when an `else` follows it, and no
+// other is.
+TEST(VerilogGeneratorTest, else_stays_with_its_if)
+{
+    const auto name = [](const std::string &text) {
+        auto id = std::make_shared<AST::Identifier>();
+        id->set_name(text);
+        return AST::to_node(id);
+    };
+    const auto conditional = [&name](const std::string &cond, const AST::Node::Ptr &yes,
+                                     const AST::Node::Ptr &no) {
+        auto node = std::make_shared<AST::IfStatement>();
+        node->set_cond(name(cond));
+        node->set_true_statement(yes);
+        node->set_false_statement(no);
+        return AST::to_node(node);
+    };
+    const auto call = [](const std::string &text) {
+        auto task = std::make_shared<AST::TaskCall>();
+        task->set_name(text);
+        return AST::to_node(task);
+    };
+    const auto text_with = [&](const AST::Node::Ptr &inner) {
+        const std::string text =
+            Generators::VerilogGenerator().render(conditional("a", inner, call("other")));
+        std::string flat;
+        for(const char c : text) {
+            if(c != ' ' && c != '\n') {
+                flat += c;
+            }
+        }
+        return flat;
+    };
+    const auto open = [&] { return conditional("b", call("t"), nullptr); };
+
+    EXPECT_NE(std::string::npos, text_with(open()).find("endelse"));
+    EXPECT_NE(std::string::npos, text_with(conditional("c", call("u"), open())).find("endelse"));
+    auto loop = std::make_shared<AST::WhileStatement>();
+    loop->set_cond(name("w"));
+    loop->set_statement(open());
+    EXPECT_NE(std::string::npos, text_with(AST::to_node(loop)).find("endelse"));
+    // A process under a generate conditional.
+    auto process = std::make_shared<AST::Initial>();
+    process->set_statement(open());
+    EXPECT_NE(std::string::npos, text_with(AST::to_node(process)).find("endelse"));
+    // A node that holds a statement and is no statement the generator knows.
+    auto arm = std::make_shared<AST::Case>();
+    arm->set_statement(open());
+    EXPECT_NE(std::string::npos, text_with(AST::to_node(arm)).find("endelse"));
+    auto assertion = std::make_shared<AST::ImmediateAssert>();
+    assertion->set_cond(name("p"));
+    EXPECT_NE(std::string::npos, text_with(AST::to_node(assertion)).find("endelse"));
+
+    EXPECT_EQ(std::string::npos, text_with(call("t")).find("begin"));
+    auto closed = std::make_shared<AST::DoWhileStatement>();
+    closed->set_cond(name("w"));
+    closed->set_statement(open());
+    EXPECT_EQ(std::string::npos, text_with(AST::to_node(closed)).find("begin"));
+    EXPECT_EQ(std::string::npos, text_with(conditional("b", call("t"), call("u"))).find("begin"));
+}

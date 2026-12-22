@@ -249,6 +249,7 @@ class VerilogGenerator : public GeneratorBase<std::string>
     virtual std::string select_operand_to_string(const AST::Node::Ptr &operand) const;
     virtual std::string block_or_single_statement_to_string(AST::Node::Ptr stmt) const;
     virtual std::string statement_or_null_to_string(AST::Node::Ptr stmt) const;
+    virtual std::string statement_before_else_to_string(AST::Node::Ptr stmt) const;
     virtual std::string procedure_body_to_string(AST::Node::Ptr stmt) const;
 
     virtual std::string ports_list_to_string(const AST::Port::ListPtr ports, int length = 0) const;
