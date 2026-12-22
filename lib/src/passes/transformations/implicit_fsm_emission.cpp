@@ -11,6 +11,27 @@ namespace Transformations
 
 using namespace FsmDetail;
 
+namespace
+{
+
+/// @p item under a copy of @p attributes.
+AST::Node::Ptr with_attributes(const AST::Node::Ptr &item, const AST::Pragma::ListPtr &attributes,
+                               const std::string &fn, int ln)
+{
+    auto pragmas = std::make_shared<AST::Pragma::List>();
+    for(const auto &attribute : *attributes) {
+        pragmas->push_back(AST::cast_to<AST::Pragma>(attribute->clone()));
+    }
+    auto statements = std::make_shared<AST::Node::List>();
+    statements->push_back(item);
+    auto wrapper = std::make_shared<AST::Pragmalist>(fn, ln);
+    wrapper->set_pragmas(pragmas);
+    wrapper->set_statements(statements);
+    return AST::to_node(wrapper);
+}
+
+} // namespace
+
 void ImplicitFsmElaboration::name_states(FsmMachine &machine, const std::string &prefix)
 {
     std::map<std::string, std::size_t> stem_total, stem_seen;
@@ -564,7 +585,9 @@ ImplicitFsmElaboration::emit(const AST::Module::Ptr &module, const AST::Sens::Pt
     auto reg = std::make_shared<AST::Var>(fn, ln);
     reg->set_name(state_reg);
     reg->set_type(reg_type);
-    result->push_back(AST::to_node(reg));
+    result->push_back(m_options.state_attributes
+                          ? with_attributes(AST::to_node(reg), m_options.state_attributes, fn, ln)
+                          : AST::to_node(reg));
 
     // §6.1: the materialized temporaries — a wire per surviving value,
     // typed by the temporary's declaration so the declared width keeps

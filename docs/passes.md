@@ -560,7 +560,8 @@ explicit synthesizable FSM (ADR-0014). The user-facing reference is
 - State names derive from block labels; encodings: binary, one-hot, gray,
   output. When the encoding leaves values of the state register unused, the
   state `case` ends with a `default` arm that returns to the entry state
-  (ADR-0014 §10).
+  (ADR-0014 §10). The state register carries the attributes of
+  `FsmOptions::state_attributes` (`--fsm-state-attribute`), none by default.
 - Everything outside the supported subset is a hard error citing the
   governing rule (ADR-0014 §9): impure calls, multi-driver registers,
   zero-delay loops, multiple clocks, `fork`/`join`, `disable`, …

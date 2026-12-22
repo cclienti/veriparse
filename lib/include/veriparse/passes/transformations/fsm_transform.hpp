@@ -20,6 +20,9 @@ struct FsmOptions
 {
     /// Fold equivalent states into one (ADR-0014 §10.4).
     bool merge = false;
+    /// The attributes every state register carries, null for none
+    /// (ADR-0014 §10).
+    AST::Pragma::ListPtr state_attributes = nullptr;
 };
 
 /**

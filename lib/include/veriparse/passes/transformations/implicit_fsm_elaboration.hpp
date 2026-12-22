@@ -445,7 +445,7 @@ private:
     /// black box — skips that instance.
     const Analysis::Module::ModulesMap *m_modules = nullptr;
 
-    /// Which of the optional machine transformations run (§10.4).
+    /// What the user chooses about the emitted machines (§10, §10.4).
     FsmOptions m_options;
 };
 

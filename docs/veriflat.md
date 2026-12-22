@@ -34,6 +34,8 @@ options:
                              (ADR-0014)
   --fsm-merge                With --fsm, merge the equivalent states of each
                              machine
+  --fsm-state-attribute arg  With --fsm, put an attribute on the state
+                             registers, such as fsm_encoding = "none"
   --suffix arg               Append to the emitted module's name, so the output
                              can sit beside its source in one testbench
   --sv                       Enable SystemVerilog mode
@@ -147,8 +149,9 @@ as in `verilower` — so what the lowering emitted is vetted too. A
 marked module the top never instantiates is not compiled, and a
 warning names the run that would compile it. `--fsm-merge` folds the
 equivalent states of each machine, as in
-[`verilower`](verilower.md#merging-equivalent-states----fsm-merge); it is
-an error without `--fsm`.
+[`verilower`](verilower.md#merging-equivalent-states----fsm-merge), and
+`--fsm-state-attribute` puts a [synthesis attribute](verilower.md#encodings)
+on their state registers; both are errors without `--fsm`.
 
 Without `--fsm`, a marked design still flattens: the processes pass
 through as-is with their attributes intact — so a downstream `verilower`
