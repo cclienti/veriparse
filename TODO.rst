@@ -47,12 +47,6 @@ Gap
 
 Legal input is refused with a clear error, or left unfolded.
 
-#. 2026-12-20: [verilower] Mealy outputs (ADR-0014 §15): a decoded output that reads an input or
-   carries a register-valued expression, such as the index of a loop or a slice chosen per state
-   (``m_axi_tdata = to_lanes(reply_vec[335 - 64*j -: 64])`` in the reply loop). Today the
-   process decodes an index and a datapath outside it reads it, as in the verilog-ip ARP
-   responders. Needs its own ADR: the output then moves inside the cycle.
-
 #. 2026-12-20: [verilower] A register read before every path out of reset assigns it, with no
    init value, is an error (ADR-0014 §6). Without an init value it is not in the reset branch, so
    the source and the lowered module both read it unreset, and agree. Accept it, with a warning,
