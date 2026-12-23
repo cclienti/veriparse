@@ -403,6 +403,8 @@ tested on the back-edge:
 - A rolled `for` drives the **author's own index register** (declared at
   module level) with its declared type, honouring the init, test, and step
   expressions — so the body can read the index, e.g. `data[i]`.
+  It ends on the bound: 16 iterations need a 5-bit `i`, but logic outside
+  the process that serves the loop can read `i[3:0]` and stay smaller.
 - **Nesting**: each nesting depth owns one countdown (`__fsm_cnt`,
   `__fsm_cnt2`, …), sized for the largest count at that depth; sequential
   rolled loops at the same depth share it. Rolled and unrolled loops mix
