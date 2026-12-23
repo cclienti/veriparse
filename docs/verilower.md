@@ -500,7 +500,8 @@ The rules, each a hard error when violated:
   (a condition that selects between its values inside one state's arm,
   when paths arriving at that state assign different ones), may not read a
   register its own arriving path commits, nor a **raw input** (an input
-  can change on the arrival edge itself; register it first), nor another
+  can change on the arrival edge itself; register it first, or see
+  [Outputs that follow an input](#outputs-that-follow-an-input)), nor another
   decoded output not yet assigned. The rule is about what decides the
   output, not about the machine: a fork that only chooses the next state
   reads inputs freely, so `if (axi_tvalid) break;` beside a decoded
@@ -516,6 +517,36 @@ with `logic [7:0] y`, `y = k + k; q <= {y, y};` lowers to
 Self-advancing expression decode (`tx = data[i]` beside `i <= i + 1`)
 cannot be a comb and stays a register — see ADR-0014 §6.2 for the
 analysis. The state map lists each decoded output's per-state value.
+
+## Outputs that follow an input
+
+A decoded output says where the process is; it cannot read an input. An
+output that follows an input within the cycle (a Mealy output) — a ready
+passed through, a valid gated by the source — is written **beside the process**, in an
+`assign` or an `always_comb` that reads the decoded outputs:
+
+```systemverilog
+(* veriparse_fsm *)
+initial begin
+   n <= 2'd0;
+   forever begin
+      do begin sending = 1'b0; @(posedge clk); end while (!start);
+      do begin
+         sending = 1'b1;           // control: where the process is
+         @(posedge clk);
+         if (beat) n <= n + 2'd1;
+      end while (!(beat && n == 2'd3));
+   end
+end
+
+assign m_valid = sending && s_valid;
+assign s_ready = sending && m_ready;
+assign m_last  = sending && n == 2'd3;
+assign beat    = m_valid && m_ready;
+```
+
+The process keeps the sequence and may read these signals in its
+conditions (`beat`); the logic beside it is emitted as written.
 
 ## Tasks — reusable multi-cycle sub-sequences
 
@@ -869,8 +900,8 @@ Infeasible paths are pruned before checking: a path guarded by `send` and
 `!send` at once is not walked, so it can neither create a state nor trigger
 a false diagnostic.
 
-The deferral list — what is rejected today and what would lift it (Mealy
-outputs, `casez` guards, `fork`/`join` decomposition, …) — is
+The deferral list — what is rejected today and what would lift it
+(`casez` guards, `fork`/`join` decomposition, …) — is
 ADR-0014 §15.
 
 ---
