@@ -40,7 +40,6 @@ int check_called_functions(const AST::Module::Ptr &module, const AST::Initial::P
         }
         const auto &function = found->second;
         std::set<std::string> locals = {function->get_name()};
-        std::set<std::string> written_locals;
         const auto &args = function->get_args();
         std::set<std::string> aliases;
         if(args) {
@@ -105,31 +104,6 @@ int check_called_functions(const AST::Module::Ptr &module, const AST::Initial::P
                     << "': a side effect in expression position the (R_p, s_p) model "
                     << "would miss silently — pure functions are accepted";
                 return 1;
-            }
-            if(target != function->get_name()) {
-                written_locals.insert(target);
-            }
-        }
-        // A static-lifetime function writing a local keeps state across
-        // calls: successive evaluations differ, which breaks the walk's
-        // stable-read assumption. The return variable and the arguments
-        // are re-assigned per call and carry nothing observable.
-        if(function->get_lifetime() != AST::Function::LifetimeEnum::AUTOMATIC) {
-            for(const auto &target : written_locals) {
-                bool is_arg = false;
-                if(args) {
-                    for(const auto &arg : *args) {
-                        is_arg |= arg->get_name() == target;
-                    }
-                }
-                if(!is_arg) {
-                    LOG_ERROR_N(function)
-                        << "function '" << name << "' has static lifetime and writes "
-                        << "its local '" << target << "': the local keeps its value "
-                        << "across calls, so successive evaluations differ — declare "
-                        << "the function automatic";
-                    return 1;
-                }
             }
         }
     }
@@ -337,111 +311,6 @@ int check_static_storage(const AST::Module::Ptr &module)
 
 using namespace FsmDetail;
 
-namespace
-{
-
-// Helpers of this unit alone, moved out of the shared header.
-
-/// Registers assigned on EVERY runtime path through the statement run: a
-/// sequence unions, a branch keeps only what all its arms agree on — an
-/// `if` with no `else`, or a `case` with no `default`, guarantees nothing.
-void must_writes(const AST::Node::Ptr &node, std::set<std::string> &writes,
-                 const RangeOf &range_of);
-void must_writes_list(const AST::Node::ListPtr &stmts, std::set<std::string> &writes,
-                      const RangeOf &range_of)
-{
-    for(const auto &stmt : *stmts) {
-        must_writes(stmt, writes, range_of);
-    }
-}
-void must_writes(const AST::Node::Ptr &node, std::set<std::string> &writes, const RangeOf &range_of)
-{
-    if(!node) {
-        return;
-    }
-    switch(node->get_node_type()) {
-    case AST::NodeType::Block: {
-        const auto &stmts = AST::cast_to<AST::Block>(node)->get_statements();
-        if(stmts) {
-            for(const auto &stmt : *stmts) {
-                must_writes(stmt, writes, range_of);
-            }
-        }
-        break;
-    }
-    case AST::NodeType::NonblockingSubstitution: {
-        // A whole target defines its register. A select defines the bits it
-        // names when they are known, and nothing otherwise.
-        // A whole target carries its bits too, so that a path assigning
-        // the register whole and one assigning it by selects agree where
-        // they meet.
-        const auto &nba = AST::cast_to<AST::NonblockingSubstitution>(node);
-        if(!nba_is_select(nba)) {
-            writes.insert(nba_target(nba));
-        }
-        long high = 0, low = 0;
-        if(nba_bits(nba, range_of, high, low)) {
-            for(long bit = low; bit <= high; ++bit) {
-                writes.insert(bit_key(nba_target(nba), bit));
-            }
-        }
-        break;
-    }
-    case AST::NodeType::IfStatement: {
-        const auto &ifs = AST::cast_to<AST::IfStatement>(node);
-        if(!ifs->get_false_statement()) {
-            break;
-        }
-        std::set<std::string> true_writes, false_writes;
-        must_writes(ifs->get_true_statement(), true_writes, range_of);
-        must_writes(ifs->get_false_statement(), false_writes, range_of);
-        for(const auto &name : true_writes) {
-            if(false_writes.count(name)) {
-                writes.insert(name);
-            }
-        }
-        break;
-    }
-    case AST::NodeType::CaseStatement: {
-        const auto &caselist = AST::cast_to<AST::CaseStatement>(node)->get_caselist();
-        if(!caselist || caselist->empty()) {
-            break;
-        }
-        bool has_default = false;
-        bool first = true;
-        std::set<std::string> agreed;
-        for(const auto &arm : *caselist) {
-            const auto &conds = arm->get_cond();
-            if(!conds || conds->empty()) {
-                has_default = true;
-            }
-            std::set<std::string> arm_writes;
-            must_writes(arm->get_statement(), arm_writes, range_of);
-            if(first) {
-                agreed = arm_writes;
-                first = false;
-            } else {
-                std::set<std::string> kept;
-                for(const auto &name : agreed) {
-                    if(arm_writes.count(name)) {
-                        kept.insert(name);
-                    }
-                }
-                agreed = kept;
-            }
-        }
-        if(has_default) {
-            writes.insert(agreed.begin(), agreed.end());
-        }
-        break;
-    }
-    default:
-        break;
-    }
-}
-
-} // namespace
-
 int ImplicitFsmElaboration::check_wait(const AST::EventStatement::Ptr &event, AST::Sens::Ptr &clock)
 {
     const auto &senslist = event->get_senslist();
@@ -641,53 +510,10 @@ int ImplicitFsmElaboration::find_reset(const AST::Module::Ptr &module,
     return 0;
 }
 
-int ImplicitFsmElaboration::check_paths(const FsmMachine &machine, const AST::Node::Ptr &enable)
+int ImplicitFsmElaboration::check_init(const FsmMachine &machine)
 {
     const auto &init_stmts = machine.init;
     const auto &states = machine.states;
-
-    // The one packed range of a register declared in this module with no
-    // unpacked dimension: what lets a commit be tracked bit by bit.
-    const RangeOf range_of = [this](const std::string &name, long &msb, long &lsb) {
-        const auto &decl = find_declaration(m_proc.module, name);
-        if(!decl || !decl->get_type()) {
-            return false;
-        }
-        if(decl->get_unpacked_dims() && !decl->get_unpacked_dims()->empty()) {
-            return false;
-        }
-        const auto &dims = decl->get_type()->get_packed_dims();
-        if(!dims || dims->size() != 1 || !dims->front()->is_node_type(AST::NodeType::RangeDim)) {
-            return false;
-        }
-        const auto &range = AST::cast_to<AST::RangeDim>(dims->front());
-        mpz_class left, right;
-        if(!ExpressionEvaluation().evaluate_position(range->get_left(), left) ||
-           !ExpressionEvaluation().evaluate_position(range->get_right(), right) ||
-           left < -1000000 || left > 1000000 || right < -1000000 || right > 1000000) {
-            return false;
-        }
-        msb = left.convert_to<long>();
-        lsb = right.convert_to<long>();
-        return true;
-    };
-    // A register is defined in a set that holds its name, or every bit of
-    // its range: selects that cover it together assign it.
-    const auto defined = [&range_of](const std::set<std::string> &set, const std::string &name) {
-        if(set.count(name)) {
-            return true;
-        }
-        long msb = 0, lsb = 0;
-        if(!range_of(name, msb, lsb) || std::abs(msb - lsb) + 1 > k_max_tracked_bits) {
-            return false;
-        }
-        for(long bit = std::min(msb, lsb); bit <= std::max(msb, lsb); ++bit) {
-            if(!set.count(bit_key(name, bit))) {
-                return false;
-            }
-        }
-        return true;
-    };
 
     // Registers of the process: every nonblocking target anywhere in it,
     // the branches an action keeps verbatim included.
@@ -703,73 +529,6 @@ int ImplicitFsmElaboration::check_paths(const FsmMachine &machine, const AST::No
         }
     }
 
-    // At most one commit per register on any runtime path through an action
-    // (§6) — a branch counts its worst arm, a sequence adds. The error is
-    // anchored at the last '<=' to the offending register, the one whose
-    // predecessor never takes effect.
-    // A select commits the bits it names: selects of one register that
-    // share no bit are one commit of each bit. When the bits are not known
-    // (a variable index, an element of an array), the select must be the
-    // only commit to its register on the path.
-    auto commits_ok = [&range_of](const AST::Node::ListPtr &stmts) -> int {
-        std::map<std::string, int> counts;
-        max_commits_list(stmts, counts, range_of);
-        std::map<std::string, std::set<std::string>> kinds;
-        std::string twice, unknown;
-        for(const auto &elt : counts) {
-            if(elt.second == 0) {
-                continue;
-            }
-            const std::string &reg = key_register(elt.first);
-            const bool is_bit = elt.first != reg && elt.first != unknown_bits_key(reg);
-            kinds[reg].insert(is_bit ? "bits" : elt.first);
-            if(elt.second > 1 && twice.empty()) {
-                twice = reg;
-            }
-        }
-        for(const auto &elt : kinds) {
-            if(elt.second.size() > 1 && unknown.empty()) {
-                unknown = elt.first;
-            }
-        }
-        const std::string &offender = twice.empty() ? unknown : twice;
-        if(offender.empty()) {
-            return 0;
-        }
-        AST::Node::Ptr anchor = stmts->front();
-        std::function<void(const AST::Node::Ptr &)> find = [&](const AST::Node::Ptr &node) {
-            if(!node) {
-                return;
-            }
-            if(node->is_node_type(AST::NodeType::NonblockingSubstitution)) {
-                if(nba_target(AST::cast_to<AST::NonblockingSubstitution>(node)) == offender) {
-                    anchor = node;
-                }
-                return;
-            }
-            const auto &children = node->get_children();
-            for(const auto &child : *children) {
-                find(child);
-            }
-        };
-        for(const auto &stmt : *stmts) {
-            find(stmt);
-        }
-        if(!twice.empty()) {
-            LOG_ERROR_N(anchor) << "register '" << offender << "' committed twice on one path: "
-                                << "the first '<=' never takes effect";
-        } else {
-            LOG_ERROR_N(anchor)
-                << "register '" << offender << "' takes a '<=' to a select whose bits are "
-                << "not constant beside another '<=' in the same segment: the two cannot "
-                << "be shown to write different bits";
-        }
-        return 1;
-    };
-    if(!init_stmts->empty() && commits_ok(init_stmts)) {
-        return 1;
-    }
-
     // §5.1: the reset branch loads reset values once. Emitted under
     // `if (!rst)` a preamble branch would be re-evaluated on every reset
     // cycle — the source initial evaluates it exactly once — and an arm
@@ -780,6 +539,14 @@ int ImplicitFsmElaboration::check_paths(const FsmMachine &machine, const AST::No
             LOG_ERROR_N(stmt) << "a branch in the preamble: the reset branch loads reset "
                               << "values once, while emitted into the reset arm it would be "
                               << "re-evaluated on every reset cycle";
+            return 1;
+        }
+        // A system task or an assertion runs once in the source: under the
+        // reset it would run again at each cycle.
+        if(is_system_task(stmt) || stmt->is_node_category(AST::NodeType::ImmediateAssertion)) {
+            LOG_ERROR_N(stmt) << "a system task or an assertion before the first wait: the "
+                              << "reset branch would run it on every reset cycle — move it "
+                              << "after the first wait";
             return 1;
         }
     }
@@ -800,137 +567,14 @@ int ImplicitFsmElaboration::check_paths(const FsmMachine &machine, const AST::No
         }
     }
 
-    // Must-defined registers at each state's entry: what the init segment
-    // wrote, then the intersection over every incoming path — a register a
-    // branch arm skips is not defined past the merge. Transitions only go
-    // forward in source order (no loops yet), so one pass in state order
-    // sees every predecessor first.
-    std::set<std::string> init_defined;
-    must_writes_list(init_stmts, init_defined, range_of);
-
-    // The enable is read at every state's entry, the first out of reset
-    // included, so a process register it reads must come up with a value
-    // the init segment supplies (§5.1, §5.3, §6).
-    if(enable) {
-        std::set<std::string> reads;
-        read_keys(enable, range_of, reads);
-        for(const auto &key : reads) {
-            const std::string &read = key_register(key);
-            const bool ok = key == read ? defined(init_defined, read)
-                                        : init_defined.count(read) || init_defined.count(key);
-            if(process_regs.count(read) && !ok) {
-                LOG_ERROR_N(enable)
-                    << "the `iff` enable reads register '" << read << "' which no path "
-                    << "out of reset assigns: the enable gates every state including "
-                    << "the first, and the init segment gives it no value";
-                return 1;
-            }
-        }
-    }
-
-    // Back-edges (§7.3) make the state graph cyclic, so the must-defined
-    // sets iterate to a fixpoint: they only ever shrink once seeded, so
-    // the iteration terminates. A transition's write set never changes:
-    // computed once, the fixpoint is pure set arithmetic.
-    std::vector<std::vector<std::set<std::string>>> writes_of(states.size());
-    for(std::size_t s = 0; s < states.size(); ++s) {
-        for(const auto &transition : states[s].out) {
-            writes_of[s].emplace_back();
-            must_writes_list(transition.action, writes_of[s].back(), range_of);
-        }
-    }
-    std::vector<std::set<std::string>> defined_in(states.size());
-    std::vector<bool> reached(states.size(), false);
-    defined_in[machine.entry] = init_defined;
-    reached[machine.entry] = true;
-    bool changed = true;
-    while(changed) {
-        changed = false;
-        for(std::size_t s = 0; s < states.size(); ++s) {
-            if(!reached[s]) {
-                continue;
-            }
-            for(std::size_t t = 0; t < states[s].out.size(); ++t) {
-                const auto &transition = states[s].out[t];
-                std::set<std::string> defined_out = defined_in[s];
-                defined_out.insert(writes_of[s][t].begin(), writes_of[s][t].end());
-                if(!reached[transition.next]) {
-                    defined_in[transition.next] = defined_out;
-                    reached[transition.next] = true;
-                    changed = true;
-                    continue;
-                }
-                std::set<std::string> kept;
-                for(const auto &name : defined_in[transition.next]) {
-                    if(defined_out.count(name)) {
-                        kept.insert(name);
-                    }
-                }
-                if(kept.size() != defined_in[transition.next].size()) {
-                    defined_in[transition.next] = kept;
-                    changed = true;
-                }
-            }
-        }
-    }
-
-    for(std::size_t s = 0; s < states.size(); ++s) {
-        if(!reached[s]) {
-            continue;
-        }
-        for(const auto &transition : states[s].out) {
-            if(!transition.action->empty() && commits_ok(transition.action)) {
-                return 1;
-            }
-
-            // Reads resolve against the entry store (§6.1): the action's own
-            // writes commit at the next edge and define nothing here. The
-            // guard is a read too — the fork asks the question at entry.
-            // Each error is anchored at the statement or guard that reads.
-            auto check_reads = [&](const std::set<std::string> &reads,
-                                   const AST::Node::Ptr &anchor) -> int {
-                for(const auto &key : reads) {
-                    // A whole read needs the register defined; a read of
-                    // known bits needs those bits.
-                    const std::string &read = key_register(key);
-                    const bool ok = key == read
-                                        ? defined(defined_in[s], read)
-                                        : defined_in[s].count(read) || defined_in[s].count(key);
-                    if(process_regs.count(read) && !ok) {
-                        LOG_ERROR_N(anchor)
-                            << "register '" << read << "' is read before every path "
-                            << "out of reset assigns it, and the init segment gives "
-                            << "it no value";
-                        return 1;
-                    }
-                }
-                return 0;
-            };
-            if(transition.guard) {
-                std::set<std::string> reads;
-                read_keys(transition.guard, range_of, reads);
-                if(check_reads(reads, transition.guard)) {
-                    return 1;
-                }
-            }
-            for(const auto &stmt : *transition.action) {
-                std::set<std::string> reads;
-                read_keys(stmt, range_of, reads);
-                if(check_reads(reads, stmt)) {
-                    return 1;
-                }
-            }
-        }
-    }
     return 0;
 }
 
 /// Every name driven outside @p pragmalist: other processes and continuous
 /// assigns — their block-locals subtracted, their called tasks' writes
 /// included — and instance output/inout connections when the instantiated
-/// definition is in @p modules (a black box is skipped). One walk shared by
-/// the §9.2.2.4 conflict check and the §6.2 stability scan, so neither is
-/// ever the weaker of the two.
+/// definition is in @p modules (a black box is skipped): what the §6.2
+/// stability scan takes for an input.
 void collect_foreign_drivers(const AST::Module::Ptr &module, const AST::Pragmalist::Ptr &pragmalist,
                              const Analysis::Module::ModulesMap *modules,
                              std::set<std::string> &others)

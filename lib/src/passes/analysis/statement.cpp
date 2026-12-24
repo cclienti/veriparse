@@ -240,6 +240,18 @@ void Statement::collect_reads(const AST::Node::Ptr &node, std::set<std::string> 
     case AST::NodeType::SingleStatement:
         collect_reads(AST::cast_to<AST::SingleStatement>(node)->get_statement(), reads);
         break;
+    case AST::NodeType::SystemCall:
+        collect_identifier_names(node, reads);
+        break;
+    case AST::NodeType::ImmediateAssert:
+    case AST::NodeType::ImmediateAssume:
+    case AST::NodeType::ImmediateCover: {
+        const auto &assertion = AST::cast_to<AST::ImmediateAssertion>(node);
+        collect_identifier_names(assertion->get_cond(), reads);
+        collect_reads(assertion->get_pass_statement(), reads);
+        collect_reads(assertion->get_fail_statement(), reads);
+        break;
+    }
     case AST::NodeType::Pragmalist: {
         // An attributed statement reads what the statement reads.
         const auto &stmts = AST::cast_to<AST::Pragmalist>(node)->get_statements();

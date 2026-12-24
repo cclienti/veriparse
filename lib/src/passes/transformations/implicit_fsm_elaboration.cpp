@@ -610,9 +610,37 @@ int ImplicitFsmElaboration::collect_body(const AST::Node::Ptr &node,
         return 1;
 
     case AST::NodeType::SystemCall:
-        LOG_ERROR_N(node) << "system task in a marked process: no hardware "
-                          << "meaning — the mark landed on testbench code?";
+        // §6.5: copied into the state that runs it. The arguments are read
+        // once, where the call stands: any system function may be there.
+        if(is_system_task(node)) {
+            return 0;
+        }
+        LOG_ERROR_N(node) << "system task '$" << AST::cast_to<AST::SystemCall>(node)->get_syscall()
+                          << "' in a marked process: only the tasks that print or end the "
+                          << "simulation are copied, one that writes a signal or reads its "
+                          << "arguments later is not";
         return 1;
+
+    case AST::NodeType::ImmediateAssert:
+    case AST::NodeType::ImmediateAssume:
+    case AST::NodeType::ImmediateCover: {
+        // §6.5: copied whole into the state that runs it, so its actions
+        // hold what a branch kept verbatim may hold.
+        if(contains_event_statement(node) || contains_jump(node) || contains_outer_blocking(node) ||
+           contains_induced(node)) {
+            LOG_ERROR_N(node) << "an assertion whose action holds a wait, a jump, a '=' or a "
+                              << "task with arguments: not handled by the lowering — write "
+                              << "the action in an 'if' beside the assertion";
+            return 1;
+        }
+        const auto &assertion = AST::cast_to<AST::ImmediateAssertion>(node);
+        TempScope action_scope = scope;
+        action_scope.writable.clear();
+        action_scope.verbatim = true;
+        return collect_body(assertion->get_pass_statement(), waits, clock, has_wait,
+                            action_scope) ||
+               collect_body(assertion->get_fail_statement(), waits, clock, has_wait, action_scope);
+    }
 
     case AST::NodeType::WaitStatement:
         LOG_ERROR_N(node) << "level-sensitive wait in a marked process: not an "
@@ -837,7 +865,15 @@ int ImplicitFsmElaboration::walk_paths(std::size_t from, const AST::Node::Ptr &g
 
         case AST::NodeType::SingleStatement:
             // Validated delay-free by the collector; the wrapper is
-            // transparent.
+            // transparent, but around a system task, whose `;` it holds.
+            if(is_system_task(stmt)) {
+                const auto &placed = clone_subst(stmt, env);
+                if(check_temp_reads(placed, env)) {
+                    return 1;
+                }
+                action->push_back(placed);
+                break;
+            }
             push_frame(frames, AST::cast_to<AST::SingleStatement>(stmt)->get_statement());
             break;
 
@@ -919,8 +955,7 @@ int ImplicitFsmElaboration::walk_paths(std::size_t from, const AST::Node::Ptr &g
                     nba_target(AST::cast_to<AST::NonblockingSubstitution>(placed));
                 for(auto it = action->begin(); it != action->end();) {
                     // A select supersedes nothing: it leaves the other bits
-                    // of the capture standing, and the two commits meet the
-                    // one-commit-per-path check.
+                    // of the capture standing.
                     const bool induced =
                         !nba_is_select(AST::cast_to<AST::NonblockingSubstitution>(placed)) &&
                         m_proc.induced.count(it->get()) &&
@@ -1076,6 +1111,17 @@ int ImplicitFsmElaboration::walk_paths(std::size_t from, const AST::Node::Ptr &g
                 }
             }
             return 0;
+        }
+
+        case AST::NodeType::ImmediateAssert:
+        case AST::NodeType::ImmediateAssume:
+        case AST::NodeType::ImmediateCover: {
+            const auto &placed = clone_subst(stmt, env);
+            if(check_temp_reads(placed, env)) {
+                return 1;
+            }
+            action->push_back(placed);
+            break;
         }
 
         case AST::NodeType::WhileStatement:
@@ -1260,6 +1306,9 @@ int ImplicitFsmElaboration::check_temp_reads(const AST::Node::Ptr &node, const E
     case AST::NodeType::CaseStatement:
     case AST::NodeType::CasexStatement:
     case AST::NodeType::CasezStatement:
+    case AST::NodeType::ImmediateAssert:
+    case AST::NodeType::ImmediateAssume:
+    case AST::NodeType::ImmediateCover:
         // Statement position: assignment targets are writes, not reads.
         collect_reads(node, reads);
         break;
@@ -1741,30 +1790,6 @@ int ImplicitFsmElaboration::compile_process(const AST::Module::Ptr &module,
         }
     }
 
-    // §9 / IEEE §9.2.2.4: no other process or continuous assign may write a
-    // register this machine drives — the source is merely a race, but the
-    // emitted always_ff would not conform, the stronger reason to refuse.
-    {
-        std::set<std::string> mine;
-        collect_driven(initial->get_statement(), mine);
-        // §6 temporaries dissolve into values: they are not registers of
-        // this process, and a same-named variable elsewhere is unrelated.
-        for(const auto &elt : m_proc.temps) {
-            mine.erase(elt.first);
-        }
-        std::set<std::string> others;
-        collect_foreign_drivers(module, pragmalist, m_modules, others);
-        for(const auto &name : mine) {
-            if(others.count(name)) {
-                LOG_ERROR_N(initial)
-                    << "register '" << name << "' is also written by another process "
-                    << "or a continuous assign: the emitted always_ff would not "
-                    << "conform (IEEE 1800-2017 §9.2.2.4)";
-                return 1;
-            }
-        }
-    }
-
     AST::Node::Ptr enable;
     if(check_enable(waits, enable)) {
         return 1;
@@ -1829,7 +1854,7 @@ int ImplicitFsmElaboration::compile_process(const AST::Module::Ptr &module,
     }
     name_states(machine, prefix);
 
-    if(check_paths(machine, enable)) {
+    if(check_init(machine)) {
         return 1;
     }
 

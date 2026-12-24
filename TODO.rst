@@ -47,13 +47,6 @@ Gap
 
 Legal input is refused with a clear error, or left unfolded.
 
-#. 2026-12-20: [verilower] A register read before every path out of reset assigns it, with no
-   init value, is an error (ADR-0014 §6). Without an init value it is not in the reset branch, so
-   the source and the lowered module both read it unreset, and agree. Accept it, with a warning,
-   when the author leaves the init out; the verilog-ip ARP sources give ``sha_q``, ``spa_q`` and
-   ``my_ip_q`` a reset the hand-written designs do not have only to pass the check, on reads a
-   frame check or an unused function argument makes dead. Amends ADR-0014 §6: to decide.
-
 #. 2026-12-19: [parser][types] Accept any data type in a parameter declaration. IEEE 1800-2017 A.2.1.1
    gives ``parameter data_type_or_implicit list_of_param_assignments``, and the same for
    ``localparam``; the grammar has a fixed list of keywords instead (``integer``, ``real``,

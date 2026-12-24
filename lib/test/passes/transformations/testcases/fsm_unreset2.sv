@@ -1,4 +1,4 @@
-module fsm_enable_err2 (input logic clk, input logic rst_n,
+module fsm_unreset2 (input logic clk, input logic rst_n,
                         output logic done, output logic [7:0] acc);
    logic go_r;
 

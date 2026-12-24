@@ -126,7 +126,7 @@ int ImplicitFsmElaboration::build_decode(FsmMachine &machine, const std::vector<
         }
     }
     // Everything driven outside this process — instance outputs and
-    // generate regions included — by the same walk §9.2.2.4 trusts.
+    // generate regions included.
     std::set<std::string> foreign;
     collect_foreign_drivers(m_proc.module, m_proc.pragmalist, m_modules, foreign);
     // A member of an interface port is driven across that boundary unless

@@ -1,15 +1,18 @@
 module fsm_systask_err0 (
     input logic clk,
     input logic rst_n,
-    output logic q
+    input logic [3:0] d,
+    output logic [3:0] q
 );
+
+    logic [3:0] mem [4];
 
     (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
-        q <= 1'b0;
+        q <= '0;
         @(posedge clk);
-        $display("hello");
-        q <= 1'b1;
+        $readmemh("mem.hex", mem);
+        q <= mem[d[1:0]];
         @(posedge clk);
     end
 
