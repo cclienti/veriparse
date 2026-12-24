@@ -195,6 +195,13 @@ static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
 // state a one-shot parks in; the preamble is the reset branch with the state
 // register going to the first state (ADR-0014 §2, §4, §5.1).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_straight0) { TEST_CORE_SV; }
+// The output argument of a static task is one register for all its calls:
+// a copy-out reads what the previous call left (ADR-0014 §7.4).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_output0) { TEST_CORE_SV; }
+// Two processes never share that register: a static task has one for each
+// process, an automatic task one for each call (ADR-0014 §7.4).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_output1) { TEST_CORE_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_output2) { TEST_CORE_SV; }
 // Two commits to one register on one path: the first never takes effect
 // (ADR-0014 §6).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_straight_err0) { TEST_ERROR_SV; }

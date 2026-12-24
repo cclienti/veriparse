@@ -38,9 +38,8 @@ std::string upper_of(const std::string &text)
 }
 
 /// Names assigned — with either flavor — on EVERY runtime path through
-/// the statement: must_writes' discipline over both substitution kinds,
-/// which is what an output formal's copy-out demands (the §6 register
-/// analysis keeps its nonblocking-only view).
+/// the statement: a sequence unions, a branch keeps only what all its arms
+/// agree on. An output formal's copy-out demands it.
 void all_paths_writes(const AST::Node::Ptr &node, std::set<std::string> &writes)
 {
     if(!node) {
@@ -410,6 +409,9 @@ int FsmTaskInliner::inline_module(const AST::Module::Ptr &module)
             continue; // the elaborator diagnoses a mark on anything else
         }
         m_pragmalist = pair.first;
+        // A register that stands for static storage belongs to one
+        // process: two processes cannot drive the same one.
+        m_static_hoist.clear();
         if(inline_process(AST::cast_to<AST::Initial>(pair.second))) {
             return 1;
         }
@@ -640,7 +642,20 @@ int FsmTaskInliner::lower_copyout_formal(FormalContext &ctx)
         if(refuse_real_capture(ctx)) {
             return 1;
         }
-        hoist_declaration(ctx.rname, AST::to_node(ctx.formal->get_type()), fn, ln);
+        // The calls of a static task in one process share its output
+        // argument; a call of an automatic task has its own.
+        const auto lifetime = m_tasks.at(ctx.task_name)->get_lifetime();
+        const bool is_static =
+            lifetime == AST::Task::LifetimeEnum::NONE
+                ? m_module->get_lifetime() != AST::Module::LifetimeEnum::AUTOMATIC
+                : lifetime == AST::Task::LifetimeEnum::STATIC;
+        std::string own;
+        std::string &shared = is_static ? m_static_hoist[{ctx.task_name, ctx.fname}] : own;
+        if(is_inout || shared.empty()) {
+            hoist_declaration(ctx.rname, AST::to_node(ctx.formal->get_type()), fn, ln);
+            shared = ctx.rname;
+        }
+        ctx.rname = shared;
         if(is_inout) {
             ctx.head->push_back(
                 make_induced_marker(make_nba(ctx.rname, ctx.actual, fn, ln), true, fn, ln));
