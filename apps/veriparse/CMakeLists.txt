@@ -527,6 +527,14 @@ if(NOT WIN32)
     # selects alone.
     add_verilower_sv_cosim(NAME part_line VERILATOR_ARGS -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC)
 
+    # Two commits to one register in one cycle (ADR-0014 §6): the last one
+    # takes effect, two calls of a task that follow one another included.
+    add_verilower_sv_cosim(NAME commit_line)
+
+    # The statements copied as written (ADR-0014 §6.5, §9): system tasks,
+    # assertions, a static function, other drivers on other bits.
+    add_verilower_sv_cosim(NAME verbatim_line)
+
     # A decoded output read in the segment that assigns it (ADR-0014 §6.1,
     # §6.2): the readers take the value at the output's declared width and
     # sign, a sum that carries and a narrower signed value included.

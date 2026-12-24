@@ -271,8 +271,7 @@ private:
     /// prior induced commit to the same register (§7.2): blocking
     /// last-wins — the abandoned value was the pass's own, a dead
     /// decrement past a break or a superseded init, and its reads were
-    /// carried by the environment. Author commits are never touched and §6
-    /// still flags them.
+    /// carried by the environment. Author commits are never touched.
     AST::Node::Ptr as_held_by(const std::string &target, const AST::Node::Ptr &value);
     /// The names declared real in the module and its functions, and the
     /// functions a constant value may call, gathered once per process.
@@ -306,12 +305,10 @@ private:
     int find_reset(const AST::Module::Ptr &module, const AST::Pragmalist::Ptr &pragmalist,
                    AST::Identifier::Ptr &reset_id, bool &active_low);
 
-    /// §6 over the path cover: at most one commit per register on any
-    /// runtime path through an action, and no register read before every
-    /// path out of reset has written it — the enable included, since it is
-    /// read at every state's entry (§5.3). Must-defined sets propagate over
-    /// the acyclic state graph in source order.
-    int check_paths(const FsmMachine &machine, const AST::Node::Ptr &enable);
+    /// §5.1: what the init segment may not hold, the reset branch running it
+    /// at every reset cycle: a branch, a read of a register of the process,
+    /// a system task, an assertion.
+    int check_init(const FsmMachine &machine);
 
     AST::Node::ListPtr emit(const AST::Module::Ptr &module, const AST::Sens::Ptr &clock,
                             const AST::Node::Ptr &enable, const AST::Identifier::Ptr &reset,
@@ -387,7 +384,7 @@ private:
         /// The induced-register commits this pass created (§7.2): when a
         /// later induced commit to the same register lands in the same
         /// action — sequential rolled fors sharing one index — the earlier
-        /// one coalesces away, blocking-style, instead of tripping §6.
+        /// one coalesces away, blocking-style.
         /// Author commits never do.
         std::set<const AST::Node *> induced;
 
@@ -440,8 +437,8 @@ private:
     FsmReport *m_report = nullptr;
 
     /// The parsed modules, when the driver has them: how an instance's
-    /// output-port connections become visible to the §9.2.2.4 multi-driver
-    /// check. Null — or an instantiated module missing from the map, a
+    /// output-port connections become visible to the §6.2 stability check.
+    /// Null — or an instantiated module missing from the map, a
     /// black box — skips that instance.
     const Analysis::Module::ModulesMap *m_modules = nullptr;
 

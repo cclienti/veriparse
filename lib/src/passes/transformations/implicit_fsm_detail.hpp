@@ -310,26 +310,13 @@ inline std::string nba_target(const AST::NonblockingSubstitution::Ptr &nba)
     return base ? Analysis::Statement::identifier_key(base) : "";
 }
 
-/// The packed range of a register a commit can be tracked bit by bit in:
-/// false when the name has none this pass can read (an unpacked array, a
-/// member of an interface port, several packed dimensions).
-using RangeOf = std::function<bool(const std::string &name, long &msb, long &lsb)>;
-
-/// The widest register tracked bit by bit; a wider one is tracked whole.
-constexpr long k_max_tracked_bits = 4096;
-
 /// The most paths walked out of one state: each is a guarded branch of the
 /// state's arm, and independent branches in one cycle multiply them.
 constexpr std::size_t k_max_state_paths = 1024;
 
-/// What parts the register from the rest of a key: a character no
-/// identifier key holds, a hierarchical name with its indexes included.
+/// What marks a key of the environment that names no storage: a character
+/// no identifier key holds, a hierarchical name with its indexes included.
 constexpr char k_key_separator = '\x01';
-
-inline std::string bit_key(const std::string &name, long bit)
-{
-    return name + k_key_separator + std::to_string(bit);
-}
 
 /// Where a segment's environment keeps the value of a decoded output as
 /// written, beside the converted one its readers take under the output's
@@ -337,191 +324,6 @@ inline std::string bit_key(const std::string &name, long bit)
 inline std::string decode_value_key(const std::string &name)
 {
     return std::string(1, k_key_separator) + name;
-}
-
-/// The key of a select whose bits are not known.
-inline std::string unknown_bits_key(const std::string &name)
-{
-    return name + k_key_separator + "?";
-}
-
-/// The register a commit key belongs to.
-inline std::string key_register(const std::string &key)
-{
-    return key.substr(0, key.find(k_key_separator));
-}
-
-/// The bits a select expression names, when it is a bit, part or indexed
-/// part select of a signal with constant bounds inside the signal's range.
-inline bool select_bits(const AST::Node::Ptr &var, const RangeOf &range_of, std::string &name,
-                        long &high, long &low)
-{
-    AST::Node::Ptr base;
-    mpz_class first, second;
-    if(var->is_node_type(AST::NodeType::Pointer)) {
-        const auto &sel = AST::cast_to<AST::Pointer>(var);
-        base = sel->get_var();
-        if(!ExpressionEvaluation().evaluate_position(sel->get_ptr(), first)) {
-            return false;
-        }
-        second = first;
-    } else if(var->is_node_type(AST::NodeType::Partselect)) {
-        const auto &sel = AST::cast_to<AST::Partselect>(var);
-        base = sel->get_var();
-        if(!ExpressionEvaluation().evaluate_position(sel->get_msb(), first) ||
-           !ExpressionEvaluation().evaluate_position(sel->get_lsb(), second)) {
-            return false;
-        }
-    } else if(var->is_node_type(AST::NodeType::PartselectPlusIndexed) ||
-              var->is_node_type(AST::NodeType::PartselectMinusIndexed)) {
-        // [base +: width] names base to base + width - 1, [base -: width]
-        // base - width + 1 to base, whichever way the range is declared
-        // (IEEE 1800-2017 §11.5.1).
-        const auto &sel = AST::cast_to<AST::PartselectIndexed>(var);
-        base = sel->get_var();
-        mpz_class width;
-        if(!ExpressionEvaluation().evaluate_position(sel->get_index(), first) ||
-           !ExpressionEvaluation().evaluate_position(sel->get_size(), width) || width < 1) {
-            return false;
-        }
-        if(var->is_node_type(AST::NodeType::PartselectPlusIndexed)) {
-            second = first + width - 1;
-        } else {
-            second = first - width + 1;
-        }
-    } else {
-        return false;
-    }
-    if(!base || !base->is_node_type(AST::NodeType::Identifier)) {
-        return false;
-    }
-    name = Analysis::Statement::identifier_key(AST::cast_to<AST::Identifier>(base));
-    long msb = 0, lsb = 0;
-    if(name.empty() || !range_of || !range_of(name, msb, lsb)) {
-        return false;
-    }
-    const long top = std::max(msb, lsb), bottom = std::min(msb, lsb);
-    const mpz_class sel_top = first >= second ? first : second;
-    const mpz_class sel_bottom = first >= second ? second : first;
-    if(top - bottom + 1 > k_max_tracked_bits || sel_bottom < bottom || sel_top > top) {
-        return false;
-    }
-    high = sel_top.convert_to<long>();
-    low = sel_bottom.convert_to<long>();
-    return true;
-}
-
-/// The bits a nonblocking assignment commits, when they are known: every
-/// bit of the declared range for a whole target, the selected ones for a
-/// select with constant bounds inside that range. False for anything
-/// else: a variable index, an element of an array, a register whose range
-/// is not readable.
-inline bool nba_bits(const AST::NonblockingSubstitution::Ptr &nba, const RangeOf &range_of,
-                     long &high, long &low)
-{
-    const std::string &name = nba_target(nba);
-    long msb = 0, lsb = 0;
-    if(name.empty() || !range_of || !range_of(name, msb, lsb)) {
-        return false;
-    }
-    const long top = std::max(msb, lsb), bottom = std::min(msb, lsb);
-    if(top - bottom + 1 > k_max_tracked_bits) {
-        return false;
-    }
-    const auto &var = nba->get_left()->get_var();
-    if(var->is_node_type(AST::NodeType::Identifier)) {
-        high = top;
-        low = bottom;
-        return true;
-    }
-    std::string selected;
-    return select_bits(var, range_of, selected, high, low);
-}
-
-/// What a statement or an expression reads, for the read-before-assigned
-/// rule: the name of each signal read whole, and one key per bit for a
-/// select whose bits are known. The signal a nonblocking target selects
-/// from is not read; its index expressions are.
-inline void read_keys(const AST::Node::Ptr &node, const RangeOf &range_of,
-                      std::set<std::string> &keys)
-{
-    if(!node) {
-        return;
-    }
-    if(node->is_node_type(AST::NodeType::NonblockingSubstitution)) {
-        const auto &nba = AST::cast_to<AST::NonblockingSubstitution>(node);
-        read_keys(AST::to_node(nba->get_right()), range_of, keys);
-        AST::Node::Ptr target = nba->get_left() ? nba->get_left()->get_var() : nullptr;
-        while(target) {
-            switch(target->get_node_type()) {
-            case AST::NodeType::Pointer: {
-                const auto &sel = AST::cast_to<AST::Pointer>(target);
-                read_keys(sel->get_ptr(), range_of, keys);
-                target = sel->get_var();
-                break;
-            }
-            case AST::NodeType::Partselect: {
-                const auto &sel = AST::cast_to<AST::Partselect>(target);
-                read_keys(sel->get_msb(), range_of, keys);
-                read_keys(sel->get_lsb(), range_of, keys);
-                target = sel->get_var();
-                break;
-            }
-            case AST::NodeType::PartselectIndexed:
-            case AST::NodeType::PartselectPlusIndexed:
-            case AST::NodeType::PartselectMinusIndexed: {
-                const auto &sel = AST::cast_to<AST::PartselectIndexed>(target);
-                read_keys(sel->get_index(), range_of, keys);
-                read_keys(sel->get_size(), range_of, keys);
-                target = sel->get_var();
-                break;
-            }
-            default:
-                target = nullptr;
-                break;
-            }
-        }
-        return;
-    }
-    if(node->is_node_type(AST::NodeType::Identifier)) {
-        const std::string &key =
-            Analysis::Statement::identifier_key(AST::cast_to<AST::Identifier>(node));
-        if(!key.empty()) {
-            keys.insert(key);
-        }
-        return;
-    }
-    std::string name;
-    long high = 0, low = 0;
-    if(select_bits(node, range_of, name, high, low)) {
-        for(long bit = low; bit <= high; ++bit) {
-            keys.insert(bit_key(name, bit));
-        }
-        return;
-    }
-    const auto &children = node->get_children();
-    for(const auto &child : *children) {
-        read_keys(child, range_of, keys);
-    }
-}
-
-/// The keys a commit counts under for the one-commit-per-path rule: one
-/// per bit when the bits are known, the register name for a whole target
-/// whose range is not, and unknown_bits_key for a select whose bits are
-/// not.
-inline std::vector<std::string> commit_keys(const AST::NonblockingSubstitution::Ptr &nba,
-                                            const RangeOf &range_of)
-{
-    const std::string &name = nba_target(nba);
-    long high = 0, low = 0;
-    if(nba_bits(nba, range_of, high, low)) {
-        std::vector<std::string> keys;
-        for(long bit = low; bit <= high; ++bit) {
-            keys.push_back(bit_key(name, bit));
-        }
-        return keys;
-    }
-    return {nba_is_select(nba) ? unknown_bits_key(name) : name};
 }
 
 /// Width and sign of the variable a name stands for, when they are known.
@@ -981,8 +783,8 @@ inline void flatten_land(const AST::Node::Ptr &node, std::vector<AST::Node::Ptr>
     conjuncts.push_back(node);
 }
 
-/// §9 on system functions: outside the constant/query subset every
-/// synthesis flow accepts, a call has no stable value — and the walk
+/// §9 on system functions: outside the constant/query subset a call has
+/// no stable value — and the walk
 /// forks on conditions, reuses them across guards and prunes their
 /// contradictions, all assuming an expression reads stably within its
 /// zero-time segment. $random breaks every one of those moves, so it is
@@ -994,7 +796,7 @@ inline int check_impure_calls(const AST::Node::Ptr &expr)
     }
     if(expr->is_node_type(AST::NodeType::SystemCall)) {
         // §20.5-§20.8 queries and casts, plus the §20.9 bit-vector
-        // functions — every one stable and synthesizable.
+        // functions — every one stable.
         static const std::set<std::string> pure = {"clog2",     "bits",   "size",     "left",
                                                    "right",     "signed", "unsigned", "countones",
                                                    "countbits", "onehot", "onehot0",  "isunknown"};
@@ -1014,6 +816,26 @@ inline int check_impure_calls(const AST::Node::Ptr &expr)
         }
     }
     return 0;
+}
+
+/// Whether a statement is a system task that prints or ends the simulation
+/// (IEEE 1800-2017 §20.2, §20.10, §21.2.1, §21.3.2): it writes no signal and
+/// reads its arguments where it stands, so the state that runs it takes a
+/// copy (§6.5). `$strobe` and `$monitor` read theirs later, `$readmemh`,
+/// `$sscanf` or `$cast` write one.
+inline bool is_system_task(const AST::Node::Ptr &node)
+{
+    static const std::set<std::string> names = {
+        "display", "displayb", "displayh", "displayo",  "write",     "writeb",
+        "writeh",  "writeo",   "fdisplay", "fdisplayb", "fdisplayh", "fdisplayo",
+        "fwrite",  "fwriteb",  "fwriteh",  "fwriteo",   "finish",    "stop",
+        "fatal",   "error",    "warning",  "info"};
+    AST::Node::Ptr call = node;
+    if(call && call->is_node_type(AST::NodeType::SingleStatement)) {
+        call = AST::cast_to<AST::SingleStatement>(call)->get_statement();
+    }
+    return call && call->is_node_type(AST::NodeType::SystemCall) &&
+           names.count(AST::cast_to<AST::SystemCall>(call)->get_syscall()) != 0;
 }
 
 /// §9: a function called in a marked process must not write non-local
@@ -1460,6 +1282,15 @@ inline int collect_targets(const AST::Node::Ptr &node, std::set<std::string> &ta
         }
         return 0;
     }
+    case AST::NodeType::ImmediateAssert:
+    case AST::NodeType::ImmediateAssume:
+    case AST::NodeType::ImmediateCover: {
+        const auto &assertion = AST::cast_to<AST::ImmediateAssertion>(node);
+        if(collect_targets(assertion->get_pass_statement(), targets)) {
+            return 1;
+        }
+        return collect_targets(assertion->get_fail_statement(), targets);
+    }
     default:
         return 0;
     }
@@ -1473,78 +1304,6 @@ inline int collect_targets_list(const AST::Node::ListPtr &stmts, std::set<std::s
         }
     }
     return 0;
-}
-
-/// Per commit key (commit_keys), the largest number of commits on any
-/// runtime path through the statement run: sequence adds, a branch contributes its worst arm.
-inline void max_commits(const AST::Node::Ptr &node, std::map<std::string, int> &counts,
-                        const RangeOf &range_of);
-
-inline void max_commits_list(const AST::Node::ListPtr &stmts, std::map<std::string, int> &counts,
-                             const RangeOf &range_of)
-{
-    for(const auto &stmt : *stmts) {
-        max_commits(stmt, counts, range_of);
-    }
-}
-
-inline void max_commits(const AST::Node::Ptr &node, std::map<std::string, int> &counts,
-                        const RangeOf &range_of)
-{
-    if(!node) {
-        return;
-    }
-    switch(node->get_node_type()) {
-    case AST::NodeType::Block: {
-        const auto &stmts = AST::cast_to<AST::Block>(node)->get_statements();
-        if(stmts) {
-            for(const auto &stmt : *stmts) {
-                max_commits(stmt, counts, range_of);
-            }
-        }
-        break;
-    }
-    case AST::NodeType::NonblockingSubstitution:
-        for(const auto &key :
-            commit_keys(AST::cast_to<AST::NonblockingSubstitution>(node), range_of)) {
-            counts[key] += 1;
-        }
-        break;
-    case AST::NodeType::IfStatement: {
-        const auto &ifs = AST::cast_to<AST::IfStatement>(node);
-        std::map<std::string, int> true_counts, false_counts;
-        max_commits(ifs->get_true_statement(), true_counts, range_of);
-        max_commits(ifs->get_false_statement(), false_counts, range_of);
-        for(const auto &elt : false_counts) {
-            auto &count = true_counts[elt.first];
-            count = std::max(count, elt.second);
-        }
-        for(const auto &elt : true_counts) {
-            counts[elt.first] += elt.second;
-        }
-        break;
-    }
-    case AST::NodeType::CaseStatement: {
-        const auto &caselist = AST::cast_to<AST::CaseStatement>(node)->get_caselist();
-        std::map<std::string, int> worst;
-        if(caselist) {
-            for(const auto &arm : *caselist) {
-                std::map<std::string, int> arm_counts;
-                max_commits(arm->get_statement(), arm_counts, range_of);
-                for(const auto &elt : arm_counts) {
-                    auto &count = worst[elt.first];
-                    count = std::max(count, elt.second);
-                }
-            }
-        }
-        for(const auto &elt : worst) {
-            counts[elt.first] += elt.second;
-        }
-        break;
-    }
-    default:
-        break;
-    }
 }
 
 } // namespace FsmDetail

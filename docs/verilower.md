@@ -231,10 +231,7 @@ end
 - **Unmarked processes are untouched.** The pass is strictly opt-in;
   a design with no `(* veriparse_fsm *)` mark passes through unchanged.
 - **Several marked processes** in one module each become their own machine,
-  with distinct generated names (`__fsm…`, `__fsm2…`, …). Their register
-  write sets must be disjoint — writing one register from two processes
-  (or from a process and an `assign`/instance output) is a multi-driver
-  error, checked structurally.
+  with distinct generated names (`__fsm…`, `__fsm2…`, …).
 
 A marked process either compiles **exactly** or fails **loudly** with the
 source line and the governing rule — there is no silent approximation
@@ -292,19 +289,10 @@ init segment does not assign is lowered as a hand-written datapath register:
 assigned in the states that write it, absent from the reset branch, and so
 held through reset.
 
-A reset value is **required** only for a register the process reads before
-every path out of reset has assigned it. `f <= {d, f[7:0]};` reads `f`, so
-without an init value it is an error:
-
-```
-register 'f' is read before every path out of reset assigns it, and the
-init segment gives it no value
-```
-
-The behavioural source would read `x` there, and the lowered register
-whatever the hardware powers up with. A register assigned whole before it is
-read (`q <= d;`) needs no reset value, and neither does one assigned by
-[selects](#select-targets) that cover it.
+A register read before it is assigned, with no reset value, is lowered as
+written. Give it a reset value if a condition depends on it, since the
+source and the lowered module may take different branches on an undefined
+value.
 
 The reset cannot be *spelled* in the source (an `if (!rst_n)` inside the
 process would be part of the program, not a reset), which is why it is
@@ -318,20 +306,9 @@ indexed part select, an element of an unpacked array.
 ```systemverilog
 @(posedge clk); f[15:8] <= d;      // a field captured a byte at a time,
 @(posedge clk); f[7:0]  <= d;      // with no reset value
-@(posedge clk); q <= f;            // every bit of f is assigned by now
+@(posedge clk); q <= f;
 ```
 
-- Two selects of one register in one segment must share no bit, and a
-  whole `<=` cannot sit beside a select on the same path: a bit is
-  committed once per path, like a register.
-- A select assigns the bits it names. Reading the whole register needs all
-  of them assigned, or a reset value; reading `f[15:8]` needs those bits.
-- This bit tracking needs **constant bounds**: a literal, a parameter
-  expression, an expression of an unrolled loop's index (`word[8*k +: 8]`).
-  With a variable index (`bits[i] <= v`) or an array element
-  (`mem[a] <= d`), the select must be the only `<=` to its register in its
-  segment, and it assigns nothing for the reset rule: reading that register
-  in the process then needs a reset value.
 - The index is read like a right-hand side: a temporary, a task argument
   or a loop index may appear in it.
 - Not accepted: a concatenation as a target (`{a, b} <= x`), and a select
@@ -872,11 +849,11 @@ lowers exactly, and everything else names its rule. The categories
   (write two marked processes rendezvousing through registers instead);
 - **`always` marked** (rewrite as `initial forever` — the message says so);
 - **impure calls**: functions with side effects,
-  non-pure system calls (`$random`, `$display`, `$fopen`, …);
-- **§6 violations**: a register committed twice on one path, a register
-  read before assignment out of reset with no init value, a temporary read
-  before assignment or crossing a wait, a bit of a register committed twice
-  on one path through overlapping selects, a `<=` to a concatenation or to
+  non-pure system calls (`$random`, `$fopen`, `$readmemh`, …) — `$display`,
+  `$finish`, `$error` and immediate assertions are copied as written, after
+  the first wait;
+- **§6 violations**: a temporary read
+  before assignment or crossing a wait, a `<=` to a concatenation or to
   a select of a task formal, a signal taking both `=` and `<=`;
 - **hierarchical names that leave the module**: `<=`, `=`, or a task actual
   through a path that is not a member of one of this module's interface
@@ -891,10 +868,8 @@ lowers exactly, and everything else names its rule. The categories
   identity, so the machine cannot tell two of them apart — index with a
   constant, or select outside the process;
 - **structural hazards**: zero-delay loops, a bounded loop whose bound
-  stopped folding without `(* veriparse_no_unroll *)`, a register also
-  driven by another process / `assign` / instance output (multi-driver,
-  checked across generate blocks and task calls), case items with x/z in a
-  forking `case`;
+  stopped folding without `(* veriparse_no_unroll *)`, case items with x/z
+  in a forking `case`;
 - **inert hints** (see [Attribute reference](#attribute-reference)).
 
 Infeasible paths are pruned before checking: a path guarded by `send` and

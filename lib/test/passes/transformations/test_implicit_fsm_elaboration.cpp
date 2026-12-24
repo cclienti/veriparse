@@ -195,6 +195,15 @@ static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
 // state a one-shot parks in; the preamble is the reset branch with the state
 // register going to the first state (ADR-0014 §2, §4, §5.1).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_straight0) { TEST_CORE_SV; }
+// Two commits to one register in one cycle are kept in order: the last one
+// takes effect, as in the source (ADR-0014 §6).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_commit0) { TEST_CORE_SV; }
+// Registers read as data before anything assigns them: accepted, and left
+// out of the reset branch as the author wrote them (ADR-0014 §6).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_unreset0) { TEST_CORE_SV; }
+// The read that decides the next state too, the enable included.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_unreset1) { TEST_CORE_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_unreset2) { TEST_CORE_SV; }
 // The output argument of a static task is one register for all its calls:
 // a copy-out reads what the previous call left (ADR-0014 §7.4).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_output0) { TEST_CORE_SV; }
@@ -202,12 +211,6 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_output0) { TEST_CORE_
 // process, an automatic task one for each call (ADR-0014 §7.4).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_output1) { TEST_CORE_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_output2) { TEST_CORE_SV; }
-// Two commits to one register on one path: the first never takes effect
-// (ADR-0014 §6).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_straight_err0) { TEST_ERROR_SV; }
-// A register read out of reset that the init segment never assigns
-// (ADR-0014 §5.1, §6).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_straight_err1) { TEST_ERROR_SV; }
 // The chip enable: every wait carries the same `iff en`, and the emission
 // gates the case and nothing else — the reset stays outside the enable
 // (ADR-0014 §5.3). The golden pins that nesting.
@@ -218,11 +221,6 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_enable_err0) { TEST_ERROR_
 // Different `iff` conditions: a state-dependent enable is a separate
 // feature, not a variant of this one (ADR-0014 §5.3, §15).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_enable_err1) { TEST_ERROR_SV; }
-// The enable reads a process register the init segment never assigns: it
-// gates every state including the first out of reset, so the register would
-// come up undefined — invisible to a 2-state cosim, caught structurally
-// (ADR-0014 §5.1, §5.3, §6).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_enable_err2) { TEST_ERROR_SV; }
 // An if/else with cut points in both arms, unequal lengths: the fork spends
 // no state of its own, each arm's last state transitions to the same merge
 // state, and a cut-point-free branch in the merge segment stays a plain
@@ -237,17 +235,9 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_branch1) { TEST_CORE_SV; }
 // path falls through past the endcase under every match negated
 // (ADR-0014 §4, §C.3, §C.4).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_case0) { TEST_CORE_SV; }
-// Two commits on one runtime path — one in a branch arm, one past the
-// merge: the else path commits twice even though the if path is fine
-// (ADR-0014 §6).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_branch_err0) { TEST_ERROR_SV; }
 // A cut point inside a branch before the first wait: the state out of reset
 // would be input-dependent — the reset branch cannot fork (ADR-0014 §5.1).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_branch_err1) { TEST_ERROR_SV; }
-// A register written in only one arm and read past the merge: defined-ness
-// is the intersection over incoming paths, not the union (ADR-0014 §5.1,
-// §6).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_branch_err2) { TEST_ERROR_SV; }
 // casez in a marked process: wildcard matching is not lowered yet, rejected
 // rather than mis-compiled as exact equality (ADR-0014 §9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_case_err0) { TEST_ERROR_SV; }
@@ -636,9 +626,17 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_clock_err0) { TEST_ERROR_S
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_clock_err1) { TEST_ERROR_SV; }
 // '#' delay: simulation timing with no hardware meaning (§9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_delay_err0) { TEST_ERROR_SV; }
-// A system task: no hardware meaning — the mark landed on testbench
-// code? (§9).
+// The tasks that print or end the simulation and the immediate assertions
+// are copied into the state that runs them (§6.5).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_systask0) { TEST_CORE_SV; }
+// A system task that writes a signal of the module (§6.5, §9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_systask_err0) { TEST_ERROR_SV; }
+// Before the first wait, the reset branch would print at every cycle of the
+// reset (§5.1, §9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_systask_err1) { TEST_ERROR_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_systask_err2) { TEST_ERROR_SV; }
+// A wait in the action of an assertion (§9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_assert_err0) { TEST_ERROR_SV; }
 // A level-sensitive wait: not an edge, no boundary to cut at (§9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_wait_err0) { TEST_ERROR_SV; }
 // A free blocking assignment: '=' names a combinational value the
@@ -774,10 +772,6 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_static_err0) { TEST_ERROR_
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_static_err1) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_static_err2) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_static_err3) { TEST_ERROR_SV; }
-// The resolution of the scopes separates the task local from the const-ref formal
-// it shadowed; the residue is this testcase's genuine §6 double commit
-// (the clean shape is the fsm_alpha4 golden).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err22) { TEST_ERROR_SV; }
 // A nested call copying out into the caller's formal: the induced
 // commit carries §13.3's immediate visibility to same-segment readers.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_nest0) { TEST_CORE_SV; }
@@ -833,7 +827,6 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err6) { TEST_ERROR_SV
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err7) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err8) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err9) { TEST_ERROR_SV; }
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err10) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err11) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_task_err12) { TEST_ERROR_SV; }
 // No nonblocking assignment to automatic storage (IEEE §6.21, measured —
@@ -897,10 +890,9 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_func_err0) { TEST_ERROR_SV
 // A pure function passes through as the ordinary combinational call it
 // is (§9): the accepted half of the same row.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_func0) { TEST_CORE_SV; }
-// A target the marked process shares with another process: the output
-// would not conform to IEEE §9.2.2.4, which is the stronger reason to
-// refuse (§9).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_multidrive_err0) { TEST_ERROR_SV; }
+// Other drivers on the other bits of a register: the machine leaves them
+// alone (§9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_multidrive2) { TEST_CORE_SV; }
 // Mixed posedge/negedge over one signal: one clock, one edge, per
 // process (§2, §9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_clock_err2) { TEST_ERROR_SV; }
@@ -917,15 +909,9 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_sysfunc_err2) { TEST_ERROR
 // The impurity hides inside the called function's body: the purity check
 // scans what the function calls, not only what it assigns (§9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_func_err1) { TEST_ERROR_SV; }
-// A static-lifetime function writing a local: the local carries state
-// across calls — successive evaluations differ, which breaks the walk's
-// stable-read assumption; `automatic` is the one-word fix (§9).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_func_err2) { TEST_ERROR_SV; }
-// The other writer hides behind a task call: the task's body drives the
-// register, the calling process makes it a driver (IEEE §9.2.2.4, §9).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_multidrive_err1) { TEST_ERROR_SV; }
-// The other writer sits inside a generate block (IEEE §9.2.2.4, §9).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_multidrive_err2) { TEST_ERROR_SV; }
+// A function with no lifetime written is static: a local it assigns before
+// reading it is an ordinary one (§9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_func1) { TEST_CORE_SV; }
 // A block-local variable shadowing the FSM's register name in another
 // process: scope-blind name matching must not refuse the legal design
 // (IEEE §9.2.2.4, §9).
@@ -954,13 +940,6 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_hint1) { TEST_CORE_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_hint2) { TEST_CORE_SV; }
 // An encoding value the table does not define (§3, §9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_hint_err0) { TEST_ERROR_SV; }
-// The other writer is an instance output port, visible through the parsed
-// modules the driver supplies (IEEE §9.2.2.4, §9).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_multidrive_err3) { TEST_ERROR_MAP_SV; }
-// The child declares its ports non-ANSI style: the direction lives in a
-// body declaration, not the header, and the check resolves it there
-// (IEEE §9.2.2.4, §9).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_multidrive_err4) { TEST_ERROR_MAP_SV; }
 // A label spelling the state register's own generated name: the ordinal
 // scheme excluded that by construction, labels must be checked for it
 // (§10, §10.1).
@@ -986,16 +965,6 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel0) { TEST_CORE_SV; 
 // indexes, an array element, and a read of the bits a select assigned
 // (§6.4).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel1) { TEST_CORE_SV; }
-// Two selects sharing a bit in one segment (§6.4, §9).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err0) { TEST_ERROR_SV; }
-// A whole commit and a select in one segment (§6.4, §9).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err1) { TEST_ERROR_SV; }
-// A variable-index select beside another commit to its register (§6.4,
-// §9).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err2) { TEST_ERROR_SV; }
-// Bits read before any path assigns them, the others assigned by a
-// select (§6.4, §9).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err3) { TEST_ERROR_SV; }
 // A concatenation as a nonblocking target (§6.4, §9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err4) { TEST_ERROR_SV; }
 // A select of a task's output formal (§6.4, §7.4, §9).
@@ -1009,12 +978,6 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel3) { TEST_CORE_SV; 
 // The index of a select target substituted under an attribute and in a
 // task called under a branch (§6.1, §6.4).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel4) { TEST_CORE_SV; }
-// A member of an interface port array read before it is assigned (§6.3,
-// §6.4, §9).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err6) { TEST_ERROR_IFACE_SV; }
-// A whole commit beside a variable-index select of a member of an
-// interface port array (§6.3, §6.4, §9).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_partsel_err7) { TEST_ERROR_IFACE_SV; }
 // A decoded output read in the segment that assigns it, from a value of
 // another width or sign: the reader takes it at the output's declared type
 // (§6.1, §6.2).

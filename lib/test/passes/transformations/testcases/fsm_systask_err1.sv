@@ -1,18 +1,18 @@
-module fsm_multidrive_err0 (
+module fsm_systask_err1 (
     input logic clk,
     input logic rst_n,
-    input logic a,
-    output logic [7:0] q
+    input logic [3:0] d,
+    output logic [3:0] q
 );
 
-    always_ff @(posedge clk)
-        if (a) q <= 8'd7;
+    logic [3:0] mem [4];
 
     (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
+        $display("start");
         q <= '0;
         @(posedge clk);
-        q <= 8'd1;
+        q <= mem[d[1:0]];
         @(posedge clk);
     end
 

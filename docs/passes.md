@@ -552,8 +552,9 @@ explicit synthesizable FSM (ADR-0014). The user-facing reference is
   wires substituted at their uses. A module-level `=` is a decoded output,
   moved to an `always_comb` over the state register (ADR-0014 §6.2).
 - A `<=` target is a signal or a bit, part, indexed part or element select
-  of one, emitted as written; the one-commit and read-before-assigned rules
-  follow the bits where the bounds are constant (ADR-0014 §6.4).
+  of one, emitted as written (ADR-0014 §6.4).
+- `$display`, `$finish`, `$error` and immediate assertions are copied into
+  the state that runs them (ADR-0014 §6.5).
 - Interface ports pass through untouched: their members are signals of the
   machine, keyed by their whole path (`bus.ack`), never by the leaf name a
   local signal may share (ADR-0014 §6.3).
@@ -563,7 +564,7 @@ explicit synthesizable FSM (ADR-0014). The user-facing reference is
   (ADR-0014 §10). The state register carries the attributes of
   `FsmOptions::state_attributes` (`--fsm-state-attribute`), none by default.
 - Everything outside the supported subset is a hard error citing the
-  governing rule (ADR-0014 §9): impure calls, multi-driver registers,
+  governing rule (ADR-0014 §9): impure calls,
   zero-delay loops, multiple clocks, `fork`/`join`, `disable`, …
 - Between the walk and the emission the machine is a value, `FsmMachine`,
   changed by `FsmTransform` steps and checked after each (ADR-0014 §10.4):
