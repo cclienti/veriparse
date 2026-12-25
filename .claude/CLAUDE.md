@@ -23,6 +23,10 @@ make dev-test CTEST_LABELS=cosim    # or: make dev-test-cosim  (Verilator)
   `ctest` by hand from `build/`, export it yourself.
 - Single cosim binary: `./build/apps/veriparse/test_cosim_<name>` (supports `--gtest_filter`).
 - Windows uses `dev.ps1` (same `meta.yaml` as source of truth); don't edit one without the other.
+- Simulation is Verilator only (no iverilog). It is 2-state, so lock behavior that
+  depends on X with a structural golden test.
+- Vivado is the synthesis reference for lowered output; a refusal by Yosys alone is
+  not a bug to work around.
 
 ### Resource limits — half the cores, one heavy job at a time
 
@@ -70,6 +74,8 @@ Commit the regenerated files together with the yaml change.
   Match surrounding code; run `clang-format -i <file>` before committing `.cpp`/`.hpp`.
 - Comments describe code intent only — never reference the dev workflow, review process,
   `make dev-test`, `VERIPARSE_SOURCE_ROOT`, or similar meta.
+- Diagnostics (log messages, CLI help) never cite an ADR: say what is wrong and how
+  to fix it. IEEE clauses may be cited; the ADR reference goes in the code comment.
 
 ## Specs & ADRs — the standard is the source of truth
 
@@ -77,6 +83,9 @@ Design decisions live in `docs/` as numbered ADRs (`adr-NNNN-*.md`) plus design 
 (e.g. `passes.md`, the passes reference). Browse `docs/` for the current set before
 starting work that touches types, interfaces, parser resolution, or packages — and add a
 new ADR rather than reworking a decision silently.
+
+The ADR and its implementation go on one branch and in one PR, the ADR as the first
+commit. Ask before any deviation from an accepted ADR.
 
 Normative references, pinned by parse mode (clause/annex numbers shift between editions):
 - SystemVerilog → **IEEE 1800-2017** (`docs/1800-2017.pdf`)
@@ -107,6 +116,13 @@ its siblings in. Before writing a fix or a feature:
 - **Never trade a clear error for a silent wrong output.** When a case cannot
   be handled, reject it with a message that names the construct, and list it
   in the ADR's "Not covered" table.
+- **Just translate.** Accept what simulates the same once lowered, and warn on
+  what looks like a mistake of the source. The rest is the synthesizer's job;
+  do not shape the tool around code that is easy to write correctly.
+- **Never infer anything from the name of a signal.** A name is not a fact: the
+  reset, its active level or any other role comes from an attribute
+  (`(* veriparse_reset_level = 0 *)`) or from the language, never from a list of
+  usual names or a suffix such as `_n`.
 - **Check the neighbours.** A change in one pass is tested through the whole
   pipeline (`veriflat` on a real design, `OutputCheck`), not only through the
   pass's own unit test.
@@ -129,6 +145,8 @@ A feature just developed gets the same weight in the user docs (`README.md`,
   reader of the neighbouring entries would not expect at that level.
 
 ## Commits
+
+Commit locally; push only when explicitly asked, each time.
 
 Commit messages **must follow [Conventional Commits](https://www.conventionalcommits.org/)**:
 `type(scope): summary` (`feat`, `fix`, `refactor`, `test`, `docs`, `revert`, …; scope =
