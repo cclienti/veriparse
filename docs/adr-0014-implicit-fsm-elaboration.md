@@ -125,7 +125,7 @@ surrounding signals, ceremony at every boundary.
 Sequential control logic is naturally written as a *program over time*:
 
 ```systemverilog
-(* veriparse_fsm *)
+(* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
 initial begin
   done <= 1'b0;
   acc  <= 8'd0;
@@ -275,7 +275,7 @@ with no signal at all.
 wondering why nothing happened. Info, never a warning: pointing the tool
 at a file that also holds a testbench must stay quiet.
 
-## 3. Decision 2 — attributes are optional hints, never load-bearing
+## 3. Decision 2 — the reset is an attribute, the others are optional hints
 
 `docs/imperative-fsm-design.md` rejected attributes on the grounds of
 "zero new syntax to teach" and of keeping the source consumable without
@@ -309,16 +309,18 @@ has already asked for.
 The rule that keeps the note's intent intact is therefore not "no
 attributes" but two:
 
-> **1. No attribute is load-bearing for correctness.** The pass must
-> produce correct RTL with none of them present. None may change
-> behaviour — only implementation choices the source does not express.
+> **1. No attribute is load-bearing for correctness, but the reset.** The
+> source cannot express its reset (§5.2), so the author gives the signal and
+> its active level. The pass must produce correct RTL with none of the others
+> present, and none of them may change behaviour — only implementation
+> choices the source does not express.
 >
 > **2. Where the pass would have to guess, it asks.** Any heuristic whose
 > answer is not obviously right becomes an attribute rather than a
 > default. A wrong guess made silently is the failure mode this project
 > keeps paying for; an attribute turns it into a decision the author took.
 
-The second rule is why the reset signal is hinted rather than divined
+The second rule is why the reset signal is given rather than divined
 (§5), why rolled-versus-unrolled on a bounded loop is the author's call,
 written `veriparse_no_unroll` rather than guessed (§7.2), and why state
 names are written rather than generated (§10.1). It
@@ -335,14 +337,14 @@ non-empty), so nothing is lost on output.
 | **Attribute** | **Effect** | **Default when absent** |
 |---|---|---|
 | `veriparse_fsm` (§2, the opt-in, not a hint) | compiles this process | the process is left untouched |
-| `veriparse_reset = "<port>"` | names the reset input | inferred (§5) |
-| `veriparse_reset_level = 0\|1` | active level | `1`, or `0` when the name ends in `_n` |
+| `veriparse_reset = "<signal>"` | names the reset signal | error (§5) |
+| `veriparse_reset_level = 0\|1` | active level | `1`, whatever the name (§5) |
 | `veriparse_reset_kind = "sync"\|"async"` | reset flavour of the generated `always_ff` | `"sync"` |
 | `veriparse_encoding = "binary"\|"one_hot"\|"gray"\|"output"` | state encoding; `"output"` carries the decoded outputs in the state bits themselves (§6.2) | `"binary"` |
 | `veriparse_prefix = "<id>"` | prefix for generated declarations; must be **distinct** across a module's marked processes — a hint colliding with another process's hint or ordinal is rejected where the prefix is assigned | `__fsm` (§10), `__fsm<N>` when several processes are marked |
 | `veriparse_no_unroll` on a loop | keeps the loop rolled: one state group with an induced countdown or index register (§7.2) | bounded loops unroll |
 
-The three reset hints govern the whole reset branch, which under §5 is the
+The three reset attributes govern the whole reset branch, which under §5 is the
 init segment plus the state register.
 
 ## 4. Decision 3 — the state model: cut at every `EventStatement`
@@ -408,7 +410,7 @@ the arms, the author's selector for the next dispatch — overlapping
 without being redundant: correct by construction, not minimal. v1 leaves
 it that way; §15 records the v2 flattening that fuses them.
 
-## 5. Decision 4 — reset: the init segment, with the signal inferred or hinted
+## 5. Decision 4 — reset: the init segment, with the signal given by the author
 
 The init segment (§4) executes at time zero in simulation — exactly when
 reset is asserted in a real system — and supplies the **reset branch** of
@@ -424,19 +426,21 @@ The convention is not invented here — SystemC's `SC_CTHREAD` reaches the
 same reset-preamble shape from C++, which §14 records as the strongest
 argument available for it.
 
-The reset *signal* cannot be derived from behavioural source, so:
+The reset *signal* cannot be derived from behavioural source, so the author
+gives it:
 
-1. if `veriparse_reset` is present (§3), it names the port;
-2. otherwise the pass looks for exactly one single-bit module **input**
-   whose name matches `rst_n`, `resetn`, `aresetn`, `rst`, `reset`
-   (case-insensitive), taking its active level from the `_n` suffix;
-3. if there is no match, or more than one, that is an **error** naming the
-   candidates and pointing at `veriparse_reset`.
+1. `veriparse_reset` (§3) names it: a port, or a signal of the module such as
+   a reset synchronized there. Without the attribute, or when it names no
+   signal of the module, the process is an **error**;
+2. `veriparse_reset_level` gives its active level, high when absent.
 
-Rule (2) keeps the note's "no pragma required" property true for ordinary
-designs — both RS232 examples in §11 declare `rst_n` and need no attribute
-— while (3) refuses to guess. An unresettable state register is a
-synthesis defect, so silence is not an option in either direction.
+**Nothing is read from the name of a signal** (2026-12-25). The pass first
+looked for an input called `rst_n`, `resetn`, `aresetn`, `rst` or `reset`, and
+took the level from a `_n` suffix. `resetn` has no such suffix, so it was
+lowered active high without a word. A longer list would only move the wrong
+guess to the next name. The price is one or two attributes per process, and an
+active-low reset lowered with the wrong level when its author omits
+`veriparse_reset_level = 0`; the state map records the level (§10.2).
 
 ### 5.1 `initial` — the preamble is the reset branch
 
@@ -479,7 +483,7 @@ several, each costing one state — which is a different thing and
 occasionally the thing wanted.
 
 ```systemverilog
-(* veriparse_fsm *)                            // rst_n inferred, no hint needed
+(* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
 initial begin
   tick <= 1'b0;  n <= 8'd0;                    // preamble — runs ONCE
   @(posedge clk);
@@ -570,7 +574,7 @@ So it is written, using the notation the standard already provides
 (§9.4.2.3, conditional event control):
 
 ```systemverilog
-(* veriparse_fsm *)
+(* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
 initial forever begin
   @(posedge clk iff en);
   ...
@@ -1924,7 +1928,7 @@ unmarked column has already been misread once.
 | a system call outside the constant/query subset in a fork or loop **condition**, or in a rolled `for`'s init/step | the walk forks on conditions, reuses them across guards, and prunes their contradictions (§C.4) — every one of those moves assumes the condition reads stably within its zero-time segment, which `$random` and its kin break | ADR §C.4, IEEE §20 |
 | the mark on an item that is not a process, or on an `initial` with no wait | the mark says the author meant it, and there is nothing to compile | ADR §2 |
 | a hierarchical reference into a marked process (`COUNT.cnt_tmp` from outside it, or across its labels) | the referent is consumed by the lowering — no state block survives to the output for the reference to bind to. Caught at scope elevation, where the reference would otherwise be silently rewritten to a name that no longer resolves | ADR §10.1 |
-| reset signal neither hinted nor uniquely inferable | an unresettable state register is a synthesis defect | ADR §5 |
+| no `veriparse_reset`, or one that names no signal of the module | an unresettable state register is a synthesis defect, and a name does not say which signal is the reset | ADR §5 |
 | a recursive task call (direct or through a cycle) reaching a marked process | inlining is the model — there is no stack to give recursion meaning (§7.4) | ADR §7.4, IEEE §13.3 |
 | a formal (or any block local) written with `=` in a scope a cut point spans | the general §6 scope rule after the block-model reduction (§7.4): blocking intermediate values crossing a cut are the §15 forward-substitution machinery; `<=`-written locals hoist, and pin-wiggling aliases with `ref` or writes module-level registers directly | ADR §6, §7.4, IEEE §13.3 |
 | `<=` through a `ref` formal, or `ref` on a non-`automatic` task | no nonblocking assignment to an automatic (measured: vsim and iverilog enforce it), and §13.5.2 ties `ref` to automatic lifetime — alias with `=`, or capture with `input` and commit registers directly (§7.4) | ADR §7.4, IEEE §13.5.2 |
@@ -2792,7 +2796,7 @@ module rs232_tx #(parameter int BAUD_DIV = 100) (
   input  logic       send,
   output logic       tx, busy
 );
-  (* veriparse_fsm *)
+  (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
   initial begin
     tx <= 1'b1; busy <= 1'b0;                  // init segment  -> reset branch
     @(posedge clk);
@@ -2970,7 +2974,7 @@ decide what happens next.
 ```systemverilog
 logic [3:0] nbit;                                       // the author's counter
 
-(* veriparse_fsm *)
+(* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
 initial begin
   scl <= 1'b1; sda_out <= 1'b1; sda_oe <= 1'b1;         // reset branch: an
   ack <= 1'b0; nbit <= 4'd8;                            // idle bus, not X
