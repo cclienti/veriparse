@@ -653,6 +653,11 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_err0) { TEST_ERROR_S
 // The reset names nothing in the module, or a parameter (§5, §9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_err1) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_err2) { TEST_ERROR_SV; }
+// A misspelled attribute, and the attribute of a loop on the process (§3, §9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_attr_err0) { TEST_ERROR_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_attr_err1) { TEST_ERROR_SV; }
+// An attribute of another tool is left alone (§3).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_attr0) { TEST_CORE_SV; }
 // fork/join: concurrent control flow the state model cannot express (§9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_fork_err0) { TEST_ERROR_SV; }
 // disable: abortive control flow the state model cannot express (§9).

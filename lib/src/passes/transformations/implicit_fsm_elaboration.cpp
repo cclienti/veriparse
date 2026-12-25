@@ -108,6 +108,7 @@ int ImplicitFsmElaboration::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         const auto &stmt = pair.second;
         {
             if(stmt->is_node_type(AST::NodeType::Initial)) {
+                ret += check_process_attributes(pragmalist);
                 marked.emplace_back(pragmalist, AST::cast_to<AST::Initial>(stmt));
             } else if(stmt->is_node_category(AST::NodeType::Always)) {
                 if(contains_event_statement(AST::cast_to<AST::Always>(stmt)->get_statement())) {
