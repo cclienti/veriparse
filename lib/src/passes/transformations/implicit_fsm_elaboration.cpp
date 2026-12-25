@@ -1770,9 +1770,9 @@ int ImplicitFsmElaboration::compile_process(const AST::Module::Ptr &module,
         return 1;
     }
 
-    std::string reset_name;
+    AST::Identifier::Ptr reset;
     bool active_low = false;
-    if(find_reset(module, pragmalist, reset_name, active_low)) {
+    if(find_reset(module, pragmalist, reset, active_low)) {
         return 1;
     }
 
@@ -1845,7 +1845,7 @@ int ImplicitFsmElaboration::compile_process(const AST::Module::Ptr &module,
         return 1;
     }
 
-    const auto &emitted = emit(module, clock, enable, reset_name, active_low, machine, prefix);
+    const auto &emitted = emit(module, clock, enable, reset, active_low, machine, prefix);
     if(!emitted) {
         return 1;
     }

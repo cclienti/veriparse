@@ -766,7 +766,7 @@ one selects among correct alternatives, and has a default.
 | Attribute | On | Effect | Default when absent |
 |---|---|---|---|
 | `veriparse_fsm` | the `initial` process | compiles this process (the opt-in) | process left untouched |
-| `veriparse_reset = "<signal>"` | the process | names the reset signal, a port or a signal of the module | error (see [Reset](#reset)) |
+| `veriparse_reset = "<signal>"` | the process | names the reset signal: a port, a signal of the module or an interface member (`bus.rst_n`) | error (see [Reset](#reset)) |
 | `veriparse_reset_level = 0\|1` | the process | reset active level | `1` |
 | `veriparse_reset_kind = "sync"\|"async"` | the process | reset flavour of the generated `always_ff` | `"sync"` |
 | `veriparse_encoding = "binary"\|"one_hot"\|"gray"\|"output"` | the process | state encoding; `"output"` puts the decoded outputs in the state bits ([Encodings](#encodings)) | `"binary"` |

@@ -653,6 +653,13 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_err0) { TEST_ERROR_S
 // The reset names nothing in the module, or a parameter (§5, §9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_err1) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_err2) { TEST_ERROR_SV; }
+// A member of an interface port, as a string, as an identifier, and in an
+// array of ports (§5, §6.3).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_iface0) { TEST_CORE_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_iface1) { TEST_CORE_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_iface2) { TEST_CORE_SV; }
+// A path that is not a member of an interface port of the module (§5, §9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_iface_err0) { TEST_ERROR_SV; }
 // A misspelled attribute, and the attribute of a loop on the process (§3, §9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_attr_err0) { TEST_ERROR_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_attr_err1) { TEST_ERROR_SV; }

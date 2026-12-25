@@ -208,7 +208,7 @@ private:
 
     /// §6.2: the emitted always_comb over the state register.
     AST::Node::Ptr emit_decode(const FsmMachine &machine, const std::string &state_reg,
-                               const std::string &reset_name, bool active_low,
+                               const AST::Identifier::Ptr &reset, bool active_low,
                                const std::string &fn, int ln) const;
 
     /// Collect the process's waits in source order, validating each
@@ -304,7 +304,7 @@ private:
     /// §5: the signal `veriparse_reset` names, and its active level: high
     /// unless `veriparse_reset_level` is 0.
     int find_reset(const AST::Module::Ptr &module, const AST::Pragmalist::Ptr &pragmalist,
-                   std::string &reset_name, bool &active_low);
+                   AST::Identifier::Ptr &reset_id, bool &active_low);
 
     /// §6 over the path cover: at most one commit per register on any
     /// runtime path through an action, and no register read before every
@@ -314,14 +314,14 @@ private:
     int check_paths(const FsmMachine &machine, const AST::Node::Ptr &enable);
 
     AST::Node::ListPtr emit(const AST::Module::Ptr &module, const AST::Sens::Ptr &clock,
-                            const AST::Node::Ptr &enable, const std::string &reset_name,
+                            const AST::Node::Ptr &enable, const AST::Identifier::Ptr &reset,
                             bool active_low, const FsmMachine &machine, const std::string &prefix);
 
     /// §10.2: record what the source does not state, for the state map and
     /// the graphviz view — encoding, naming, the reset contract, and the
     /// transition structure over the resolved names.
     void report_machine(const AST::Module::Ptr &module, const std::string &state_reg,
-                        const std::string &reset_name, bool active_low,
+                        const AST::Identifier::Ptr &reset, bool active_low,
                         const FsmMachine &machine) const;
 
     /// §3 hints steering the emission: the state encoding, and the reset

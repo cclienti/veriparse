@@ -20,7 +20,9 @@
 #include <cctype>
 #include <functional>
 #include <map>
+#include <regex>
 #include <set>
+#include <sstream>
 
 namespace Veriparse
 {
@@ -665,6 +667,47 @@ inline AST::Identifier::Ptr make_id(const std::string &name, const std::string &
     auto node = std::make_shared<AST::Identifier>(fn, ln);
     node->set_name(name);
     return node;
+}
+
+/// The identifier a path written as text names (`rst_n`, `bus.rst_n`,
+/// `bus[0].rst_n`): the labels before the last dot become its hierarchy.
+/// Null when the text is not such a path.
+inline AST::Identifier::Ptr parse_path(const std::string &text, const std::string &fn, int ln)
+{
+    static const std::regex label_form(R"(([A-Za-z_][A-Za-z0-9_$]*)(?:\[([0-9]+)\])?)");
+    const std::size_t last = text.rfind('.');
+    if(last == std::string::npos) {
+        return make_id(text, fn, ln);
+    }
+    const auto &labels = std::make_shared<AST::HierLabel::List>();
+    std::istringstream path(text.substr(0, last));
+    for(std::string part; std::getline(path, part, '.');) {
+        std::smatch match;
+        if(!std::regex_match(part, match, label_form)) {
+            return nullptr;
+        }
+        auto label = std::make_shared<AST::HierLabel>(fn, ln);
+        label->set_name(match[1]);
+        if(match[2].matched) {
+            auto index = std::make_shared<AST::IntConstN>(fn, ln);
+            index->set_base(10);
+            index->set_size(-1);
+            index->set_sign(true);
+            index->set_value(mpz_class(match[2].str()));
+            label->set_loop(AST::to_node(index));
+        }
+        labels->push_back(label);
+    }
+    const std::string name = text.substr(last + 1);
+    std::smatch match;
+    if(labels->empty() || !std::regex_match(name, match, label_form) || match[2].matched) {
+        return nullptr;
+    }
+    auto hier = std::make_shared<AST::HierName>(fn, ln);
+    hier->set_labellist(labels);
+    const auto &id = make_id(name, fn, ln);
+    id->set_hier(hier);
+    return id;
 }
 
 inline AST::Dimension::ListPtr make_packed_range(unsigned int msb, const std::string &fn, int ln)

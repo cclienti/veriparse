@@ -447,8 +447,9 @@ int ImplicitFsmElaboration::encode_outputs(FsmMachine &machine) const
 
 AST::Node::Ptr ImplicitFsmElaboration::emit_decode(const FsmMachine &machine,
                                                    const std::string &state_reg,
-                                                   const std::string &reset_name, bool active_low,
-                                                   const std::string &fn, int ln) const
+                                                   const AST::Identifier::Ptr &reset,
+                                                   bool active_low, const std::string &fn,
+                                                   int ln) const
 {
     // The default arm carries the init values, so unreachable encodings
     // latch nothing; the reset branch mirrors §5, read as a level — a comb
@@ -502,7 +503,7 @@ AST::Node::Ptr ImplicitFsmElaboration::emit_decode(const FsmMachine &machine,
     case_stmt->set_comp(AST::to_node(make_id(state_reg, fn, ln)));
     case_stmt->set_caselist(caselist);
 
-    AST::Node::Ptr reset_cond = AST::to_node(make_id(reset_name, fn, ln));
+    AST::Node::Ptr reset_cond = reset->clone();
     if(active_low) {
         reset_cond = make_ulnot(reset_cond, fn, ln);
     }
@@ -518,7 +519,7 @@ AST::Node::Ptr ImplicitFsmElaboration::emit_decode(const FsmMachine &machine,
 
 AST::Node::ListPtr
 ImplicitFsmElaboration::emit(const AST::Module::Ptr &module, const AST::Sens::Ptr &clock,
-                             const AST::Node::Ptr &enable, const std::string &reset_name,
+                             const AST::Node::Ptr &enable, const AST::Identifier::Ptr &reset,
                              bool active_low, const FsmMachine &machine, const std::string &prefix)
 {
     const auto &states = machine.states;
@@ -682,7 +683,7 @@ ImplicitFsmElaboration::emit(const AST::Module::Ptr &module, const AST::Sens::Pt
                 AST::to_node(std::make_shared<AST::Block>(slice_block, "", fn, ln)));
             result->push_back(AST::to_node(comb));
         } else {
-            result->push_back(emit_decode(machine, state_reg, reset_name, active_low, fn, ln));
+            result->push_back(emit_decode(machine, state_reg, reset, active_low, fn, ln));
         }
     }
 
@@ -777,7 +778,7 @@ ImplicitFsmElaboration::emit(const AST::Module::Ptr &module, const AST::Sens::Pt
         else_branch = AST::to_node(gate);
     }
 
-    AST::Node::Ptr reset_cond = AST::to_node(make_id(reset_name, fn, ln));
+    AST::Node::Ptr reset_cond = reset->clone();
     if(active_low) {
         auto ulnot = std::make_shared<AST::Ulnot>(fn, ln);
         ulnot->set_right(reset_cond);
@@ -800,7 +801,7 @@ ImplicitFsmElaboration::emit(const AST::Module::Ptr &module, const AST::Sens::Pt
         auto reset_sens = std::make_shared<AST::Sens>(fn, ln);
         reset_sens->set_type(active_low ? AST::Sens::TypeEnum::NEGEDGE
                                         : AST::Sens::TypeEnum::POSEDGE);
-        reset_sens->set_sig(AST::to_node(make_id(reset_name, fn, ln)));
+        reset_sens->set_sig(reset->clone());
         sens_list->push_back(reset_sens);
     }
 
@@ -810,14 +811,14 @@ ImplicitFsmElaboration::emit(const AST::Module::Ptr &module, const AST::Sens::Pt
     result->push_back(AST::to_node(always));
 
     if(m_report) {
-        report_machine(module, state_reg, reset_name, active_low, machine);
+        report_machine(module, state_reg, reset, active_low, machine);
     }
     return result;
 }
 
 void ImplicitFsmElaboration::report_machine(const AST::Module::Ptr &module,
                                             const std::string &state_reg,
-                                            const std::string &reset_name, bool active_low,
+                                            const AST::Identifier::Ptr &reset, bool active_low,
                                             const FsmMachine &machine) const
 {
     FsmReport::Process process;
@@ -830,7 +831,7 @@ void ImplicitFsmElaboration::report_machine(const AST::Module::Ptr &module,
                                   ? "gray"
                                   : (m_proc.encoding == Encoding::OUTPUT ? "output" : "binary"));
     process.entry = machine.states[machine.entry].name;
-    process.reset_signal = reset_name;
+    process.reset_signal = Analysis::Statement::identifier_key(reset);
     process.reset_active_level = active_low ? 0 : 1;
     process.reset_kind = m_proc.async_reset ? "async" : "sync";
     for(const auto &stmt : *machine.init) {
