@@ -6,7 +6,7 @@ module fsm_alpha_err3 (input var logic clk, input logic rst_n, input logic [7:0]
         b = a;
         q <= b;
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0;
         @(posedge clk);

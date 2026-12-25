@@ -9,7 +9,7 @@ endinterface
 // its own storage (ADR-0014 §6.3).
 module fsm_iface5(input var logic clk, input logic rst_n, fsm_iface5_bus.dev bus[2],
                   output logic [7:0] q);
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         bus[0].acc <= 8'h00;
         bus[1].acc <= 8'h00;

@@ -5,7 +5,7 @@ module fsm_repeat_err3 (
     output logic done
 );
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         done <= 1'b0;
         @(posedge clk);

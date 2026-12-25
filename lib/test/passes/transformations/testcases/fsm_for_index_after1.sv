@@ -12,7 +12,7 @@ module fsm_for_index_after1 (
         for (i = 0; i < n; i++) if (d[i]) break;
     endtask
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         done <= 1'b0;
         forever begin

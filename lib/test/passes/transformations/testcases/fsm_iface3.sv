@@ -15,7 +15,7 @@ module fsm_iface3(input var logic clk, input logic rst_n, fsm_iface3_bus.dev bus
         end
     endtask
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         bus.sum <= 8'h00;
         @(posedge clk);

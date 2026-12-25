@@ -565,43 +565,40 @@ int ImplicitFsmElaboration::find_reset(const AST::Module::Ptr &module,
                                        const AST::Pragmalist::Ptr &pragmalist,
                                        std::string &reset_name, bool &active_low)
 {
-    const auto &hint = get_pragma(pragmalist, "veriparse_reset");
-    if(hint) {
-        const auto &expr = hint->get_expression();
-        if(expr && expr->is_node_type(AST::NodeType::StringConst)) {
-            reset_name = AST::cast_to<AST::StringConst>(expr)->get_value();
-        } else if(expr && expr->is_node_type(AST::NodeType::Identifier)) {
-            reset_name = AST::cast_to<AST::Identifier>(expr)->get_name();
-        } else {
-            LOG_ERROR_N(pragmalist) << "veriparse_reset names the reset input, "
-                                    << "as a string or an identifier";
-            return 1;
-        }
+    // §5: the author states the reset. A name says nothing about the role
+    // of a signal or its active level, so neither is read from it.
+    const auto &reset = get_pragma(pragmalist, "veriparse_reset");
+    if(!reset) {
+        LOG_ERROR_N(pragmalist) << "the marked process names no reset: add "
+                                << "veriparse_reset = \"<signal>\" to its attributes, and "
+                                << "veriparse_reset_level = 0 when the reset is active low";
+        return 1;
+    }
+    const auto &expr = reset->get_expression();
+    if(expr && expr->is_node_type(AST::NodeType::StringConst)) {
+        reset_name = AST::cast_to<AST::StringConst>(expr)->get_value();
+    } else if(expr && expr->is_node_type(AST::NodeType::Identifier) &&
+              !AST::cast_to<AST::Identifier>(expr)->get_hier()) {
+        reset_name = AST::cast_to<AST::Identifier>(expr)->get_name();
     } else {
-        static const std::set<std::string> candidates = {"rst_n", "resetn", "aresetn", "rst",
-                                                         "reset"};
-        std::vector<std::string> matches;
-        const auto &inputs = Analysis::Module::get_input_names(AST::to_node(module));
-        for(const auto &name : inputs) {
-            if(candidates.count(to_lower(name))) {
-                matches.push_back(name);
-            }
-        }
-        if(matches.size() != 1) {
-            LOG_ERROR_N(module) << "reset signal neither hinted nor uniquely "
-                                << "inferable: " << matches.size()
-                                << " candidate input(s) — name it with "
-                                << "(* veriparse_reset = \"<port>\" *)";
-            return 1;
-        }
-        reset_name = matches.front();
+        LOG_ERROR_N(pragmalist) << "veriparse_reset names the reset signal, "
+                                << "as a string or an identifier";
+        return 1;
     }
 
-    const auto &lowered = to_lower(reset_name);
-    active_low = lowered.size() >= 2 && lowered.compare(lowered.size() - 2, 2, "_n") == 0;
+    // A port or an internal signal, such as a reset synchronized in the module.
+    const auto &inputs = Analysis::Module::get_input_names(AST::to_node(module));
+    const auto &decl = find_declaration(module, reset_name);
+    if(std::find(inputs.begin(), inputs.end(), reset_name) == inputs.end() &&
+       !std::dynamic_pointer_cast<AST::Net>(decl) && !std::dynamic_pointer_cast<AST::Var>(decl)) {
+        LOG_ERROR_N(pragmalist) << "veriparse_reset names '" << reset_name
+                                << "', which is not a signal of the module";
+        return 1;
+    }
 
-    // §3: veriparse_reset_level overrides the suffix inference,
+    // §3: active high unless veriparse_reset_level says otherwise,
     // veriparse_reset_kind picks the always_ff's reset flavour.
+    active_low = false;
     const auto &level = get_pragma(pragmalist, "veriparse_reset_level");
     if(level) {
         mpz_class value;

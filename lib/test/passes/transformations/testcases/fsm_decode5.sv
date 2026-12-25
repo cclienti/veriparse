@@ -15,7 +15,7 @@ module fsm_decode5 (
         y = tmp;
     end
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         tmp  <= '0;
         busy = 1'b0;

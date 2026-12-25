@@ -20,7 +20,7 @@ module fsm_iface_err2(input var logic clk, input logic rst_n, fsm_iface_err2_bus
         end
     endtask
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= 8'h00;
         forever begin

@@ -10,7 +10,7 @@ module rs232_tx #(parameter int BAUD_DIV = 4) (
      output logic      tx, busy
 );
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         tx <= 1'b1; busy <= 1'b0;
         @(posedge clk);

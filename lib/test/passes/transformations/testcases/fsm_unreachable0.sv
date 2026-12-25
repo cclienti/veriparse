@@ -3,7 +3,7 @@
 // register has two bits. The decoded output has no arm for them either.
 module fsm_unreachable0(input logic clk, input logic rst_n,
                         output logic [1:0] q, output logic busy);
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= 2'd0;
         busy = 1'b0;

@@ -10,7 +10,7 @@ module fsm_static_err3(input var logic clk, input logic rst_n,
         tick();
         if (v != x) tick();
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= 8'd0;
         @(posedge clk);

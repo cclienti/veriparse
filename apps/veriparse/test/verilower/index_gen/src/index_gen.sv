@@ -5,7 +5,7 @@ module index_gen (input logic clk, input logic rst_n, input logic v, input logic
       int i;
       logic [2:0] pick;
 
-      (* veriparse_fsm *)
+      (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
       initial begin
          pick <= '0;
          forever begin

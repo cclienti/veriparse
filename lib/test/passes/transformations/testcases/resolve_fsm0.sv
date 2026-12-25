@@ -2,7 +2,7 @@ module resolve_fsm0 (input logic clk, input logic rst_n,
                      output logic done, output logic [7:0] acc);
    localparam START = 8'd3;
 
-   (* veriparse_fsm *)
+   (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
    initial begin
       done <= 1'b0;
       acc  <= 8'd0;

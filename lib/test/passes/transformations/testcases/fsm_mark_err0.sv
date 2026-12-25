@@ -5,7 +5,7 @@ module fsm_mark_err0 (
     output logic q
 );
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     assign q = a;
 
 endmodule

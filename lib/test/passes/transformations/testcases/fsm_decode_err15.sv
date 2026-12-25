@@ -6,7 +6,7 @@ module fsm_decode_err15 (input logic clk, input logic rst_n, input logic d,
             always_ff @(posedge clk) r <= d;
         end
     endgenerate
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         x = 1'b0;
         @(posedge clk);

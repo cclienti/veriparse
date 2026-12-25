@@ -5,7 +5,7 @@ module fsm_partsel2(input logic clk, input logic rst_n, input logic c,
                     input logic [7:0] d,
                     output logic [15:0] o, output logic [15:0] p);
     logic [15:0] f, g;
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         o <= 16'd0;
         p <= 16'd0;

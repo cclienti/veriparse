@@ -17,7 +17,7 @@ module fsm_static0(input var logic clk, input logic rst_n,
         @(posedge clk);
         q <= v;
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= 8'd0;
         @(posedge clk);
@@ -26,7 +26,7 @@ module fsm_static0(input var logic clk, input logic rst_n,
             @(posedge clk);
         end
     end
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         r <= 8'd0;
         @(posedge clk);

@@ -2,7 +2,7 @@ module temp_line (input logic clk, input logic rst_n,
                   input logic [7:0] a, input logic [7:0] b,
                   output logic [7:0] q, output logic carry);
 
-   (* veriparse_fsm *)
+   (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
    initial begin
       q <= '0;
       carry <= 1'b0;

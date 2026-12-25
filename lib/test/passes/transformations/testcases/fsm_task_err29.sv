@@ -6,7 +6,7 @@ module fsm_task_err29 (input logic clk, input logic rst_n, input logic flag,
             if (flag) o = 8'd1;
         end
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0; done <= 1'b0;
         @(posedge clk);

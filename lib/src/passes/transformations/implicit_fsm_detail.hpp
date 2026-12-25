@@ -607,14 +607,6 @@ inline std::string nba_like_target(const AST::BlockingSubstitution::Ptr &assign)
     return lvalue_target(assign->get_left());
 }
 
-inline std::string to_lower(const std::string &str)
-{
-    std::string result = str;
-    std::transform(result.begin(), result.end(), result.begin(),
-                   [](unsigned char c) { return std::tolower(c); });
-    return result;
-}
-
 inline unsigned int clog2(unsigned int value)
 {
     unsigned int width = 0;

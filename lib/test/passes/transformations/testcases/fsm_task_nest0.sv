@@ -11,7 +11,7 @@ module fsm_task_nest0 (input logic clk, input logic rst_n, input logic [7:0] x,
             r <= f;
         end
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         r <= '0; done <= 1'b0;
         @(posedge clk);

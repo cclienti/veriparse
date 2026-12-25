@@ -7,7 +7,7 @@ module fsm_enc0 (
     output logic [1:0] phase
 );
 
-    (* veriparse_fsm, veriparse_encoding = "output" *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0, veriparse_encoding = "output" *)
     initial begin
         q     <= '0;
         busy  = 1'b0;

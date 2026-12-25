@@ -6,7 +6,7 @@ module fsm_task11 (input var logic clk, input logic rst_n, input var logic en,
             @(posedge ck iff ce);
         end
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0; done <= 1'b0;
         @(posedge clk iff en);

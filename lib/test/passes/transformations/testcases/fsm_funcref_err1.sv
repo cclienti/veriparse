@@ -4,7 +4,7 @@ module fsm_funcref_err1 (input logic clk, input logic rst_n,
     function logic parity(const ref logic [7:0] v);
         parity = ^v;
     endfunction
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0; acc <= 8'd0;
         @(posedge clk);

@@ -4,7 +4,7 @@ module count_line (input logic clk, input logic rst_n, input logic start,
 
    logic [3:0] idx;
 
-   (* veriparse_fsm *)
+   (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
    initial begin
       busy  <= 1'b0;
       done  <= 1'b0;

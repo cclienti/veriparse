@@ -30,7 +30,7 @@ Input — a five-step accumulator, gated by a chip enable:
 module enable_line (input logic clk, input logic rst_n, input logic en,
                     output logic done, output logic [7:0] acc);
 
-   (* veriparse_fsm *)
+   (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
    initial begin
       done <= 1'b0;              // init segment = the reset values
       acc  <= 8'd0;
@@ -110,10 +110,10 @@ module enable_line (input wire logic clk,
 endmodule
 ```
 
-The reset signal (`rst_n`, active-low, synchronous), the chip enable (`en`),
-the state count, and the terminal hold state were all **inferred from the
-source** — nothing was configured. Every inference can be overridden by an
-attribute ([Attribute reference](#attribute-reference)).
+The attributes name the reset signal and its active level; the chip enable
+(`en`), the state count, and the terminal hold state were all **inferred from
+the source**. Other attributes select the encoding, the prefix and the reset
+flavour ([Attribute reference](#attribute-reference)).
 
 ---
 
@@ -215,7 +215,7 @@ incomplete: it deletes them, or empties one that other hard links share.
 A process is compiled if and only if it is marked:
 
 ```systemverilog
-(* veriparse_fsm *)
+(* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
 initial begin
    ...
 end
@@ -280,9 +280,9 @@ The statements **before the first wait** form the init segment: they execute
 before the machine can be suspended, so their assignments are the reset
 values. `verilower` turns them into the reset branch of the `always_ff`:
 
-- the **reset signal** is inferred (or named with `veriparse_reset`);
-- the **active level** defaults to high, or low when the name ends in `_n`
-  (`veriparse_reset_level` overrides);
+- the **reset signal** is named with `veriparse_reset`, which is required;
+- the **active level** defaults to high, whatever the name of the signal;
+  `veriparse_reset_level = 0` makes it active low;
 - the **flavour** defaults to synchronous; `veriparse_reset_kind = "async"`
   adds the reset edge to the sensitivity list.
 
@@ -308,7 +308,7 @@ read (`q <= d;`) needs no reset value, and neither does one assigned by
 
 The reset cannot be *spelled* in the source (an `if (!rst_n)` inside the
 process would be part of the program, not a reset), which is why it is
-inferred from the init segment — ADR-0014 §5.2.
+made from the init segment — ADR-0014 §5.2.
 
 ## Select targets
 
@@ -526,7 +526,7 @@ passed through, a valid gated by the source — is written **beside the process*
 `assign` or an `always_comb` that reads the decoded outputs:
 
 ```systemverilog
-(* veriparse_fsm *)
+(* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
 initial begin
    n <= 2'd0;
    forever begin
@@ -759,21 +759,21 @@ it not to:
 
 ## Attribute reference
 
-Attributes are **hints, never load-bearing** (ADR-0014 §3): each one either
-names what would be inferred, or selects among correct alternatives. A design
-with no attribute except the `veriparse_fsm` mark compiles with defaults.
+A marked process needs `veriparse_reset`, and `veriparse_reset_level = 0` when
+its reset is active low. The other attributes are **hints** (ADR-0014 §3): each
+one selects among correct alternatives, and has a default.
 
 | Attribute | On | Effect | Default when absent |
 |---|---|---|---|
 | `veriparse_fsm` | the `initial` process | compiles this process (the opt-in) | process left untouched |
-| `veriparse_reset = "<port>"` | the process | names the reset input | inferred (see [Reset](#reset)) |
-| `veriparse_reset_level = 0\|1` | the process | reset active level | `1`, or `0` when the name ends in `_n` |
+| `veriparse_reset = "<signal>"` | the process | names the reset signal, a port or a signal of the module | error (see [Reset](#reset)) |
+| `veriparse_reset_level = 0\|1` | the process | reset active level | `1` |
 | `veriparse_reset_kind = "sync"\|"async"` | the process | reset flavour of the generated `always_ff` | `"sync"` |
 | `veriparse_encoding = "binary"\|"one_hot"\|"gray"\|"output"` | the process | state encoding; `"output"` puts the decoded outputs in the state bits ([Encodings](#encodings)) | `"binary"` |
 | `veriparse_prefix = "<id>"` | the process | prefix for generated declarations; must be distinct across a module's marked processes | `__fsm`, `__fsm<N>` |
 | `veriparse_no_unroll` | a `repeat`/`for` loop | keeps the loop rolled (induced countdown / index) | bounded loops unroll |
 
-A hint that cannot take effect (naming a port that does not exist, a
+A hint that cannot take effect (naming a signal that does not exist, a
 `veriparse_no_unroll` on a loop with no cut point, …) is an **error**, not a
 warning — an inert attribute in the source would misdocument the design.
 
@@ -814,7 +814,7 @@ Alongside the lowered RTL, `verilower` documents what it built:
 
 - **State map (JSON)** — always written to `<output>.fsm.json` (or
   `--state-map FILE`): per process, the state variable, width, encoding,
-  entry state, the inferred reset (signal, level, kind, reset registers),
+  entry state, the reset (signal, level, kind, reset registers),
   every state with its value and source line (`lines` when several waits
   share it, under `--fsm-merge`), and every transition with its guard and
   action. This is the machine in machine-readable form — for

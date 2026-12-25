@@ -7,7 +7,7 @@ module fsm_task_err15 (input var logic clk, input logic rst_n,
             @(posedge ck iff ce);
         end
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0;
         @(posedge clk iff en);

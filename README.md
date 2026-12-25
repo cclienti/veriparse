@@ -23,12 +23,12 @@ reference, supported constructs, examples — lives in `docs/`.
 process into an explicit synthesizable state machine. Statements run in
 order, `@(posedge clk)` marks each clock boundary; the tool cuts the process
 at the waits and emits the `always_ff`/`case` machine — state register,
-encoding, reset branch (inferred from the assignments before the first
+encoding, reset branch (made of the assignments before the first
 wait), optional chip enable (`@(posedge clk iff en)`), and state names
 derived from the source's block labels:
 
 ```systemverilog
-(* veriparse_fsm *)
+(* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
 initial begin
    done <= 1'b0;              // init segment = the reset values
    acc  <= 8'd0;

@@ -17,7 +17,7 @@ module fsm_path_limit_err0 (
         pos <= {4'(i), 4'(j), 4'(k)};
     endtask
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         pos <= '0;
         forever scan();

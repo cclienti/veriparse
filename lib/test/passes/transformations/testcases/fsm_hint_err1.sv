@@ -5,7 +5,7 @@ module fsm_hint_err1 (
     output logic b
 );
 
-    (* veriparse_fsm, veriparse_prefix = "__fsm1" *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0, veriparse_prefix = "__fsm1" *)
     initial begin
         a <= 1'b0;
         @(posedge clk);
@@ -13,7 +13,7 @@ module fsm_hint_err1 (
         @(posedge clk);
     end
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         b <= 1'b0;
         @(posedge clk);

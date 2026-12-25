@@ -39,7 +39,7 @@ module fsm_task_arg2(input var logic clk, input logic rst_n, input logic v,
         @(posedge clk);
     endtask
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         flag <= 1'b0;
         r <= 16'd0;

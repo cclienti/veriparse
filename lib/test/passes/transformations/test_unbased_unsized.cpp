@@ -309,24 +309,25 @@ TEST(PassesTransformation_UnbasedUnsized, genvar_init)
 // body's 16-bit use reads 16'h00ff, not all ones.
 TEST(PassesTransformation_UnbasedUnsized, task_argument)
 {
-    const auto r = resolve("module top(input logic clk, input logic rst_n,\n"
-                           "           output logic [15:0] r16, output logic done);\n"
-                           "  task put(input logic [7:0] a);\n"
-                           "    begin\n"
-                           "      r16 <= a;\n"
-                           "      @(posedge clk);\n"
-                           "    end\n"
-                           "  endtask\n"
-                           "  (* veriparse_fsm *)\n"
-                           "  initial begin\n"
-                           "    r16 <= '0; done <= 1'b0;\n"
-                           "    @(posedge clk);\n"
-                           "    put('1);\n"
-                           "    done <= 1'b1;\n"
-                           "    @(posedge clk);\n"
-                           "  end\n"
-                           "endmodule\n",
-                           "top", AST::ParamArg::ListPtr(), /*fsm_elaboration*/ true);
+    const auto r =
+        resolve("module top(input logic clk, input logic rst_n,\n"
+                "           output logic [15:0] r16, output logic done);\n"
+                "  task put(input logic [7:0] a);\n"
+                "    begin\n"
+                "      r16 <= a;\n"
+                "      @(posedge clk);\n"
+                "    end\n"
+                "  endtask\n"
+                "  (* veriparse_fsm, veriparse_reset = \"rst_n\", veriparse_reset_level = 0 *)\n"
+                "  initial begin\n"
+                "    r16 <= '0; done <= 1'b0;\n"
+                "    @(posedge clk);\n"
+                "    put('1);\n"
+                "    done <= 1'b1;\n"
+                "    @(posedge clk);\n"
+                "  end\n"
+                "endmodule\n",
+                "top", AST::ParamArg::ListPtr(), /*fsm_elaboration*/ true);
     ASSERT_EQ(r.rc, 0) << r.log;
     EXPECT_NE(r.verilog.find("r16 <= 8'hff;"), std::string::npos) << r.verilog;
     EXPECT_EQ(r.verilog.find("r16 <= '1;"), std::string::npos) << r.verilog;

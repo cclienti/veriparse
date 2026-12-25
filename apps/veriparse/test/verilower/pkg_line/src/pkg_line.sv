@@ -22,7 +22,7 @@ module pkg_line import pkg_line_lib::*;
     output logic busy,
     output logic done);
 
-   (* veriparse_fsm *)
+   (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
    initial begin
       q    <= '0;
       busy <= 1'b0;

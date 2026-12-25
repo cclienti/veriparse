@@ -2,7 +2,7 @@ module fsm_scope0 (input clk, input rst_n, output reg tick);
    reg [7:0] n;
    reg [7:0] acc;
 
-   (* veriparse_fsm *)
+   (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
    initial begin
       tick <= 1'b0;
       n <= 8'd0;

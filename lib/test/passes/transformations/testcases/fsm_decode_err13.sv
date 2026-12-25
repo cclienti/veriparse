@@ -1,7 +1,7 @@
 module fsm_decode_err13 (input logic clk, input logic rst_n, input logic c,
                          output logic sel);
     logic c_r;
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         c_r <= 1'b0;
         sel = 1'b0;

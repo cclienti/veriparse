@@ -10,7 +10,7 @@ module fsm_multidrive1 (
     always_ff @(posedge clk)
         wide[idx * 4 +: 4] <= d[3:0];
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         idx <= '0;
         done <= 1'b0;

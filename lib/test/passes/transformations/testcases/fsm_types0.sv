@@ -24,7 +24,7 @@ module fsm_types0 #(parameter W = 8) (
         @(posedge clk);
         w <= t;
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0; r <= '0; w <= '0;
         @(posedge clk);

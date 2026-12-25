@@ -29,7 +29,7 @@ module iface_line
       end
    endtask
 
-   (* veriparse_fsm *)
+   (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
    initial begin
       bus.ack <= 1'b0;
       bus.sum <= '0;

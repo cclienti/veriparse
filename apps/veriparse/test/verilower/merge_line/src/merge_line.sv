@@ -14,7 +14,7 @@ module merge_line
     output logic [7:0] sum,
     output logic done);
 
-   (* veriparse_fsm *)
+   (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
    initial begin
       ready <= 1'b0;
       addr  <= 16'd0;

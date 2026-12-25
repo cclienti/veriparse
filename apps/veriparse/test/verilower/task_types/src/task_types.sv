@@ -48,7 +48,7 @@ module task_types #(parameter W = 8)
         s <= 8'd0;
     endtask
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= 8'd0;
         r <= 8'd0;

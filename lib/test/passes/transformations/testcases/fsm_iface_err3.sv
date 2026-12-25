@@ -9,7 +9,7 @@ endinterface
 // whole cycle (ADR-0014 §6.2, §6.3).
 module fsm_iface_err3(input var logic clk, input logic rst_n, fsm_iface_err3_bus.dev bus,
                       output logic [7:0] y);
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         y = 8'h00;
         @(posedge clk);

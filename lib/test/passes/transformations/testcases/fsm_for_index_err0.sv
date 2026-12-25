@@ -11,7 +11,7 @@ module fsm_for_index_err0 (
         pos = 3'(j);
     endtask
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         w <= '0;
         forever begin

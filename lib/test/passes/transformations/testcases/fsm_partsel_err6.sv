@@ -6,7 +6,7 @@ interface fsm_partsel_err6_if;
 endinterface
 module fsm_partsel_err6(input logic clk, input logic rst_n, input logic [15:0] d,
                         output logic [15:0] o, fsm_partsel_err6_if b [2]);
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         o <= 16'd0;
         forever begin

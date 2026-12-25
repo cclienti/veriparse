@@ -2,7 +2,7 @@
 module fsm_static_err1(input var logic clk, input logic rst_n,
     input logic [7:0] x, input logic [7:0] y,
     output logic [7:0] q, output logic [7:0] r);
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= 8'd0;
         @(posedge clk);

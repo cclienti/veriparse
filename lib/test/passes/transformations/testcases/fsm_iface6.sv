@@ -23,7 +23,7 @@ endinterface
 // §5.1). The process clocks on the interface's own clock — the identity the
 // spliced waits carry.
 module fsm_iface6(input logic rst_n, fsm_iface6_bus bus, output logic [1:0] phase);
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         bus.req <= 1'b0;
         phase <= 2'd0;

@@ -26,7 +26,7 @@ module part_line
       word[8*k +: 8] <= d;
    endtask
 
-   (* veriparse_fsm *)
+   (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
    initial begin
       pair <= 16'd0;
       sr   <= 16'd0;

@@ -5,7 +5,7 @@ module fsm_branch_err1 (
     output logic q
 );
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= 1'b0;
         if (c) @(posedge clk);

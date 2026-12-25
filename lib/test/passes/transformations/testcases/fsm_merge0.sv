@@ -4,7 +4,7 @@
 // (ADR-0014 §10.4).
 module fsm_merge0(input logic clk, input logic rst_n, input logic beat, input logic [7:0] d,
                   output logic [7:0] a, output logic [7:0] b, output logic ready);
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         a <= 8'd0;
         b <= 8'd0;

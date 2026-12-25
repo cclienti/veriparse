@@ -7,7 +7,7 @@ module fsm_prune0 (
     output logic done
 );
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         busy <= 1'b0;
         done <= 1'b0;
