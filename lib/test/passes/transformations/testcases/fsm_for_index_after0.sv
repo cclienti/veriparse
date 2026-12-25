@@ -13,7 +13,7 @@ module fsm_for_index_after0 (
         do @(posedge clk); while (!v);
     endtask
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         done <= 1'b0;
         seen <= '0;

@@ -14,7 +14,7 @@ module fsm_task_arg0(input logic clk, input logic rst_n, input logic v,
         end
     endtask
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         flag <= 1'b0;
         r <= '0;

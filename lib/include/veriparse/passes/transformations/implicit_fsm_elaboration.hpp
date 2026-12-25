@@ -29,8 +29,8 @@ namespace Transformations
  * first wait become the reset branch (§5.1), each segment between waits
  * becomes one state of a generated `always_ff`, and a one-shot process parks
  * in an appended hold state — a perpetual `initial forever` machine has none
- * (§2). The reset signal is taken from the `veriparse_reset` hint or
- * inferred from the module inputs (§5), the chip enable from a uniform
+ * (§2). The reset signal is the one `veriparse_reset` names (§5),
+ * the chip enable comes from a uniform
  * `iff` on the waits (§5.3).
  *
  * Actions hold nonblocking assignments to registers or selects of them
@@ -301,8 +301,8 @@ private:
     /// the waits are bare.
     int check_enable(const std::vector<AST::EventStatement::Ptr> &waits, AST::Node::Ptr &enable);
 
-    /// §5: `veriparse_reset` hint, else the unique matching module input.
-    /// Fills the signal name and its active level.
+    /// §5: the signal `veriparse_reset` names, and its active level: high
+    /// unless `veriparse_reset_level` is 0.
     int find_reset(const AST::Module::Ptr &module, const AST::Pragmalist::Ptr &pragmalist,
                    std::string &reset_name, bool &active_low);
 

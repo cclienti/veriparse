@@ -4,7 +4,7 @@ module fsm_real_err5 (input var logic clk, input logic rst_n, output logic [7:0]
         @(posedge clk);
     endtask
     real x;
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial forever begin
         @(posedge clk);
         half(x);

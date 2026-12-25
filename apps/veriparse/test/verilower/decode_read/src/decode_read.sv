@@ -12,7 +12,7 @@ module decode_read
 
    logic [3:0] k;
 
-   (* veriparse_fsm *)
+   (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
    initial begin
       y = 8'd0;
       z = 8'sd0;

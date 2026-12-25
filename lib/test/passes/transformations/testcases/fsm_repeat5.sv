@@ -6,7 +6,7 @@ module fsm_repeat5 (
     output logic done
 );
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         rows <= '0;
         cols <= '0;

@@ -13,7 +13,7 @@ module fsm_func_err2 (
         end
     endfunction
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0;
         @(posedge clk);

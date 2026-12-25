@@ -535,7 +535,7 @@ explicit synthesizable FSM (ADR-0014). The user-facing reference is
 - Cuts the process at every `@(posedge clk)` and walks the path cover:
   each path between two consecutive cut points becomes a guarded transition,
   with infeasible paths pruned structurally.
-- Init segment → reset branch (signal/level/kind inferred or hinted);
+- Init segment → reset branch (signal/level/kind given by attributes);
   uniform `iff` conditions → a single chip enable.
 - A structural pre-lowering runs per marked process before the walk, each
   stage its own runnable pass: `SubroutinePortNormalizer` (arguments

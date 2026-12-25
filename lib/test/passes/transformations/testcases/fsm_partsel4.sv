@@ -11,7 +11,7 @@ module fsm_partsel4(input logic clk, input logic rst_n, input logic c,
         bits[i[3:0]] <= 1'b1;
         q <= i[3:0];
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         bits <= 16'd0;
         marks <= 16'd0;

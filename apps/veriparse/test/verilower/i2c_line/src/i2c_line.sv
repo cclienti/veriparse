@@ -20,7 +20,7 @@ module i2c_line
       end
    endtask
 
-   (* veriparse_fsm *)
+   (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
    initial begin
       scl  <= 1'b1;
       sda  <= 1'b1;

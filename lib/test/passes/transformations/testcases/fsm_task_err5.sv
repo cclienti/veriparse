@@ -6,7 +6,7 @@ module fsm_task_err5 (input logic clk, input logic rst_n,
             @(posedge clk);
         end
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         r <= '0;
         @(posedge clk);

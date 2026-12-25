@@ -2,7 +2,7 @@
 // in one thing, so --fsm-merge keeps every state (ADR-0014 §10.4).
 module fsm_merge1(input logic clk, input logic rst_n, input logic v, input logic w,
                   output logic [3:0] q, output logic y);
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= 4'd0;
         y = 1'b0;

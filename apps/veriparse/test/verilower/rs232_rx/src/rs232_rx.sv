@@ -12,7 +12,7 @@ module rs232_rx #(parameter int BAUD_DIV = 4) (
      output logic      valid
 );
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         data <= '0; valid <= 1'b0;
         @(posedge clk);

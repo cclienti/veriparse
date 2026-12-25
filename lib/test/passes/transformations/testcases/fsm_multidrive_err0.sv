@@ -8,7 +8,7 @@ module fsm_multidrive_err0 (
     always_ff @(posedge clk)
         if (a) q <= 8'd7;
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0;
         @(posedge clk);

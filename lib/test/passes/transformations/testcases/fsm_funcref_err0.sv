@@ -5,7 +5,7 @@ module fsm_funcref_err0 (input logic clk, input logic rst_n,
         v = v + 8'd1;
         bump = v[0];
     endfunction
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0; acc <= 8'd0;
         @(posedge clk);

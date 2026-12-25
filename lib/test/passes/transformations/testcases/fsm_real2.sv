@@ -5,7 +5,7 @@ module fsm_real2 (input var logic clk, input logic rst_n, output logic [7:0] q);
     task automatic put(input real f);
         q <= f;
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0;
         @(posedge clk);

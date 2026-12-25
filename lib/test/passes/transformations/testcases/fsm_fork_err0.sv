@@ -5,7 +5,7 @@ module fsm_fork_err0 (
     output logic r
 );
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= 1'b0;
         @(posedge clk);

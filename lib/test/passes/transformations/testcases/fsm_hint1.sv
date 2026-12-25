@@ -6,7 +6,7 @@ module fsm_hint1 (
     output logic done
 );
 
-    (* veriparse_fsm, veriparse_encoding = "gray" *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0, veriparse_encoding = "gray" *)
     initial begin
         q <= '0;
         done <= 1'b0;

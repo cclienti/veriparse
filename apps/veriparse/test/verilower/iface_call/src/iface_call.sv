@@ -28,7 +28,7 @@ module iface_call
    iface_call_bus bus,
    output logic [1:0] phase);
 
-   (* veriparse_fsm *)
+   (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
    initial begin
       bus.req <= 1'b0;
       phase   <= 2'd0;

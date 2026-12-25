@@ -6,7 +6,7 @@ module fsm_partsel_err5(input logic clk, input logic rst_n, input logic [7:0] d,
         @(posedge clk); o[7:0] <= d;
         @(posedge clk); o[15:8] <= d;
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= 16'd0;
         forever t(q);

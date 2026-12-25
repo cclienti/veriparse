@@ -8,13 +8,13 @@ module fsm_task_err10 (input logic clk, input logic rst_n,
             @(posedge clk);
         end
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         scl <= 1'b1;
         @(posedge clk);
         pulse();
     end
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0;
         @(posedge clk);

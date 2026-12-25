@@ -1,7 +1,7 @@
 module branch_line (input logic clk, input logic rst_n, input logic mode,
                     input logic [7:0] d, output logic done, output logic [7:0] acc);
 
-   (* veriparse_fsm *)
+   (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
    initial begin
       acc  <= '0;
       done <= 1'b0;

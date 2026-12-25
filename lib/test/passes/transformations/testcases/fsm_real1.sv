@@ -18,7 +18,7 @@ module fsm_real1 (input var logic clk, input logic rst_n,
         end
         if (!f) q <= 8'd1; else q <= 8'd2;
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0; r <= '0;
         @(posedge clk);

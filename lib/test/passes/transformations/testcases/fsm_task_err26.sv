@@ -12,7 +12,7 @@ module fsm_task_err26 (input var logic clk, input logic rst_n,
         end
     endtask
     logic [7:0] cfg;
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0; done <= 1'b0; cfg <= 8'd1;
         @(posedge clk);

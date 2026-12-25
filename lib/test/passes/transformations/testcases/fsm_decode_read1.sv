@@ -6,7 +6,7 @@ module fsm_decode_read1(input logic clk, input logic rst_n, input logic [3:0] a,
                         output logic [1:0][3:0] m, output logic [1:0][3:0] mm,
                         output logic [15:0] q);
     logic [3:0] k;
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         m = '{4'd0, 4'd0};
         mm <= 8'd0;

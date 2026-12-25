@@ -18,7 +18,7 @@ module fsm_alpha5 (input var logic clk, input logic rst_n,
         mid();
         r <= data;
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0; p <= '0; r <= '0;
         @(posedge clk);

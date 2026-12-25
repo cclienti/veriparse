@@ -11,7 +11,7 @@ module fsm_task_err22 (input var logic clk, input logic rst_n,
             end
         end
     endtask
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0; done <= 1'b0;
         step(clk);

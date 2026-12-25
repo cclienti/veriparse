@@ -10,7 +10,7 @@ endinterface
 // (ADR-0014 §6, IEEE 1800-2017 §25.3).
 module fsm_iface0(input var logic clk, input logic rst_n, fsm_iface0_bus.dev bus,
                   output logic [7:0] q);
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         bus.ack <= 1'b0;
         q <= 8'h00;

@@ -1,7 +1,6 @@
 module fsm_reset_err0 (
     input logic clk,
-    input logic rst,
-    input logic reset,
+    input logic rst_n,
     output logic q
 );
 

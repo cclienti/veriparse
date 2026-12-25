@@ -12,7 +12,7 @@ module fsm_partsel1(input logic clk, input logic rst_n, input logic c,
     logic [15:0] f;
     assign o = mem[i[1:0]];
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         pair <= 16'd0;
         sr <= 16'd0;

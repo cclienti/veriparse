@@ -1,7 +1,7 @@
 module fsm_scope_hier0 (input clk, input rst_n, output reg tick, output wire [7:0] dbg);
    reg [7:0] n;
 
-   (* veriparse_fsm *)
+   (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
    initial begin
       tick <= 1'b0;
       n <= 8'd0;

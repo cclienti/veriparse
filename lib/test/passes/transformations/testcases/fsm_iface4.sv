@@ -15,7 +15,7 @@ module fsm_iface4(input var logic clk, input logic rst_n, fsm_iface4_bus.dev bus
         end
     endtask
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         bus.sum <= 8'h00;
         q <= 8'h00;

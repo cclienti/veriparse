@@ -7,7 +7,7 @@ module fsm_forever0 (
     output logic armed
 );
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0;
         phase <= 1'b0;

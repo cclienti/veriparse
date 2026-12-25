@@ -7,7 +7,7 @@ module fsm_name0 (
     output logic done
 );
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         begin : SETUP
             q <= '0;

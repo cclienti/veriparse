@@ -644,9 +644,15 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_always_err0) { TEST_ERROR_
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_mark_err0) { TEST_ERROR_SV; }
 // The mark on an initial with no wait: nothing to compile (§2, §9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_mark_err1) { TEST_ERROR_SV; }
-// Reset neither hinted nor uniquely inferable: two candidate inputs (§5,
-// §9).
+// The level is high unless it is given, whatever the name of the reset (§5).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset0) { TEST_CORE_SV; }
+// A reset made inside the module, active low (§5).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset1) { TEST_CORE_SV; }
+// No reset is given, and none is taken from the names of the inputs (§5, §9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_err0) { TEST_ERROR_SV; }
+// The reset names nothing in the module, or a parameter (§5, §9).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_err1) { TEST_ERROR_SV; }
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_err2) { TEST_ERROR_SV; }
 // fork/join: concurrent control flow the state model cannot express (§9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_fork_err0) { TEST_ERROR_SV; }
 // disable: abortive control flow the state model cannot express (§9).

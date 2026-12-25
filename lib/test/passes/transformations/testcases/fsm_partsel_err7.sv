@@ -6,7 +6,7 @@ interface fsm_partsel_err7_if;
 endinterface
 module fsm_partsel_err7(input logic clk, input logic rst_n, input logic [15:0] d,
                         input logic [3:0] i, fsm_partsel_err7_if b [2]);
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         b[0].q <= 16'd0;
         forever begin

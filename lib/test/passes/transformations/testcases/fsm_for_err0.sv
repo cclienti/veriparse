@@ -7,7 +7,7 @@ module fsm_for_err0 (
     logic [3:0] i;
     logic [3:0] j;
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         q <= '0;
         @(posedge clk);

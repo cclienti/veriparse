@@ -4,7 +4,7 @@ module fsm_repeat11 (
     output logic [1:0] phase
 );
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         phase <= 2'd0;
         @(posedge clk);

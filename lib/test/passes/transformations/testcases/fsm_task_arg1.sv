@@ -27,7 +27,7 @@ module fsm_task_arg1(input var logic clk, input logic rst_n, fsm_task_arg1_bus.d
         @(posedge clk);
     endtask
 
-    (* veriparse_fsm *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
         io <= 4'd1;
         r <= '0;

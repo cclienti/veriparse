@@ -48,7 +48,7 @@ module arg_line
    logic [3:0] io;
    logic [7:0] k;
 
-   (* veriparse_fsm *)
+   (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
    initial begin
       io   <= 4'd1;
       r    <= '0;
