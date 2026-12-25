@@ -773,8 +773,8 @@ one selects among correct alternatives, and has a default.
 | `veriparse_prefix = "<id>"` | the process | prefix for generated declarations; must be distinct across a module's marked processes | `__fsm`, `__fsm<N>` |
 | `veriparse_no_unroll` | a `repeat`/`for` loop | keeps the loop rolled (induced countdown / index) | bounded loops unroll |
 
-A hint that cannot take effect (naming a signal that does not exist, a
-`veriparse_no_unroll` on a loop with no cut point, …) is an **error**, not a
+A hint that cannot take effect (a misspelled attribute, a signal that does
+not exist, a `veriparse_no_unroll` on a loop with no cut point, …) is an **error**, not a
 warning — an inert attribute in the source would misdocument the design.
 
 ---
