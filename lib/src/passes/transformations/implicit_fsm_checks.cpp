@@ -563,7 +563,7 @@ int ImplicitFsmElaboration::check_enable(const std::vector<AST::EventStatement::
 
 int ImplicitFsmElaboration::find_reset(const AST::Module::Ptr &module,
                                        const AST::Pragmalist::Ptr &pragmalist,
-                                       std::string &reset_name, bool &active_low)
+                                       AST::Identifier::Ptr &reset_id, bool &active_low)
 {
     // §5: the author states the reset. A name says nothing about the role
     // of a signal or its active level, so neither is read from it.
@@ -575,24 +575,39 @@ int ImplicitFsmElaboration::find_reset(const AST::Module::Ptr &module,
         return 1;
     }
     const auto &expr = reset->get_expression();
+    std::string reset_name;
     if(expr && expr->is_node_type(AST::NodeType::StringConst)) {
         reset_name = AST::cast_to<AST::StringConst>(expr)->get_value();
-    } else if(expr && expr->is_node_type(AST::NodeType::Identifier) &&
-              !AST::cast_to<AST::Identifier>(expr)->get_hier()) {
-        reset_name = AST::cast_to<AST::Identifier>(expr)->get_name();
+        reset_id = parse_path(reset_name, pragmalist->get_filename(), pragmalist->get_line());
+    } else if(expr && expr->is_node_type(AST::NodeType::Identifier)) {
+        reset_id = AST::cast_to<AST::Identifier>(expr);
+        if(check_static_hier(expr)) {
+            return 1;
+        }
+        reset_name = Analysis::Statement::identifier_key(reset_id);
     } else {
         LOG_ERROR_N(pragmalist) << "veriparse_reset names the reset signal, "
                                 << "as a string or an identifier";
         return 1;
     }
 
-    // A port or an internal signal, such as a reset synchronized in the module.
-    const auto &inputs = Analysis::Module::get_input_names(AST::to_node(module));
-    const auto &decl = find_declaration(module, reset_name);
-    if(std::find(inputs.begin(), inputs.end(), reset_name) == inputs.end() &&
-       !std::dynamic_pointer_cast<AST::Net>(decl) && !std::dynamic_pointer_cast<AST::Var>(decl)) {
+    // A member of an interface port is a signal of the machine (§6.3).
+    // Otherwise the reset is a port or an internal signal, such as a reset
+    // synchronized in the module.
+    bool known = false;
+    if(reset_id && reset_id->get_hier()) {
+        known = hier_is_iface_member(reset_id, m_proc.iface_ports);
+    } else if(reset_id) {
+        const auto &inputs = Analysis::Module::get_input_names(AST::to_node(module));
+        const auto &decl = find_declaration(module, reset_name);
+        known = std::find(inputs.begin(), inputs.end(), reset_name) != inputs.end() ||
+                std::dynamic_pointer_cast<AST::Net>(decl) ||
+                std::dynamic_pointer_cast<AST::Var>(decl);
+    }
+    if(!known) {
         LOG_ERROR_N(pragmalist) << "veriparse_reset names '" << reset_name
-                                << "', which is not a signal of the module";
+                                << "', which is neither a signal of the module nor a member "
+                                << "of one of its interface ports";
         return 1;
     }
 
