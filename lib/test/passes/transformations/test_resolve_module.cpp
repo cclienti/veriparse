@@ -138,3 +138,22 @@ TEST(PassesTransformation_ResolveModule, resolve_hier_fold0) { TEST_CORE_IFACE_S
 // A zero-argument call has no args list: constant evaluation treats it as
 // empty (it used to crash) and folds.
 TEST(PassesTransformation_ResolveModule, resolve_zeroarg0) { TEST_CORE_IFACE_SV; }
+
+// (* veriparse_no_unroll *) on an unnamed block of loops is refused, although
+// the block is dissolved before the loops unroll (ADR-0014 §7.2).
+TEST(PassesTransformation_ResolveModule, no_unroll_err1)
+{
+    ENABLE_LOGGER;
+
+    Parser::Verilog verilog;
+    verilog.set_sv_mode(true);
+    verilog.parse(test_helpers.get_sv_filename(test_name));
+    AST::Node::Ptr source = verilog.get_source();
+    ASSERT_TRUE(source != nullptr);
+
+    Passes::Analysis::Module::ModulesMap modules_map;
+    Passes::Analysis::Module::get_module_dictionary(source, modules_map);
+    ASSERT_TRUE(modules_map.count(test_name) == 1);
+    Passes::Transformations::ResolveModule resolve(AST::ParamArg::ListPtr(), modules_map);
+    ASSERT_NE(0, resolve.run(modules_map[test_name]));
+}

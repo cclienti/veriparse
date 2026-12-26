@@ -61,6 +61,11 @@ int ResolveModule::process(AST::Node::Ptr node, AST::Node::Ptr parent)
         return 1;
     }
 
+    // Before ScopeElevator dissolves the block an attribute stands on.
+    if(LoopUnrolling::check_no_unroll(node)) {
+        return 1;
+    }
+
     // Before any name is replaced and any statement moved: the passes below
     // take a name for a declaration (ADR-0030 §2).
     ScopeResolution scope_resolution;
@@ -164,6 +169,9 @@ int ResolveModule::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     // exactly as local text did, and rebuild the function dictionary so a
     // spliced function folds like a local one.
     if(hier_calls.spliced()) {
+        if(LoopUnrolling::check_no_unroll(node)) {
+            return 1;
+        }
         // The names of the clone are those of the interface's scopes: they
         // are made unique among those of the module (ADR-0030 §3).
         if(ScopeResolution(hier_calls.spliced_names()).run(node)) {

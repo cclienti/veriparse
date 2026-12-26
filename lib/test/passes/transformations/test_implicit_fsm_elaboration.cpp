@@ -660,9 +660,8 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_iface1) { TEST_CORE_
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_iface2) { TEST_CORE_SV; }
 // A path that is not a member of an interface port of the module (§5, §9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_reset_iface_err0) { TEST_ERROR_SV; }
-// A misspelled attribute, and the attribute of a loop on the process (§3, §9).
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_attr_err0) { TEST_ERROR_SV; }
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_attr_err1) { TEST_ERROR_SV; }
+// An unknown veriparse_ attribute is ignored with a warning (§3).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_attr1) { TEST_CORE_SV; }
 // An attribute of another tool is left alone (§3).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_attr0) { TEST_CORE_SV; }
 // fork/join: concurrent control flow the state model cannot express (§9).

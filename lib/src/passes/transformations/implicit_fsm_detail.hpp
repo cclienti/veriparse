@@ -96,38 +96,29 @@ collect_marked(const AST::Module::Ptr &module)
     return marked;
 }
 
-/// §3: refuse a `veriparse_` attribute a marked process does not take. The
-/// prefix is reserved, so it is a misspelling or a misplaced attribute, and
-/// a misspelled reset level would invert the reset silently.
-inline int check_process_attributes(const AST::Pragmalist::Ptr &pragmalist)
+/// §3: warn on a `veriparse_` attribute a marked process does not take: a
+/// misspelling, or a hint of a later version.
+inline void warn_unknown_attributes(const AST::Pragmalist::Ptr &pragmalist)
 {
     static const std::set<std::string> known = {"veriparse_fsm",         "veriparse_reset",
                                                 "veriparse_reset_level", "veriparse_reset_kind",
                                                 "veriparse_encoding",    "veriparse_prefix"};
     const auto &pragmas = pragmalist->get_pragmas();
     if(!pragmas) {
-        return 0;
+        return;
     }
-    int ret = 0;
     for(const auto &pragma : *pragmas) {
         if(!pragma || pragma->get_name().rfind("veriparse_", 0) != 0 ||
            known.count(pragma->get_name()) != 0) {
             continue;
         }
-        if(pragma->get_name() == "veriparse_no_unroll") {
-            LOG_ERROR_N(pragmalist) << "veriparse_no_unroll goes on a loop, not on the "
-                                    << "marked process";
-        } else {
-            std::string names;
-            for(const auto &name : known) {
-                names += (names.empty() ? "" : ", ") + name;
-            }
-            LOG_ERROR_N(pragmalist) << "unknown attribute '" << pragma->get_name()
-                                    << "' on a marked process: it takes " << names;
+        std::string names;
+        for(const auto &name : known) {
+            names += (names.empty() ? "" : ", ") + name;
         }
-        ret += 1;
+        LOG_WARNING_N(pragmalist) << "unknown attribute '" << pragma->get_name()
+                                  << "' on a marked process is ignored: it takes " << names;
     }
-    return ret;
 }
 
 /// §13.5.2's net-actual refusal, worded once for task and function calls.
