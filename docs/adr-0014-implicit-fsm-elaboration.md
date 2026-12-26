@@ -90,8 +90,8 @@
     §9's table is consequently **not** a second copy of ADR-0007's blacklist.
     It answers a different question — *can this marked process be compiled?*
     — at the one point where `SynthesizableCheck` cannot be asked. Where a
-    row names something non-synthesizable anywhere (`#delay`, `fork`, a
-    system task in a design file), the general verdict stays ADR-0007's and
+    row names something non-synthesizable anywhere (`#delay`, `fork`), the
+    general verdict stays ADR-0007's and
     grows there additively per its §2.1; this ADR claims only the marked
     process.
   - **ADR-0005 §3.2.1** deferred mixed/nested jump lowering behind a flag
@@ -173,10 +173,8 @@ initial begin
 end
 ```
 
-Under a shape-only rule that is a schedulable process. §9 rejects the
-system tasks, so *this* block would at least fail loudly — but it would
-fail loudly on a file the tool was never asked to touch, which is its own
-defect. And the stimulus generator beside it that drives its signals with
+Under a shape-only rule that is a schedulable process, in a file the tool
+was never asked to touch. And the stimulus generator beside it that drives its signals with
 plain assignments between edge waits carries nothing for §9 to catch:
 `verilower` would compile it into an `always_ff`.
 And the hazard is sharpest for exactly the construct this ADR compiles:
@@ -400,8 +398,8 @@ end
 
 The dispatch reads the selector's entry value (§6.1 rule 4), §6's commit
 rule governs its updates — the new value is seen at the *next* dispatch,
-after a wait, never in the same cycle — and §6/§9 force a reset value into
-the preamble, since the first lap reads the selector before writing it. It
+after a wait, never in the same cycle — and the preamble gives it a reset
+value, since the first lap reads the selector before writing it. It
 is how a **computed jump** is written in structured control: the loop
 closes on a single dispatch point and the branch on data reaches any arm,
 which is the shape a command processor with multi-cycle handlers wants.
@@ -463,6 +461,12 @@ It is well-defined for free. A preamble that *reads* a variable it has not
 itself assigned would be reading an uninitialised value at time zero, and
 §6 already makes that an error — so an `initial` reset branch cannot
 accidentally depend on state that reset does not establish.
+
+**A system task or an assertion there is copied too** (§6.5). The reset
+branch holds it with the reset values, and runs it at every clock edge of the
+reset, where the source runs it once: a `$display` prints at each of them.
+An action of the assertion may therefore only print: one that commits a
+register would give it a reset value that follows the condition.
 
 The preamble needs a cut point after it before the loop writes the same
 registers again — §6's commit rule, nothing more — but **where that cut point
@@ -782,43 +786,19 @@ variable taking `<=` like any other. What they may not do is write `=` to
 something that has to survive the edge — there is nothing for the pass to
 build out of that.
 
-**Every `<=` must be committed**, and that is the rule the discipline needs
-to be worth anything. A nonblocking assignment schedules a value for the
-next edge; if a second `<=` to the same register runs before that edge, the
-first never takes effect — it was written and never committed. So **on any
-one path through a segment there is at most one `<=` per register**, which
-in §C.1's terms is simply that `s_p` holds one update per target rather
-than the last of several. Two of them on one path is an **error**.
+**Two `<=` to one register in one cycle are kept as written**, in their
+order: the last one takes effect, in the lowered module as in the source
+(IEEE 1800-2017 §10.4.2). An unrolled loop, a branch followed by an
+unconditional write and two calls of a task that follow one another all
+produce them. Verilator 5.054 and Icarus Verilog 13.0 were measured to
+agree on such a source.
 
-The rule is not about where the wait sits. A `forever` body may open with
-its `@(posedge clk)` or close with one — the loop makes those the same
-thing — and neither spelling is preferred. What matters is only that a cut
-point separates any two writes to the same register.
-
-**The idiom is to guard, not to separate.** A write that belongs to only
-one path goes under the condition that selects that path, so each path
-commits once; inserting a wait between two unconditional writes also obeys
-the rule but says something different about the machine, and usually not
-what was meant. Appendix A shows the guarded form.
-
-This is stricter than the standard, which defines the double write (§10.4.2:
-the last in a time step wins) rather than forbidding it. The reason for
-being stricter is that the definition is not what simulators deliver: an
-earlier RS232 transmitter that closed a frame with an unconditional
-`busy <= 1'b0` and opened the next with `busy <= 1'b1` in the same cycle was
-measured to give opposite answers on Verilator and on Icarus/ModelSim — the
-same file, the same testbench. A source whose meaning depends on that is not
-a specification, which is what §1 asks it to be.
-
-A register of the process **read before assigned** on the first path out of
-reset takes its value from the init segment — the rule is about storage the
-process itself writes; inputs and signals driven by other processes are
-simply reads. If it has none, the behavioural source
-would propagate `x` while the synthesized register comes up at whatever
-reset gives it, and the two disagree exactly where debugging is hardest —
-so the pass says so, and loudly: the init segment is the reset branch
-(§5.1), a value it cannot supply is unrecoverable, and there is no later
-lap to make the read meaningful. It is an **error**.
+A register of the process **read before assigned**, with no value from the
+init segment, is lowered as written, with no message. It is not in the
+reset branch (§5.1), so the source and the lowered module both read it
+unreset, as in a hand-written datapath register. Under a condition the two
+may part on `x`: nested forks become conjunctions (`v && f`, `v && !f`,
+else). The author gives such a register an init value.
 
 ### 6.1 Within-segment semantics — translation is substitution, not rewriting
 
@@ -883,9 +863,8 @@ straightforward implementation goes wrong:
 
 1. **Repeated assignment.** Several `=` to one local collapse to the last
    after substitution — that is the whole point of a combinational name.
-   Several `<=` to one register on one path do **not** collapse: §6 makes
-   them an error, because the first was never committed. Branches are not
-   repetition — `if (c) x <= a; else x <= b;` is one write per path.
+   Several `<=` to one register on one path do **not** collapse: §6 keeps
+   them in their order, and the last one takes effect at the edge.
 2. **Partial targets.** `bits[i] <= rx;` updates one slice and leaves the
    rest holding, and a scope-local `=` can do the same. The environments
    and `s_p` therefore track **per-slice** values, not whole variables; a
@@ -985,8 +964,7 @@ lowering splits them by discipline: every `<=` stays in the `always_ff`
 with the transitions, every module-level `=` moves into one
 **`always_comb` over the state register**, the classic Moore output
 decode. One signal, one discipline: a target taking both `=` and `<=`
-in the process is an error, and a decoded output joins the §9.2.2.4
-multi-driver check like any register.
+in the process is an error.
 
 **The value model is the arriving convention.** In the source, a segment's
 `=` executes at the edge that opens the segment, and the value holds until
@@ -1055,8 +1033,8 @@ refuted it — an input legitimately changes *on* the arrival edge, the
 `always_ff` sampled it before that edge to choose the transition, and the
 emitted arm re-reads it after, so the two disagree for the whole arrived
 cycle whenever the input flipped. The fix is the message: register the
-input, **in this process**, and the register is stable for the cycle by
-§9.2.2.4. The same edge-time hazard makes anything **driven outside the
+input, **in this process**, and the register is stable for the cycle. The
+same edge-time hazard makes anything **driven outside the
 process** an input in disguise — another process's register, an instance
 output — so those operands are rejected identically, and the check is not
 laundered away by indirection: a continuous assign, the author's or a
@@ -1219,50 +1197,48 @@ at a time:
 ```
 
 A select **names its register** for every rule this ADR states per
-register: one discipline per signal (§6.2), one driver (§9.2.2.4), a
-decode value that may not read a register its arriving path commits
-(§6.2). A partial commit is a commit there, which is the conservative
-reading. Three rules need more than the name, and track **bits**:
+register: one discipline per signal (§6.2), a decode value that may not
+read a register its arriving path commits (§6.2). A partial commit is a
+commit there, which is the conservative reading.
 
-- **One commit per bit on a path** (§6). Two selects of one register in
-  one segment are legal when they share no bit, and a whole commit in one
-  arm of a branch against a select in the other is one commit on each
-  path. A bit committed twice is the §6 error. The bits are known when the
-  bounds are constant, at the point of the check: a literal, a parameter
-  expression, an expression of an unrolled loop's index (`word[8*k +: 8]`
-  in a `for` over `k`).
-- **Read before assigned** (§6, §9). A select assigns the bits it names.
-  A read of the whole register needs every bit assigned on every path out
-  of reset, or an init value; a read of a select with constant bounds
-  needs those bits only. So a register with no reset value may be assigned
-  by selects alone, which the whole-register rewrite `f <= {d, f[7:0]}`
-  could not express: it reads `f`.
-- **The index is a read** (§6.1). The index expressions of a select take
-  the segment's substitutions like a right-hand side: a temporary, a task
-  formal, the index of a rolled `for` in the cycle that assigns it. The
-  signal selected from is a write position and keeps its name.
-
-Bits are tracked for a register declared in the module with one packed
-range and no unpacked dimension, up to 4096 bits. Where they are not
-known, the rules fall back on what can be shown, and say so:
-
-- a select whose bounds are not constant, an element of an array, or a
-  select of a register outside the tracked class is **the only commit to
-  its register on any path of its segment**; beside another one the two
-  cannot be shown to write different bits, and the pair is refused;
-- such a select assigns nothing for the read-before-assigned rule, so a
-  register read back needs an init value. An array is therefore written
-  by the process and read outside it, or read by the process once a later
-  rule gives its elements a status.
+**The index is a read** (§6.1). The index expressions of a select take
+the segment's substitutions like a right-hand side: a temporary, a task
+formal, the index of a rolled `for` in the cycle that assigns it. The
+signal selected from is a write position and keeps its name.
 
 Two forms stay refused (§9): a **concatenation** as a target, which names
 no single register, and a select of a **task formal**, whose capture and
 copy-out are whole commits of its storage (§7.4). A `ref` formal is no way
 around it: §7.4 refuses any `<=` through one. A task selects the
-module-level signal itself, as it may any signal of the module. The index
-register of a rolled `for` and a formal's
-capture are whole commits too: a select beside one in a segment is the
-one-commit error above.
+module-level signal itself, as it may any signal of the module.
+
+### 6.5 System tasks and immediate assertions — copied as written
+
+`$display`, `$write`, `$fdisplay`, `$fwrite` and their `b`/`h`/`o` forms,
+`$finish`, `$stop`, `$fatal`, `$error`, `$warning` and `$info` (§20.2,
+§20.10, §21.2.1, §21.3.2), and the immediate `assert`, `assume` and
+`cover` (§16.3) write no signal of their own and read their operands where
+they stand. The state that runs one takes a copy, in its place among the
+statements, with the segment's values substituted (§6.1). It runs once, so
+its arguments may call any system function (`$time`, `$random`). The value
+of a `<=` may read the time (`$time`, `$stime`, `$realtime`), which is the
+same in the whole cycle.
+
+The other system tasks are refused (§9). One that writes a signal
+(`$readmemh`, `$sscanf`, `$cast`) or reads its arguments later (`$strobe`,
+`$monitor`) needs more than a copy, for code that drives a simulation.
+
+**An action that takes part in the control flow is that of an `if`.**
+`assert (c) P else F` runs P or F as `if (c) P else F` does. When an action
+holds a wait, a jump, a loop, a `=` or a task call, `FsmAssertionLowering`
+writes that `if`, before the loops are unrolled. An `assert` or `assume` with
+no `else` gets the `$error` it reports by default; a `cover` stays beside
+its `if`. The rewrite is for the marked processes and the tasks that only
+they call. A task that the rest of the module calls too stays in the output
+with its assertions, and such an action is refused there, like the one of a
+deferred assertion (§9). A jump in the `else` of an `if` is a shape the
+unroller does not take (ADR-0005 §3.2): a bounded loop whose assertion jumps
+from its `else` is refused as not unrolled.
 
 ## 7. Decision 6 — loops
 
@@ -1449,14 +1425,14 @@ the loop becomes data-dependent, which is exactly this section:
 logic [3:0] i;                              // 4 bits: the exit value 8 must
 …                                           // be representable, or `i < 8`
 initial begin                               // never fails
-  tx <= 1'b1; busy <= 1'b0; i <= 4'd0;      // reset value: §6 requires one
+  tx <= 1'b1; busy <= 1'b0; i <= 4'd0;      // reset value
   @(posedge clk);
   forever begin
     …
     begin : DATA
       while (i < 8) begin
         tx <= data[i[2:0]];                 // entry value — no substitution
-        i  <= i + 4'd1;                     // committed once per path (§6)
+        i  <= i + 4'd1;                     // one write of `i` per lap
         (* veriparse_no_unroll *)
         repeat (BAUD_DIV) @(posedge clk);
       end
@@ -1559,13 +1535,16 @@ exactly one new general mechanism and one lifetime rule:
   storage takes the next free one (`<task>_<local>_0`, ADR-0030 §3). Formals follow the same law: `<=` through an
   `input`/`output`/`inout` formal needs a **static task**, and those
   hoist per call site as `<task>_<ordinal>_<formal>` — copy-in
-  overwrites at entry before any read could tell the difference — with
-  `output` taking the **assign-before-read check**: an output formal
+  overwrites at entry before any read could tell the difference — except an
+  `output`, one register for all the calls of one process as a local is (a
+  copy-out at the edge of the last `<=` reads what the previous call left;
+  two processes never share it, each would drive it), with the
+  **assign-before-read check**: an output formal
   read before its first write would expose storage the source never
   defined.
 - **What a static task shares (2026-12-17).** All the calls of a static
   task share the storage of its arguments and locals (§13.3.1). In one
-  process the calls follow one another, and each one sets the arguments
+  process the calls follow one another, and each one sets its inputs
   before it reads them: a copy per call cannot be told apart. Two processes
   can be in the task at the same time once it holds a wait. The second call
   then replaces the arguments of the first, in the source but not in the
@@ -1573,7 +1552,9 @@ exactly one new general mechanism and one lifetime rule:
   would have two drivers, so such a task is refused when several processes
   of the module call it: it must be `automatic`, or written once per
   process. A static task without a wait runs to its end before another call
-  starts, and stays allowed.
+  starts, and stays allowed. Each process then has its own register for an
+  `output` the task commits: a process does not see there the value that
+  a call from another process left.
 - **A `static` variable with an initial value is refused**, in the process
   and in the tasks it reaches, of either lifetime. It takes the value once
   and keeps its own from one entry to the next (§6.21); as a temporary it
@@ -1631,8 +1612,8 @@ exactly one new general mechanism and one lifetime rule:
   the very edge where §13.3's measured zero-time copy-out lands, so the
   actual holds through the task and takes the final value from the
   return edge exactly as both simulators show. The actual must be a
-  plain register lvalue; §6's one-commit-per-path covers collisions
-  between the copy-out and the caller's own writes. **A `=`-written
+  plain register lvalue; a collision between the copy-out and the caller's
+  own writes keeps the order of the source (§6). **A `=`-written
   formal is a §6.1 temporary instead**: declared in the task's block —
   so §6's existing rule refuses it where a cut spans the scope, the
   storage question `=` cannot answer — seeded from the actual for
@@ -1720,14 +1701,13 @@ message (read after the next wait, or hoist the call).
 two sequential calls whose bodies commit one register around a
 possibly-zero rolled count collide on the skip path — the zero-count
 guard forks a path on which both calls' entry commits land in one
-segment, and §6's one-commit rule refuses it exactly as it would the
-same shape written inline. The spelling that composes is asserting
+segment, where the last one takes effect (§6), as in the same shape
+written inline. The spelling that shows both is asserting
 inside the lap (`repeat (n) begin scl <= v; @(posedge clk); end`),
 where a zero count commits nothing at all. A user commit in the entry
 segment does supersede its own call's **induced capture** — the
 capture's value already reached its readers through the environment,
-and storage takes the last write as in the source — but two *user*
-commits stay refused.
+and storage takes the last write as in the source.
 
 **After inlining, a task definition with no remaining call site
 anywhere in the module is dropped** — kept, it would be emitted dead
@@ -1913,8 +1893,9 @@ unmarked column has already been misread once.
 | cut points carrying **different** `iff` conditions | v1 takes a *uniform* enable, which is what a chip enable is; gating states differently is a separate feature, not a variant of this one (ADR §5.3, §15) | IEEE §9.4.2.3 |
 | a marked `Always` whose body holds an `EventStatement` | `always` is not compiled (ADR §15): with an empty senslist it is a degenerate spelling of `initial forever`, and with a non-empty one it is neither RTL nor compilable, the senslist being a wait at the top of the loop that cannot preempt a suspended body (ADR §5.2). The message carries the rewrite | IEEE §9.2.1, §9.2.2 |
 | `DelayStatement` (`#d`) in a schedulable process | simulation timing with no static hardware meaning | — |
-| a system **task** in a marked process (`$display`, `$finish`, `$fatal`, `$monitor`, …) | no hardware meaning; reaching one means the mark landed on testbench code | IEEE §20.2, §20.10 |
-| a system **function** outside the constant/query subset below | same reason, minus the ones every synthesis flow accepts | IEEE §20 |
+| a system **task** outside the list of §6.5 (`$readmemh`, `$sscanf`, `$cast`, `$strobe`, `$monitor`, …) | it writes a signal behind the walk's back, or reads its arguments after the segment whose values are substituted in them | ADR §6.5, IEEE §21 |
+| an assertion whose action holds a wait, a jump, a `=` or a task call with arguments, when it is deferred (`assert #0`, `assert final`) or stands in a task that an unmarked process calls too | a deferred action is one call without effect on the process; the task stays in the output with its assertion | ADR §6.5, IEEE §16.4 |
+| a system **function** outside the constant/query subset below, but in the arguments of a §6.5 task, in the condition of an assertion, and a time function in the value of a `<=` | it has no stable value, and the walk copies expressions | IEEE §20 |
 | `WaitStatement` / level-sensitive control | not an edge; no boundary to cut at | IEEE §9.4.3 |
 | `fork`/`join` | concurrent control flow the state model cannot express: one control position per machine. Write cooperating marked processes instead; §15 records the v2 decomposition that would write them for you | IEEE §9.3.2, ADR §15 |
 | `disable` | abortive control flow the state model cannot express | IEEE §9.6.2 |
@@ -1930,8 +1911,6 @@ unmarked column has already been misread once.
 | `break`/`continue` outside a loop the CFG sees | nothing to jump within: in an unrolled loop the jumps were the unroller's business (ADR §8), and stray ones have no target | ADR §8 |
 | a rolled `for` missing init, test or step, or whose init and step assign different registers | the lowering honours the construct's full contract on one index register; half a contract is a different construct | ADR §7.2 |
 | a bounded loop with a cut point the unroller left behind, **without** `veriparse_no_unroll` | rolled is opt-in: a bound that stopped folding (a `--param-map` keep, an unresolvable expression), a body that assigns the index, or a jump shape the unroller refuses must not change the state count in silence — mark the loop rolled or make the bound constant (ADR §7.2, §8) | ADR §7.2, §8 |
-| two `<=` to selects of one register that share a bit on one path, or a whole `<=` and a select on one path | the bit is committed twice (§6): the first value never takes effect, and simulators were measured to disagree on such a source | ADR §6, §6.4 |
-| a `<=` to a select whose bits are not constant (a variable index, an array element) beside another `<=` to the same register in its segment | the two cannot be shown to write different bits; one such select per register and path is accepted | ADR §6.4 |
 | a `<=` to a concatenation (`{a, b} <= x`) | it names no single register for the per-register rules; assign each signal on its own | ADR §6.4 |
 | a `<=` to a select of a task formal | a formal's capture and copy-out are whole commits of its storage; assign the formal whole, or have the task assign the select of the signal itself | ADR §6.4, §7.4 |
 | a non-constant repeat count that is not a plain signal | the countdown takes the count signal's declared width (ADR §7.2); an arbitrary expression has none to take — bind it to a named signal first | ADR §7.2 |
@@ -1959,8 +1938,8 @@ unmarked column has already been misread once.
 | a `static` variable with an initial value, in the process or in a task it reaches | it keeps its value from one entry to the next; the lowering would start it again each time (§7.4) | ADR §7.4, IEEE §6.21 |
 | a static task that holds a wait and has arguments or static locals, called from several processes | its calls share one storage, which overlapping calls overwrite (§7.4) | ADR §7.4, IEEE §13.3.1 |
 | an output formal assigned on only some paths | the copy-out reads it on every path; the all-paths write is the property (§7.4) | ADR §7.4, IEEE §13.3 |
-| a register of the process read before assignment out of reset, with no init value | source and RTL disagree where it is hardest to debug, and the reset branch cannot supply the value | ADR §5.1, §6 |
 | the preamble reads a register of the process | a read of the empty entry store: nothing is assigned at reset entry — the preamble's own `<=` commits only at the clock edge — so the reset value would be undefined | ADR §5.1, §6 |
+| an assertion in the preamble whose action does more than print | the reset branch runs the action at every cycle of the reset, where the source runs it once: a `<=` there would be a reset value that follows the condition (§5.1) | ADR §5.1 |
 | a branch in the preamble, cut point inside it or not | the reset branch loads reset values once; a fork there would make the state out of reset input-dependent, and even a cut-point-free branch emitted under the reset arm is re-evaluated on every reset cycle where the source evaluates it exactly once — and an arm that skips a register leaves it with no reset value | ADR §5.1 |
 | `casex`/`casez` in a marked process | wildcard matching is not lowered in v1 (ADR §15): the fork guard would need wildcard-match semantics, and exact `==` would silently change which arm runs | IEEE §12.5.1, ADR §15 |
 | a `case` with more than one `default` arm | the grammar admits it, IEEE allows at most one, and the guard construction has no condition to give a second one | IEEE §12.5 |
@@ -1971,21 +1950,27 @@ unmarked column has already been misread once.
 | a decoded output's value or arrival guard reading a register committed by its own arriving path | stability (§6.2): the arm re-evaluates over post-edge values where the source read entry values — the emitted decode would be off by one commit | ADR §6.2 |
 | `"output"` encoding with a guarded-tree or non-constant arm, or with no decoded output at all | a state bit is one literal per state (§6.2); a hint with nothing to encode is inert (§3) | ADR §3, §6.2 |
 | an index declared in the process or in a task, read after an unrolled loop a `break` can leave | the unrolled writes of the index sit under the guards of the break, and a conditional value is taken only by a register (ADR §6.1): the index is declared in the module, where it is the loop's register | ADR §6.1, §7.2 |
-| a target written by two schedulable processes, or by one and any other process | IEEE §9.2.2.4: *"Variables on the left-hand side of assignments within an `always_ff` procedure … shall not be written to by any other process."* The source is merely a race; the **output would not conform**, which is the stronger reason to refuse. The check sees processes, continuous assigns, generate blocks, the tasks other processes call, and — when the driver supplies the parsed modules, as verilower does — **instance output and inout ports**, scope-aware; an instantiated module missing from the map is a black box and skipped | IEEE §9.2.2.4 |
 | more than 1024 paths leaving one state, or before the first wait | each is a guarded branch of the state's arm, and the branches of one cycle that hold a jump or choose a value read later multiply (three find-first loops of 16 give 4913): the machine would be unusable long before the walk ends. A cut point between them splits the cycle | ADR §4, §7.2 |
 
-**System functions are not system tasks, and the row above must not be
-written as if they were.** `$clog2`, `$bits`, `$size`, `$left`/`$right`,
+**Left to the simulator and the synthesizer.** A register with another
+driver, on the same bits or on others: the lowering changes neither, and
+the tools report a conflict (Verilator `MULTIDRIVEN`). A function with no
+`automatic` whose local is read before it is assigned: the local keeps its
+value from one call to the next, and a condition the lowering copies calls
+the function more often than the source does. Such a function is not worth
+refusing the ordinary ones, which assign the local first.
+
+**System functions are not system tasks.** `$clog2`, `$bits`, `$size`, `$left`/`$right`,
 `$signed`/`$unsigned` (IEEE §20.5–§20.8) are elaboration-time or purely
-combinational, every synthesis flow accepts them, `ExpressionEvaluation`
+combinational, `ExpressionEvaluation`
 already folds three of them, and Appendix A.2's pre-fold listing writes
 `logic [$clog2(BAUD_DIV)-1:0] __fsm_cnt;`. The §20.9 bit-vector
 functions — `$countones`, `$countbits`, `$onehot`, `$onehot0`,
-`$isunknown` — are the same kind of stable, synthesizable read and join
+`$isunknown` — are the same kind of stable read and join
 the subset. Rejecting any of them would have the pass refuse on input a
 construct its own listings write on output, and §3 rule 1 leaves no
 attribute to escape with. They are therefore **accepted**; a system
-function outside that subset is rejected by the second row.
+function outside that subset is rejected by its row above.
 
 ## 10. Generated form, naming, and pass placement
 
@@ -2816,7 +2801,7 @@ module rs232_tx #(parameter int BAUD_DIV = 100) (
     forever begin                              // back-edge
       begin : WAIT_SEND
         if (!send) begin                       // guarded, so each path commits
-          busy <= 1'b0;                        // `busy` once (§6): `busy` only
+          busy <= 1'b0;                        // `busy` once: `busy` only
           while (!send) @(posedge clk);        // falls if we really stop
         end
       end
@@ -2951,10 +2936,9 @@ endmodule
   machine over an `idx` register is I/O-equivalent — and is not this pass's
   output; an author who wants it writes §7.3's idiom and gets it as source,
   not as a guess.
-- **`busy <= 1'b0` sits under a guard, and that is §6 at work.** Written
+- **`busy <= 1'b0` sits under a guard.** Written
   unconditionally at the end of the lap it would land in the same cycle as
-  the next frame's `busy <= 1'b1` and never be committed — measured, that
-  source gives opposite answers on Verilator and on Icarus/ModelSim.
+  the next frame's `busy <= 1'b1` and never take effect (§6).
   `if (!send)` makes each path commit `busy` exactly once: the chaining path
   writes only `1'b1`, the idle path writes `1'b0` and then waits. The
   decision therefore stays in the cycle that ends the stop bit, which is why
@@ -3325,8 +3309,8 @@ Alongside them, two side tables:
    enumeration is syntactic, so it also names paths no execution takes:
    A.1's `WAIT_SEND` forks at `if (!send)` and again at its
    `while (!send)`, and the leg that takes the `if` yet skips the `while`
-   carries `!send && send` — where `busy` commits twice, tripping §6 on
-   the ADR's own example if the path is kept. A contradictory guard is
+   carries `!send && send` — where `busy` commits twice
+   if the path is kept. A contradictory guard is
    the empty set: the walk drops the leg at the fork, before judging or
    emitting anything, and the remaining legs still partition — the
    removed piece was empty, which is also why the last leg may still be
@@ -3357,12 +3341,8 @@ Alongside them, two side tables:
 5. **Check the §6 discipline over the CFG.** There is no classification
    step — §6 already names every target: `<=` a register, `=` a scope-local
    temporary, the latter checked by scoping and dissolved by step 4. What
-   needs the graph is read-before-assign: a forward reaching-definitions
-   pass from the reset state verifies that every register read on some
-   path out of reset is written by the init segment or preceded by a
-   commit — otherwise the §9 error. The one-commit rule is per-path and
-   already enforced while step 4 builds `s_p`. Induced countdowns skip the
-   check.
+   is left to check is the init segment: no branch, no read of a register
+   of the process (§9).
 
 6. **Allocate and encode states**, taking names from §10.1 and the encoding
    from `veriparse_encoding`, and emitting one `localparam` per state
