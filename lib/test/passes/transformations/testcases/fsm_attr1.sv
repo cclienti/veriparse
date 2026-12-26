@@ -1,10 +1,10 @@
-module fsm_attr_err1 (
+module fsm_attr1 (
     input logic clk,
     input logic rst_n,
     output logic q
 );
 
-    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0, veriparse_no_unroll *)
+    (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_lvl = 0 *)
     initial begin
         q <= 1'b0;
         @(posedge clk);

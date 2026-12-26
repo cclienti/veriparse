@@ -347,11 +347,11 @@ non-empty), so nothing is lost on output.
 The three reset attributes govern the whole reset branch, which under §5 is the
 init segment plus the state register.
 
-**An unknown `veriparse_` attribute on a marked process is an error.** The
-prefix is ours, so a name this table does not give to a process is a
-misspelling or a misplaced attribute. Ignoring `veriparse_reset_lvl = 0` would
-lower an active-low reset active high without a word. Attributes without the
-prefix belong to other tools and are left alone.
+**An unknown `veriparse_` attribute on a marked process is a warning.** It is a
+misspelling, or a hint of a later version that this one can ignore: refusing it
+would tie every source to the newest tool. The warning names the attribute,
+because an ignored `veriparse_reset_lvl = 0` leaves the reset active high.
+Attributes without the prefix belong to other tools and are left alone.
 
 ## 4. Decision 3 — the state model: cut at every `EventStatement`
 
@@ -1327,6 +1327,11 @@ not a silent rolled compile (§8 records why the once-tried repair lost):
   The blocking init and step are substituted forward within their own
   segment (§6.1).
 
+The attribute goes **directly on a loop** (`for`, `repeat`, `while`, `do …
+while`, `forever`). On anything else it is an error, a block that holds the loop
+included: `LoopUnrolling`, which honours it, checks what it stands on. The last
+three never unroll, so there it changes nothing.
+
 On a loop with **no** cut point in its body the hint is inert — the loop
 runs in zero time and there is no state to save — and the pass **errors**,
 telling the author to drop the hint and let the loop unroll. An earlier
@@ -1936,7 +1941,7 @@ unmarked column has already been misread once.
 | the mark on an item that is not a process, or on an `initial` with no wait | the mark says the author meant it, and there is nothing to compile | ADR §2 |
 | a hierarchical reference into a marked process (`COUNT.cnt_tmp` from outside it, or across its labels) | the referent is consumed by the lowering — no state block survives to the output for the reference to bind to. Caught at scope elevation, where the reference would otherwise be silently rewritten to a name that no longer resolves | ADR §10.1 |
 | no `veriparse_reset`, or one that names neither a signal of the module nor a member of its interface ports | an unresettable state register is a synthesis defect, and a name does not say which signal is the reset | ADR §5 |
-| an unknown `veriparse_` attribute on a marked process, or `veriparse_no_unroll` there | the prefix is ours, so it is a misspelling or a misplaced attribute; ignored, a misspelled `veriparse_reset_level = 0` would invert the reset | ADR §3 |
+| `(* veriparse_no_unroll *)` on anything but a loop: the process, a block, an `if`, an assignment, a wait | there is no loop to keep rolled; ignored, the loop the author meant would unroll without a word | ADR §7.2 |
 | a recursive task call (direct or through a cycle) reaching a marked process | inlining is the model — there is no stack to give recursion meaning (§7.4) | ADR §7.4, IEEE §13.3 |
 | a formal (or any block local) written with `=` in a scope a cut point spans | the general §6 scope rule after the block-model reduction (§7.4): blocking intermediate values crossing a cut are the §15 forward-substitution machinery; `<=`-written locals hoist, and pin-wiggling aliases with `ref` or writes module-level registers directly | ADR §6, §7.4, IEEE §13.3 |
 | `<=` through a `ref` formal, or `ref` on a non-`automatic` task | no nonblocking assignment to an automatic (measured: vsim and iverilog enforce it), and §13.5.2 ties `ref` to automatic lifetime — alias with `=`, or capture with `input` and commit registers directly (§7.4) | ADR §7.4, IEEE §13.5.2 |

@@ -66,6 +66,15 @@ public:
      */
     void set_fsm_lowering(bool fsm_lowering) { m_fsm_lowering = fsm_lowering; }
 
+    /**
+     * @brief Refuse a `(* veriparse_no_unroll *)` that does not stand on a
+     * loop (ADR-0014 §7.2): it would keep nothing rolled. The pass checks its
+     * input; a pipeline that dissolves blocks before it checks the source
+     * first, since a dissolved block leaves its loops under the attribute.
+     * @return zero when every attribute stands on a loop
+     */
+    static int check_no_unroll(const AST::Node::Ptr &node);
+
 private:
     /**
      * @brief Apply the LoopUnrolling transform.
