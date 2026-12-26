@@ -119,16 +119,16 @@ bool owns_jump_of(const AST::Node::Ptr &node, AST::NodeType jt)
     return false;
 }
 
-/// True if the loop under @p parent carries `(* veriparse_no_unroll *)`: the
-/// attribute keeps the loop rolled for a downstream behavioural lowering
-/// (ADR-0014 §7.2). The parser binds statement attributes structurally, so the
-/// loop's parent is the Pragmalist holding them.
-bool keeps_rolled(const AST::Node::Ptr &parent)
+/// True if @p node carries `(* veriparse_no_unroll *)`: the attribute keeps
+/// the loop under it rolled for a downstream behavioural lowering
+/// (ADR-0014 §7.2). The parser binds statement attributes structurally, so
+/// @p node is the Pragmalist holding the loop.
+bool has_no_unroll(const AST::Node::Ptr &node)
 {
-    if(!parent || !parent->is_node_type(AST::NodeType::Pragmalist)) {
+    if(!node || !node->is_node_type(AST::NodeType::Pragmalist)) {
         return false;
     }
-    const auto &pragmas = AST::cast_to<AST::Pragmalist>(parent)->get_pragmas();
+    const auto &pragmas = AST::cast_to<AST::Pragmalist>(node)->get_pragmas();
     if(!pragmas) {
         return false;
     }
@@ -780,6 +780,36 @@ LoopUnrolling::LoopUnrolling(Analysis::UniqueDeclaration::IdentifierSet pre_decl
     m_scope_declared = std::move(pre_declared);
 }
 
+int LoopUnrolling::check_no_unroll(const AST::Node::Ptr &node)
+{
+    if(!node) {
+        return 0;
+    }
+    int ret = 0;
+    if(has_no_unroll(node)) {
+        const auto &statements = AST::cast_to<AST::Pragmalist>(node)->get_statements();
+        const bool on_loop =
+            statements && !statements->empty() &&
+            std::all_of(statements->begin(), statements->end(), [](const AST::Node::Ptr &stmt) {
+                return stmt && (stmt->is_node_type(AST::NodeType::ForStatement) ||
+                                stmt->is_node_type(AST::NodeType::RepeatStatement) ||
+                                stmt->is_node_type(AST::NodeType::WhileStatement) ||
+                                stmt->is_node_type(AST::NodeType::DoWhileStatement) ||
+                                stmt->is_node_type(AST::NodeType::ForeverStatement));
+            });
+        if(!on_loop) {
+            LOG_ERROR_N(node) << "(* veriparse_no_unroll *) is not on a loop: write it "
+                              << "directly before the loop to keep rolled";
+            ret += 1;
+        }
+    }
+    const auto &children = node->get_children();
+    for(const auto &child : *children) {
+        ret += check_no_unroll(child);
+    }
+    return ret;
+}
+
 int LoopUnrolling::run(AST::Node::Ptr node)
 {
     m_types.clear();
@@ -932,6 +962,11 @@ int LoopUnrolling::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     m_arm_construct.clear();
     m_arm_around.clear();
     m_path_labels.clear();
+
+    ret = check_no_unroll(node);
+    if(ret) {
+        return ret;
+    }
 
     ret = Analysis::UniqueDeclaration::analyze(node, m_scope_declared);
     if(ret) {
@@ -1334,7 +1369,7 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
         return 0;
     }
 
-    if(node->is_node_type(AST::NodeType::ForStatement) && !keeps_rolled(parent)) {
+    if(node->is_node_type(AST::NodeType::ForStatement) && !has_no_unroll(parent)) {
         const AST::ForStatement::Ptr for_node = AST::cast_to<AST::ForStatement>(node);
 
         if(!parent) {
@@ -1453,7 +1488,7 @@ int LoopUnrolling::unroll(AST::Node::Ptr node, AST::Node::Ptr parent, const std:
         }
     }
 
-    else if(node->is_node_type(AST::NodeType::RepeatStatement) && !keeps_rolled(parent)) {
+    else if(node->is_node_type(AST::NodeType::RepeatStatement) && !has_no_unroll(parent)) {
         const AST::RepeatStatement::Ptr repeat_node = AST::cast_to<AST::RepeatStatement>(node);
 
         if(!parent) {

@@ -53,6 +53,17 @@ static TestHelpers test_helpers("lib/test/passes/transformations/testcases/");
 #define TEST_CORE TEST_CORE_BODY(false)
 #define TEST_CORE_SV TEST_CORE_BODY(true)
 
+// Whether the pass accepts the source, without a look at its output.
+#define TEST_ACCEPT_SV(ACCEPTED)                                                                   \
+    ENABLE_LOGGER;                                                                                 \
+                                                                                                   \
+    Parser::Verilog verilog;                                                                       \
+    verilog.set_sv_mode(true);                                                                     \
+    verilog.parse(test_helpers.get_sv_filename(test_name));                                        \
+    AST::Node::Ptr source = verilog.get_source();                                                  \
+    ASSERT_TRUE(source != nullptr);                                                                \
+    ASSERT_EQ(ACCEPTED, Passes::Transformations::LoopUnrolling().run(source) == 0)
+
 TEST(PassesTransformation_LoopUnrolling, loop_unrolling0) { TEST_CORE; }
 TEST(PassesTransformation_LoopUnrolling, loop_unrolling1) { TEST_CORE; }
 TEST(PassesTransformation_LoopUnrolling, loop_unrolling2) { TEST_CORE; }
@@ -64,6 +75,12 @@ TEST(PassesTransformation_LoopUnrolling, repeat3) { TEST_CORE; }
 // `repeat` and `for` alike, in any process — while its body is still visited,
 // so a nested unmarked loop unrolls and so do unmarked siblings.
 TEST(PassesTransformation_LoopUnrolling, no_unroll0) { TEST_CORE; }
+// Every kind of loop takes the attribute (ADR-0014 §7.2).
+TEST(PassesTransformation_LoopUnrolling, no_unroll_loops0) { TEST_ACCEPT_SV(true); }
+// On a process, on the block that holds the loop, on an if: not a loop.
+TEST(PassesTransformation_LoopUnrolling, no_unroll_err0) { TEST_ACCEPT_SV(false); }
+TEST(PassesTransformation_LoopUnrolling, no_unroll_err1) { TEST_ACCEPT_SV(false); }
+TEST(PassesTransformation_LoopUnrolling, no_unroll_err2) { TEST_ACCEPT_SV(false); }
 // A for loop nested inside a repeat: the inner unroll replaces the iteration
 // block's statement list, and the repeat must splice the replaced list — not a
 // stale pre-recursion pointer that still holds the un-unrolled loop.
