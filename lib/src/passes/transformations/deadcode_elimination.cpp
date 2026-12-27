@@ -7,6 +7,7 @@
 #include <veriparse/passes/analysis/task.hpp>
 #include <veriparse/passes/analysis/function.hpp>
 #include <veriparse/passes/analysis/lvalue.hpp>
+#include <veriparse/passes/analysis/statement.hpp>
 #include <veriparse/passes/transformations/deadcode_elimination.hpp>
 #include <veriparse/passes/transformations/jump_helpers.hpp>
 #include <veriparse/logger/logger.hpp>
@@ -210,6 +211,16 @@ DeadcodeElimination::DSet DeadcodeElimination::remove_deadcode_step(AST::Node::P
 namespace
 {
 
+/// Whether a system call under the node writes one of its arguments
+/// (`$sscanf`, `$cast`, ...): the call is an effect of its own, whatever
+/// becomes of the value it returns.
+bool writes_through_system_call(const AST::Node::Ptr &node)
+{
+    std::set<std::string> written;
+    Veriparse::Passes::Analysis::Statement::collect_system_writes(node, written);
+    return !written.empty();
+}
+
 bool contains_hier_identifier(const AST::Node::Ptr &node)
 {
     if(!node) {
@@ -256,6 +267,9 @@ int DeadcodeElimination::remove_deadstmt(const DeadcodeElimination::DSet &deadse
         // nothing about the local signal of the same name, so it is never
         // dead here.
         if(contains_hier_identifier(AST::to_node(assign->get_left()))) {
+            return 0;
+        }
+        if(writes_through_system_call(AST::to_node(assign->get_right()))) {
             return 0;
         }
         // Looking for lvalues for the current assignment
@@ -481,7 +495,10 @@ int DeadcodeElimination::remove_unused_decl(const DeadcodeElimination::DSet &ide
     if(is_decl || is_genvar) {
         const std::string &name = is_decl ? AST::cast_to<AST::Declaration>(node)->get_name()
                                           : AST::cast_to<AST::Genvar>(node)->get_name();
-        if(identifiers.count(name) == 0 && iodirs.count(name) == 0) {
+        const bool init_writes =
+            node->is_node_type(AST::NodeType::Var) &&
+            writes_through_system_call(AST::to_node(AST::cast_to<AST::Var>(node)->get_init()));
+        if(identifiers.count(name) == 0 && iodirs.count(name) == 0 && !init_writes) {
             if(!parent) {
                 LOG_ERROR_N(node) << "the parent node is null";
                 return -1;

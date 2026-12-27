@@ -33,6 +33,21 @@ struct Statement
     /// harvested at the assignment nodes, their right-hand sides alone.
     static void collect_driven(const AST::Node::Ptr &node, std::set<std::string> &names);
 
+    /**
+     * @brief The signals that the system calls under @p node write: the
+     * target of `$readmemh`, `$sscanf`, `$cast`, `$fgets`, ... (IEEE
+     * 1800-2017 §6.24.2, §20, §21). A system call that is not known is taken
+     * to write every signal among its arguments.
+     */
+    static void collect_system_writes(const AST::Node::Ptr &node, std::set<std::string> &names);
+
+    /**
+     * @brief Whether a system task reads its arguments after the statement
+     * that calls it: `$strobe`, `$monitor` and their forms (IEEE 1800-2017
+     * §21.2.2, §21.2.3, §21.3.2).
+     */
+    static bool reads_arguments_later(const std::string &syscall);
+
     /// The names the tree reads: assignment right-hand sides, branch and
     /// case conditions — assignment targets excluded.
     static void collect_reads(const AST::Node::Ptr &node, std::set<std::string> &reads);
