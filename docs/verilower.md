@@ -294,6 +294,10 @@ written. Give it a reset value if a condition depends on it, since the
 source and the lowered module may take different branches on an undefined
 value.
 
+A `$display` or an immediate assertion in the init segment is copied into
+the reset branch, and runs at every clock cycle of the reset. The action of
+an assertion may only print there.
+
 The reset cannot be *spelled* in the source (an `if (!rst_n)` inside the
 process would be part of the program, not a reset), which is why it is
 made from the init segment — ADR-0014 §5.2.
@@ -850,8 +854,8 @@ lowers exactly, and everything else names its rule. The categories
 - **`always` marked** (rewrite as `initial forever` — the message says so);
 - **impure calls**: functions with side effects,
   non-pure system calls (`$random`, `$fopen`, `$readmemh`, …) — `$display`,
-  `$finish`, `$error` and immediate assertions are copied as written, after
-  the first wait;
+  `$finish`, `$error` and immediate assertions are copied as written, and a
+  `<=` may take `$time`;
 - **§6 violations**: a temporary read
   before assignment or crossing a wait, a `<=` to a concatenation or to
   a select of a task formal, a signal taking both `=` and `<=`;

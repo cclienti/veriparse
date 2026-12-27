@@ -629,13 +629,19 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_delay_err0) { TEST_ERROR_S
 // The tasks that print or end the simulation and the immediate assertions
 // are copied into the state that runs them (§6.5).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_systask0) { TEST_CORE_SV; }
+// Before the first wait, they are copied into the reset branch (§5.1).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_systask2) { TEST_CORE_SV; }
 // A system task that writes a signal of the module (§6.5, §9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_systask_err0) { TEST_ERROR_SV; }
-// Before the first wait, the reset branch would print at every cycle of the
-// reset (§5.1, §9).
+// The same in a task that the process calls.
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_systask_err1) { TEST_ERROR_SV; }
-TEST(PassesTransformation_ImplicitFsmElaboration, fsm_systask_err2) { TEST_ERROR_SV; }
-// A wait in the action of an assertion (§9).
+// A wait in the action of an assertion: the action is that of an if (§6.5).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_assert0) { TEST_CORE_SV; }
+// A jump, a task call and a '=' there.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_assert1) { TEST_CORE_SV; }
+// A task that an unmarked process calls too keeps its assertion.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_assert2) { TEST_CORE_SV; }
+// Before the first wait, the action of an assertion only prints (§5.1).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_assert_err0) { TEST_ERROR_SV; }
 // A level-sensitive wait: not an edge, no boundary to cut at (§9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_wait_err0) { TEST_ERROR_SV; }

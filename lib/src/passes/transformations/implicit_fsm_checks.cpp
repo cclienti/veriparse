@@ -152,6 +152,23 @@ int check_called_functions(const AST::Module::Ptr &module, const AST::Initial::P
 /// either side, the walk's own Eq/NotEq pairs over equal operands, or two
 /// equalities pinning one expression to different folded constants.
 
+std::set<std::string> reached_tasks(const AST::Node::Ptr &node,
+                                    const std::map<std::string, AST::Task::Ptr> &tasks)
+{
+    std::set<std::string> reached;
+    std::set<std::string> called;
+    collect_call_names(node, called);
+    while(!called.empty()) {
+        const std::string name = *called.begin();
+        called.erase(called.begin());
+        const auto task = tasks.find(name);
+        if(task != tasks.end() && reached.insert(name).second) {
+            collect_call_names(AST::to_node(task->second), called);
+        }
+    }
+    return reached;
+}
+
 namespace
 {
 
@@ -173,23 +190,6 @@ void collect_processes(const AST::Node::Ptr &node, AST::Node::List &processes)
     for(const AST::Node::Ptr &child : *children) {
         collect_processes(child, processes);
     }
-}
-
-/// The tasks that @p node calls, directly or through another task.
-std::set<std::string> reached_tasks(const AST::Node::Ptr &node, const TaskMap &tasks)
-{
-    std::set<std::string> reached;
-    std::set<std::string> called;
-    collect_call_names(node, called);
-    while(!called.empty()) {
-        const std::string name = *called.begin();
-        called.erase(called.begin());
-        const auto task = tasks.find(name);
-        if(task != tasks.end() && reached.insert(name).second) {
-            collect_call_names(AST::to_node(task->second), called);
-        }
-    }
-    return reached;
 }
 
 void collect_variables(const AST::Node::Ptr &node, AST::Var::List &variables)
@@ -234,6 +234,51 @@ int check_initial_values(const AST::Node::Ptr &node, bool is_static)
         }
     }
     return ret;
+}
+
+/// Refuse in a task body the system tasks that the lowering does not copy
+/// (§6.5), before the inlined copy is refused for what follows from one.
+int check_system_tasks(const AST::Node::Ptr &node)
+{
+    if(!node) {
+        return 0;
+    }
+    if(node->is_node_type(AST::NodeType::SingleStatement)) {
+        const auto &call = AST::cast_to<AST::SingleStatement>(node)->get_statement();
+        if(call && call->is_node_type(AST::NodeType::SystemCall) && !is_system_task(call)) {
+            LOG_ERROR_N(call) << "system task '$"
+                              << AST::cast_to<AST::SystemCall>(call)->get_syscall()
+                              << "' in a task of a marked process: only the tasks that print or "
+                              << "end the simulation are copied, one that writes a signal or "
+                              << "reads its arguments later is not";
+            return 1;
+        }
+    }
+    int ret = 0;
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        ret |= check_system_tasks(child);
+    }
+    return ret;
+}
+
+/// Whether the statement only prints or ends the simulation: the action an
+/// assertion may have before the first wait (§5.1).
+bool only_prints(const AST::Node::Ptr &node)
+{
+    if(!node) {
+        return true;
+    }
+    if(node->is_node_type(AST::NodeType::Block)) {
+        const auto &stmts = AST::cast_to<AST::Block>(node)->get_statements();
+        return !stmts || std::all_of(stmts->begin(), stmts->end(), only_prints);
+    }
+    if(node->is_node_category(AST::NodeType::ImmediateAssertion)) {
+        const auto &assertion = AST::cast_to<AST::ImmediateAssertion>(node);
+        return only_prints(assertion->get_pass_statement()) &&
+               only_prints(assertion->get_fail_statement());
+    }
+    return is_system_task(node);
 }
 
 /// Whether the task has storage that all its calls share.
@@ -287,6 +332,7 @@ int check_static_storage(const AST::Module::Ptr &module)
     for(const std::string &name : lowered) {
         const AST::Task::Ptr &task = tasks.at(name);
         ret |= check_initial_values(AST::to_node(task), is_static(task));
+        ret |= check_system_tasks(AST::to_node(task));
         if(callers[name] < 2 || !is_static(task) || !has_static_storage(task)) {
             continue;
         }
@@ -541,12 +587,14 @@ int ImplicitFsmElaboration::check_init(const FsmMachine &machine)
                               << "re-evaluated on every reset cycle";
             return 1;
         }
-        // A system task or an assertion runs once in the source: under the
-        // reset it would run again at each cycle.
-        if(is_system_task(stmt) || stmt->is_node_category(AST::NodeType::ImmediateAssertion)) {
-            LOG_ERROR_N(stmt) << "a system task or an assertion before the first wait: the "
-                              << "reset branch would run it on every reset cycle — move it "
-                              << "after the first wait";
+        // An assertion is copied there with its actions, which run at each
+        // of these cycles: one that commits would give a reset value that
+        // depends on the condition.
+        if(stmt->is_node_category(AST::NodeType::ImmediateAssertion) && !only_prints(stmt)) {
+            LOG_ERROR_N(stmt) << "an assertion before the first wait has an action that does "
+                              << "more than print: it is copied into the reset branch, where "
+                              << "it would run at every cycle of the reset — keep an action "
+                              << "that prints, or move the assertion after the first wait";
             return 1;
         }
     }

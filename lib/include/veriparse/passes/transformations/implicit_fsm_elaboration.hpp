@@ -306,8 +306,7 @@ private:
                    AST::Identifier::Ptr &reset_id, bool &active_low);
 
     /// §5.1: what the init segment may not hold, the reset branch running it
-    /// at every reset cycle: a branch, a read of a register of the process,
-    /// a system task, an assertion.
+    /// at every reset cycle: a branch, a read of a register of the process.
     int check_init(const FsmMachine &machine);
 
     AST::Node::ListPtr emit(const AST::Module::Ptr &module, const AST::Sens::Ptr &clock,
