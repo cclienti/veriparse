@@ -535,6 +535,10 @@ if(NOT WIN32)
     # assertions, a static function, other drivers on other bits.
     add_verilower_sv_cosim(NAME verbatim_line)
 
+    # The system tasks before the first wait, the time in an assigned value,
+    # the assertions whose action waits or jumps (ADR-0014 §5.1, §6.5).
+    add_verilower_sv_cosim(NAME systask_line)
+
     # A decoded output read in the segment that assigns it (ADR-0014 §6.1,
     # §6.2): the readers take the value at the output's declared width and
     # sign, a sum that carries and a narrower signed value included.

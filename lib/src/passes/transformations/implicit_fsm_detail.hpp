@@ -66,6 +66,10 @@ inline AST::Pragma::Ptr get_pragma(const AST::Pragmalist::Ptr &pragmalist, const
     return nullptr;
 }
 
+/// The tasks that @p node calls, directly or through another task.
+std::set<std::string> reached_tasks(const AST::Node::Ptr &node,
+                                    const std::map<std::string, AST::Task::Ptr> &tasks);
+
 /// The module's (* veriparse_fsm *)-marked statements, in source order:
 /// each marked pragmalist paired with every statement under it. The FSM
 /// passes filter the Initial ones; the elaborator diagnoses the rest.
@@ -788,11 +792,13 @@ inline void flatten_land(const AST::Node::Ptr &node, std::vector<AST::Node::Ptr>
 /// forks on conditions, reuses them across guards and prunes their
 /// contradictions, all assuming an expression reads stably within its
 /// zero-time segment. $random breaks every one of those moves, so it is
-/// rejected wherever it appears, not mis-walked.
-inline int check_impure_calls(const AST::Node::Ptr &expr)
+/// rejected wherever it appears, not mis-walked. The time functions
+/// (§20.3) keep their value within the time step: @p same_step lets them
+/// through, for the value of a '<=', read where the assignment stands.
+inline AST::Node::Ptr find_impure_call(const AST::Node::Ptr &expr, bool same_step)
 {
     if(!expr) {
-        return 0;
+        return nullptr;
     }
     if(expr->is_node_type(AST::NodeType::SystemCall)) {
         // §20.5-§20.8 queries and casts, plus the §20.9 bit-vector
@@ -800,20 +806,32 @@ inline int check_impure_calls(const AST::Node::Ptr &expr)
         static const std::set<std::string> pure = {"clog2",     "bits",   "size",     "left",
                                                    "right",     "signed", "unsigned", "countones",
                                                    "countbits", "onehot", "onehot0",  "isunknown"};
+        static const std::set<std::string> times = {"time", "stime", "realtime"};
         const auto &name = AST::cast_to<AST::SystemCall>(expr)->get_syscall();
-        if(!pure.count(name)) {
-            LOG_ERROR_N(expr) << "system function '$" << name << "' in a marked process: "
-                              << "outside the constant/query subset it has no stable value, "
-                              << "and the walk assumes expressions read stably within their "
-                              << "zero-time segment";
-            return 1;
+        if(!pure.count(name) && !(same_step && times.count(name))) {
+            return expr;
         }
     }
     const auto &children = expr->get_children();
     for(const auto &child : *children) {
-        if(check_impure_calls(child)) {
-            return 1;
+        const auto &found = find_impure_call(child, same_step);
+        if(found) {
+            return found;
         }
+    }
+    return nullptr;
+}
+
+inline int check_impure_calls(const AST::Node::Ptr &expr, bool same_step = false)
+{
+    const auto &found = find_impure_call(expr, same_step);
+    if(found) {
+        LOG_ERROR_N(found) << "system function '$"
+                           << AST::cast_to<AST::SystemCall>(found)->get_syscall()
+                           << "' in a marked process: outside the constant/query subset it has "
+                           << "no stable value, and the walk assumes expressions read stably "
+                           << "within their zero-time segment";
+        return 1;
     }
     return 0;
 }

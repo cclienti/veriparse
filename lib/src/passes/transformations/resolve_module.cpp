@@ -18,6 +18,7 @@
 #include <veriparse/passes/transformations/branch_selection.hpp>
 #include <veriparse/passes/transformations/generate_removal.hpp>
 #include <veriparse/passes/transformations/hier_call_resolution.hpp>
+#include <veriparse/passes/transformations/fsm_assertion_lowering.hpp>
 #include <veriparse/passes/transformations/implicit_fsm_elaboration.hpp>
 #include <veriparse/passes/transformations/variable_folding.hpp>
 #include <veriparse/passes/transformations/deadcode_elimination.hpp>
@@ -129,6 +130,13 @@ int ResolveModule::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 
     if(ScopeElevator().run(node)) {
         LOG_ERROR_N(node) << "Failed to remove nested blocks";
+        return 1;
+    }
+
+    // The jumps and the waits in the action of an assertion are those of an
+    // `if` for the passes below (ADR-0014 §6.5).
+    if(m_fsm_elaboration && FsmAssertionLowering().run(node)) {
+        LOG_ERROR_N(node) << "Failed to lower the assertions of the marked processes";
         return 1;
     }
 

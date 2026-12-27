@@ -3,6 +3,7 @@
 #include <veriparse/passes/transformations/implicit_fsm_elaboration.hpp>
 #include <veriparse/passes/transformations/subroutine_port_normalizer.hpp>
 #include <veriparse/passes/transformations/declaration_hoisting.hpp>
+#include <veriparse/passes/transformations/fsm_assertion_lowering.hpp>
 #include <veriparse/passes/transformations/fsm_local_types.hpp>
 #include <veriparse/passes/transformations/fsm_loop_lowering.hpp>
 #include <veriparse/passes/transformations/fsm_task_inliner.hpp>
@@ -146,7 +147,7 @@ int ImplicitFsmElaboration::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     if(FsmLocalTypes().run(node)) {
         return 1;
     }
-    if(FsmTaskInliner().run(node)) {
+    if(FsmAssertionLowering().run(node) || FsmTaskInliner().run(node)) {
         return 1;
     }
     // §7.2: the rolled bounded loops canonicalize next — after this the
@@ -335,7 +336,8 @@ int ImplicitFsmElaboration::collect_body(const AST::Node::Ptr &node,
         if(check_impure_calls(AST::to_node(nba->get_left()))) {
             return 1;
         }
-        return check_impure_calls(AST::to_node(nba->get_right()));
+        // The value is read where the assignment stands: it may be the time.
+        return check_impure_calls(AST::to_node(nba->get_right()), true);
     }
 
     case AST::NodeType::IfStatement: {
@@ -628,9 +630,11 @@ int ImplicitFsmElaboration::collect_body(const AST::Node::Ptr &node,
         // hold what a branch kept verbatim may hold.
         if(contains_event_statement(node) || contains_jump(node) || contains_outer_blocking(node) ||
            contains_induced(node)) {
+            // FsmAssertionLowering makes an 'if' of the others.
             LOG_ERROR_N(node) << "an assertion whose action holds a wait, a jump, a '=' or a "
-                              << "task with arguments: not handled by the lowering — write "
-                              << "the action in an 'if' beside the assertion";
+                              << "task with arguments, and that is deferred or stands in a task "
+                              << "that an unmarked process calls too: write the action in an "
+                              << "'if' beside the assertion";
             return 1;
         }
         const auto &assertion = AST::cast_to<AST::ImmediateAssertion>(node);

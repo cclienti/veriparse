@@ -1,4 +1,4 @@
-module fsm_systask_err2 (
+module fsm_assert0 (
     input logic clk,
     input logic rst_n,
     input logic [3:0] d,
@@ -9,9 +9,9 @@ module fsm_systask_err2 (
 
     (* veriparse_fsm, veriparse_reset = "rst_n", veriparse_reset_level = 0 *)
     initial begin
-        assert (d != 4'd3);
         q <= '0;
         @(posedge clk);
+        assert (d != 4'd3) else @(posedge clk);
         q <= mem[d[1:0]];
         @(posedge clk);
     end
