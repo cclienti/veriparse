@@ -3,6 +3,8 @@
 #include <veriparse/passes/transformations/variable_folding.hpp>
 #include <veriparse/passes/transformations/param_value.hpp>
 #include <functional>
+#include <set>
+#include <veriparse/passes/analysis/statement.hpp>
 #include <veriparse/passes/transformations/ast_replace.hpp>
 #include <veriparse/passes/transformations/jump_helpers.hpp>
 #include <veriparse/passes/transformations/expression_evaluation.hpp>
@@ -264,6 +266,18 @@ int VariableFolding::process(AST::Node::Ptr node, AST::Node::Ptr parent)
 int VariableFolding::execute(AST::Node::Ptr node, AST::Node::Ptr parent)
 {
     if(node) {
+        // A system call that writes one of its arguments ($sscanf, $cast,
+        // $readmemh): the value is not known, and the argument must keep the
+        // name of its variable.
+        if(!node->is_node_type(AST::NodeType::Block) &&
+           !node->is_node_type(AST::NodeType::SingleStatement)) {
+            std::set<std::string> written;
+            Analysis::Statement::collect_system_writes(node, written);
+            if(!written.empty()) {
+                give_up();
+                return 0;
+            }
+        }
         switch(node->get_node_type()) {
         case AST::NodeType::Block:
         case AST::NodeType::SingleStatement:
@@ -800,11 +814,17 @@ int VariableFolding::execute_call(AST::Node::Ptr node)
         return 0;
     }
 
-    // Only a SystemCall reaches this point; its arguments are read-only, so
-    // folding them is safe.
+    // Only a SystemCall that writes no argument reaches this point: folding
+    // them is safe.
     if(!node->is_node_type(AST::NodeType::SystemCall)) {
         LOG_ERROR_N(node) << "VariableFolding: unknown node type";
         return 1;
+    }
+    // $strobe and $monitor read their arguments later, once they may have
+    // another value.
+    if(Analysis::Statement::reads_arguments_later(
+           AST::cast_to<AST::SystemCall>(node)->get_syscall())) {
+        return 0;
     }
     AST::Node::ListPtr args = AST::cast_to<AST::SystemCall>(node)->get_args();
 

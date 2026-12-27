@@ -91,3 +91,6 @@ TEST(PassesTransformation_Deadcode, sv_deadcode_hier0) { TEST_CORE_SV; }
 // §12.8: statements after an unconditional break/continue/return are removed; a
 // conditional jump (`if (c) continue;`) leaves its siblings alone.
 TEST(PassesTransformation_Deadcode, sv_deadcode_jump0) { TEST_CORE_SV; }
+// A system function that writes its argument keeps its call when the value
+// it returns is dead (IEEE 1800-2017 §21.3.4).
+TEST(PassesTransformation_Deadcode, sv_deadcode_syscall0) { TEST_CORE_SV; }

@@ -151,3 +151,7 @@ TEST(PassesTransformation_VariableFolding, unroll_cap0)
     Passes::Transformations::VariableFolding().run(source2);
     ASSERT_FALSE(contains_node_type(source2, AST::NodeType::WhileStatement));
 }
+
+// A system call that writes an argument, and one that reads its arguments
+// later: neither may take a constant in place of the variable.
+TEST(PassesTransformation_VariableFolding, syscall_write0) { TEST_CORE_SV; }

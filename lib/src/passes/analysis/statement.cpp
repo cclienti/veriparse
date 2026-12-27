@@ -2,6 +2,7 @@
 // Copyright (C) 2013-2026 Christophe Clienti
 #include <veriparse/passes/analysis/statement.hpp>
 #include <veriparse/AST/node_cast.hpp>
+#include <map>
 
 namespace Veriparse
 {
@@ -119,6 +120,171 @@ void Statement::collect_lvalue_bases(const AST::Node::Ptr &node, std::set<std::s
         }
         return;
     }
+    }
+}
+
+bool Statement::reads_arguments_later(const std::string &syscall)
+{
+    static const std::set<std::string> names = {
+        "strobe",   "strobeb",   "strobeh",   "strobeo",   "fstrobe",  "fstrobeb",
+        "fstrobeh", "fstrobeo",  "monitor",   "monitorb",  "monitorh", "monitoro",
+        "fmonitor", "fmonitorb", "fmonitorh", "fmonitoro", "dumpvars", "dumpports"};
+    return names.count(syscall) != 0;
+}
+
+void Statement::collect_system_writes(const AST::Node::Ptr &node, std::set<std::string> &names)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::SystemCall)) {
+        // The first argument written, and whether all those after it are.
+        struct Written
+        {
+            std::size_t first;
+            bool rest;
+        };
+        static const std::map<std::string, Written> writers = {
+            {"readmemb", {1, false}},     {"readmemh", {1, false}},
+            {"sreadmemb", {0, false}},    {"sreadmemh", {0, false}},
+            {"sscanf", {2, true}},        {"fscanf", {2, true}},
+            {"fgets", {0, false}},        {"fread", {0, false}},
+            {"cast", {0, false}},         {"value$plusargs", {1, false}},
+            {"sformat", {0, false}},      {"swrite", {0, false}},
+            {"swriteb", {0, false}},      {"swriteh", {0, false}},
+            {"swriteo", {0, false}},      {"ferror", {1, false}},
+            {"random", {0, false}},       {"dist_uniform", {0, false}},
+            {"dist_normal", {0, false}},  {"dist_exponential", {0, false}},
+            {"dist_poisson", {0, false}}, {"dist_chi_square", {0, false}},
+            {"dist_t", {0, false}},       {"dist_erlang", {0, false}}};
+        static const std::set<std::string> readers = {"display",
+                                                      "displayb",
+                                                      "displayh",
+                                                      "displayo",
+                                                      "write",
+                                                      "writeb",
+                                                      "writeh",
+                                                      "writeo",
+                                                      "fdisplay",
+                                                      "fdisplayb",
+                                                      "fdisplayh",
+                                                      "fdisplayo",
+                                                      "fwrite",
+                                                      "fwriteb",
+                                                      "fwriteh",
+                                                      "fwriteo",
+                                                      "finish",
+                                                      "stop",
+                                                      "exit",
+                                                      "fatal",
+                                                      "error",
+                                                      "warning",
+                                                      "info",
+                                                      "fopen",
+                                                      "fclose",
+                                                      "fflush",
+                                                      "feof",
+                                                      "fgetc",
+                                                      "ungetc",
+                                                      "fseek",
+                                                      "ftell",
+                                                      "rewind",
+                                                      "writememb",
+                                                      "writememh",
+                                                      "swritememb",
+                                                      "swritememh",
+                                                      "time",
+                                                      "stime",
+                                                      "realtime",
+                                                      "timeformat",
+                                                      "printtimescale",
+                                                      "urandom",
+                                                      "urandom_range",
+                                                      "test$plusargs",
+                                                      "sformatf",
+                                                      "psprintf",
+                                                      "system",
+                                                      "dumpfile",
+                                                      "dumpon",
+                                                      "dumpoff",
+                                                      "dumpall",
+                                                      "dumpflush",
+                                                      "dumplimit",
+                                                      "monitoron",
+                                                      "monitoroff",
+                                                      "asserton",
+                                                      "assertoff",
+                                                      "assertkill",
+                                                      "assertcontrol",
+                                                      "assertpasson",
+                                                      "assertpassoff",
+                                                      "assertfailon",
+                                                      "assertfailoff",
+                                                      "clog2",
+                                                      "bits",
+                                                      "size",
+                                                      "left",
+                                                      "right",
+                                                      "high",
+                                                      "low",
+                                                      "increment",
+                                                      "dimensions",
+                                                      "unpacked_dimensions",
+                                                      "typename",
+                                                      "signed",
+                                                      "unsigned",
+                                                      "countones",
+                                                      "countbits",
+                                                      "onehot",
+                                                      "onehot0",
+                                                      "isunknown",
+                                                      "isunbounded",
+                                                      "rtoi",
+                                                      "itor",
+                                                      "realtobits",
+                                                      "bitstoreal",
+                                                      "shortrealtobits",
+                                                      "bitstoshortreal",
+                                                      "ln",
+                                                      "log10",
+                                                      "exp",
+                                                      "sqrt",
+                                                      "pow",
+                                                      "floor",
+                                                      "ceil",
+                                                      "sin",
+                                                      "cos",
+                                                      "tan",
+                                                      "asin",
+                                                      "acos",
+                                                      "atan",
+                                                      "atan2",
+                                                      "hypot",
+                                                      "sinh",
+                                                      "cosh",
+                                                      "tanh",
+                                                      "asinh",
+                                                      "acosh",
+                                                      "atanh"};
+        const auto &call = AST::cast_to<AST::SystemCall>(node);
+        const auto &args = call->get_args();
+        const std::string &name = call->get_syscall();
+        const auto &writer = writers.find(name);
+        if(args && !readers.count(name) && !reads_arguments_later(name)) {
+            const std::size_t first = writer != writers.end() ? writer->second.first : 0;
+            const bool rest = writer == writers.end() || writer->second.rest;
+            std::size_t position = 0;
+            for(const auto &arg : *args) {
+                if(position == first || (rest && position > first)) {
+                    collect_lvalue_bases(arg, names);
+                }
+                ++position;
+            }
+        }
+    }
+    const auto &children = node->get_children();
+    for(const auto &child : *children) {
+        collect_system_writes(child, names);
     }
 }
 
