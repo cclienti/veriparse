@@ -474,11 +474,16 @@ AST::Node::Ptr ImplicitFsmElaboration::emit_decode(const FsmMachine &machine,
             }
             // if (g1) y = v1; else if (g2) ... else y = vn; — the guards
             // partition by construction (§C.3), the last leg is the else.
+            std::vector<AST::Node::Ptr> guards;
+            for(const auto &leg : chain) {
+                guards.push_back(leg.first);
+            }
+            const auto &tests = chain_tests(guards, fn, ln);
             AST::Node::Ptr tree =
                 AST::to_node(make_blocking(elt.first, chain.back().second, fn, ln));
             for(std::size_t leg = chain.size() - 1; leg-- > 0;) {
                 auto branch = std::make_shared<AST::IfStatement>(fn, ln);
-                branch->set_cond(chain[leg].first->clone());
+                branch->set_cond(tests[leg]->clone());
                 branch->set_true_statement(
                     AST::to_node(make_blocking(elt.first, chain[leg].second, fn, ln)));
                 branch->set_false_statement(tree);
@@ -726,6 +731,11 @@ ImplicitFsmElaboration::emit(const AST::Module::Ptr &module, const AST::Sens::Pt
             continue;
         }
 
+        std::vector<AST::Node::Ptr> guards;
+        for(const auto &transition : out) {
+            guards.push_back(transition.guard);
+        }
+        const auto &tests = chain_tests(guards, fn, ln);
         AST::Node::Ptr body = make_leg(out.back());
         for(std::size_t j = out.size() - 1; j-- > 0;) {
             // Guards partition by construction: every non-final transition
@@ -737,7 +747,7 @@ ImplicitFsmElaboration::emit(const AST::Module::Ptr &module, const AST::Sens::Pt
                 return nullptr;
             }
             auto chain = std::make_shared<AST::IfStatement>(fn, ln);
-            chain->set_cond(out[j].guard->clone());
+            chain->set_cond(tests[j]->clone());
             chain->set_true_statement(make_leg(out[j]));
             chain->set_false_statement(body);
             body = AST::to_node(chain);

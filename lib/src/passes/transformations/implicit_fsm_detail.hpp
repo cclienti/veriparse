@@ -1066,6 +1066,73 @@ inline AST::Node::Ptr conjoin(const AST::Node::Ptr &guard, const AST::Node::Ptr 
     return result;
 }
 
+/// The tests of an `if / else if` chain over @p guards, in order (§C.3). A
+/// leg is reached only once every earlier test has failed, so a conjunct
+/// `!c` says nothing new when an earlier test is `c` joined to conjuncts
+/// this leg already holds: it is left out, as the `else` of the source's
+/// own fork says it. Only the negation the walk itself builds at a fork is
+/// recognised: two tests that merely exclude each other imply nothing. A
+/// leg whose conjuncts would all go keeps its guard whole, and a null
+/// guard (the closing `else`) stays null.
+inline std::vector<AST::Node::Ptr> chain_tests(const std::vector<AST::Node::Ptr> &guards,
+                                               const std::string &fn, int ln)
+{
+    const auto &holds = [](const std::vector<AST::Node::Ptr> &set, const AST::Node::Ptr &term) {
+        for(const auto &elt : set) {
+            if(elt->is_equal(term, false)) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    std::vector<AST::Node::Ptr> tests;
+    std::vector<std::vector<AST::Node::Ptr>> earlier;
+    for(const auto &guard : guards) {
+        std::vector<AST::Node::Ptr> conjuncts;
+        flatten_land(guard, conjuncts);
+        std::vector<AST::Node::Ptr> known;
+        std::vector<AST::Node::Ptr> kept;
+        for(const auto &conjunct : conjuncts) {
+            bool implied = false;
+            if(conjunct->is_node_type(AST::NodeType::Ulnot)) {
+                std::vector<AST::Node::Ptr> negated;
+                flatten_land(AST::cast_to<AST::Ulnot>(conjunct)->get_right(), negated);
+                for(const auto &test : earlier) {
+                    // The earlier test failed; whatever it holds beyond the
+                    // negated parts is true here, so those parts are what
+                    // failed.
+                    bool covers = !negated.empty();
+                    for(const auto &part : negated) {
+                        covers = covers && holds(test, part);
+                    }
+                    for(const auto &term : test) {
+                        covers = covers && (holds(negated, term) || holds(known, term));
+                    }
+                    if(covers) {
+                        implied = true;
+                        break;
+                    }
+                }
+            }
+            if(!implied) {
+                kept.push_back(conjunct);
+            }
+            known.push_back(conjunct);
+        }
+        if(kept.empty()) {
+            kept = conjuncts;
+        }
+        AST::Node::Ptr test;
+        for(const auto &conjunct : kept) {
+            test = test ? make_land(test, conjunct, fn, ln) : conjunct;
+        }
+        tests.push_back(test);
+        earlier.push_back(kept);
+    }
+    return tests;
+}
+
 /// The index expressions of a select on the left of a nonblocking
 /// assignment are read positions: they take their environment value like
 /// the right side, while the signal selected from keeps its name.
