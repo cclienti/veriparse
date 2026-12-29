@@ -15,13 +15,15 @@ using namespace FsmDetail;
 namespace
 {
 
-/// Whether an action does more than print and commit registers.
-bool takes_part_in_control(const AST::Node::Ptr &node)
+/// Whether an action does more than print. A `<=` counts: a synthesizer may
+/// leave an assertion out with its actions, and the commit with them.
+bool does_more_than_print(const AST::Node::Ptr &node)
 {
     if(!node) {
         return false;
     }
     switch(node->get_node_type()) {
+    case AST::NodeType::NonblockingSubstitution:
     case AST::NodeType::EventStatement:
     case AST::NodeType::Break:
     case AST::NodeType::Continue:
@@ -40,7 +42,7 @@ bool takes_part_in_control(const AST::Node::Ptr &node)
     }
     const auto &children = node->get_children();
     for(const auto &child : *children) {
-        if(takes_part_in_control(child)) {
+        if(does_more_than_print(child)) {
             return true;
         }
     }
@@ -71,8 +73,7 @@ AST::Node::Ptr lowered(const AST::ImmediateAssertion::Ptr &assertion)
     branch->set_cond(assertion->get_cond());
     branch->set_true_statement(assertion->get_pass_statement());
     branch->set_false_statement(fail);
-    // A condition that may be read once only leaves no room for the cover.
-    if(!cover || find_impure_call(assertion->get_cond(), true)) {
+    if(!cover) {
         return AST::to_node(branch);
     }
     auto point = std::make_shared<AST::ImmediateCover>(fn, ln);
@@ -109,8 +110,9 @@ int FsmAssertionLowering::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     }
     std::set<const AST::Node *> marked_items;
     std::set<std::string> inside;
+    int ret = 0;
     for(const auto &pair : marked) {
-        lower(pair.second);
+        ret |= lower(pair.second);
         marked_items.insert(pair.first.get());
         const auto &reached = reached_tasks(pair.second, tasks);
         inside.insert(reached.begin(), reached.end());
@@ -131,31 +133,47 @@ int FsmAssertionLowering::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     }
     for(const auto &name : inside) {
         if(!outside.count(name)) {
-            lower(AST::to_node(tasks.at(name)));
+            ret |= lower(AST::to_node(tasks.at(name)));
         }
     }
-    return 0;
+    return ret;
 }
 
-void FsmAssertionLowering::lower(const AST::Node::Ptr &node)
+int FsmAssertionLowering::lower(const AST::Node::Ptr &node)
 {
     if(!node) {
-        return;
+        return 0;
     }
+    int ret = 0;
     const AST::Node::ListPtr children = node->get_children();
     for(const AST::Node::Ptr &child : *children) {
         // The actions first: an assertion may stand in one of another.
-        lower(child);
+        ret |= lower(child);
         if(!child || !child->is_node_category(AST::NodeType::ImmediateAssertion)) {
             continue;
         }
         const auto &assertion = AST::cast_to<AST::ImmediateAssertion>(child);
-        if(assertion->get_deferral() == AST::ImmediateAssertion::DeferralEnum::NONE &&
-           (takes_part_in_control(assertion->get_pass_statement()) ||
-            takes_part_in_control(assertion->get_fail_statement()))) {
-            node->replace(child, lowered(assertion));
+        if(assertion->get_deferral() != AST::ImmediateAssertion::DeferralEnum::NONE ||
+           !(does_more_than_print(assertion->get_pass_statement()) ||
+             does_more_than_print(assertion->get_fail_statement()))) {
+            continue;
         }
+        // The condition of an assertion is read once, where it stands; the
+        // one of an `if` is copied by the walk, and has to read the same
+        // each time.
+        if(const auto &call = find_impure_call(assertion->get_cond(), false)) {
+            LOG_ERROR_N(child) << "an assertion whose action does more than print, and whose "
+                               << "condition calls '$"
+                               << AST::cast_to<AST::SystemCall>(call)->get_syscall()
+                               << "': the action is lowered as an 'if', whose condition may "
+                               << "not call it — keep an action that prints, or take the call "
+                               << "out of the condition";
+            ret = 1;
+            continue;
+        }
+        node->replace(child, lowered(assertion));
     }
+    return ret;
 }
 
 } // namespace Transformations

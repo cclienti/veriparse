@@ -543,7 +543,7 @@ explicit synthesizable FSM (ADR-0014). The user-facing reference is
   of a local in a type becomes the size of its declared type — ADR-0030 §5), `FsmTaskInliner` (a task call expands to one labelled
   block per call site, formals lowered per kind, cut-spanning static locals
   hoisted — ADR-0014 §7.4), `FsmAssertionLowering` (an assertion whose action
-  waits or jumps becomes an `if`), `FsmLoopLowering` (rolled-loop countdowns,
+  waits, jumps or commits becomes an `if`), `FsmLoopLowering` (rolled-loop countdowns,
   `do … while` as a `forever` — ADR-0031).
 - Bounded loops arrive unrolled (`LoopUnrolling`); `(* veriparse_no_unroll *)`
   loops get an induced countdown or drive the author's index register, one

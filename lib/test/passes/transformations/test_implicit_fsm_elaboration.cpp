@@ -643,6 +643,14 @@ TEST(PassesTransformation_ImplicitFsmElaboration, fsm_assert1) { TEST_CORE_SV; }
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_assert2) { TEST_CORE_SV; }
 // Before the first wait, the action of an assertion only prints (§5.1).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_assert_err0) { TEST_ERROR_SV; }
+// An action that commits a register makes the assertion an if (§6.5).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_assert3) { TEST_CORE_SV; }
+// In a task that an unmarked process calls too, such an action is refused.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_assert_err2) { TEST_ERROR_SV; }
+// An assertion to lower may not call a system function in its condition.
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_assert_err3) { TEST_ERROR_SV; }
+// The time in the value of a '<=' before the first wait is refused (§5.1).
+TEST(PassesTransformation_ImplicitFsmElaboration, fsm_time_err0) { TEST_ERROR_SV; }
 // A level-sensitive wait: not an edge, no boundary to cut at (§9).
 TEST(PassesTransformation_ImplicitFsmElaboration, fsm_wait_err0) { TEST_ERROR_SV; }
 // A free blocking assignment: '=' names a combinational value the

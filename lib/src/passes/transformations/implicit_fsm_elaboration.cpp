@@ -52,6 +52,24 @@ void warn_fork_arm_label(const AST::Node::Ptr &arm)
     LOG_WARNING_N(arm) << "label '" << label << "' sits on one arm of a fork: it does "
                        << "not delimit a state alone, so the name is dropped";
 }
+/// Whether the subtree holds a `<=`.
+bool contains_commit(const AST::Node::Ptr &node)
+{
+    if(!node) {
+        return false;
+    }
+    if(node->is_node_type(AST::NodeType::NonblockingSubstitution)) {
+        return true;
+    }
+    const auto &children = node->get_children();
+    for(const auto &child : *children) {
+        if(contains_commit(child)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// Whether the subtree holds a break or continue: a jump transfers control,
 /// so a branch carrying one forks the path walk even with no cut point in
 /// its arms (§8). A jump bound to a loop nested inside the branch would be
@@ -629,12 +647,12 @@ int ImplicitFsmElaboration::collect_body(const AST::Node::Ptr &node,
         // §6.5: copied whole into the state that runs it, so its actions
         // hold what a branch kept verbatim may hold.
         if(contains_event_statement(node) || contains_jump(node) || contains_outer_blocking(node) ||
-           contains_induced(node)) {
+           contains_induced(node) || contains_commit(node)) {
             // FsmAssertionLowering makes an 'if' of the others.
-            LOG_ERROR_N(node) << "an assertion whose action holds a wait, a jump, a '=' or a "
-                              << "task with arguments, and that is deferred or stands in a task "
-                              << "that an unmarked process calls too: write the action in an "
-                              << "'if' beside the assertion";
+            LOG_ERROR_N(node) << "an assertion whose action holds a wait, a jump, a '=', a "
+                              << "'<=' or a task with arguments, and that is deferred or "
+                              << "stands in a task that an unmarked process calls too: write "
+                              << "the action in an 'if' beside the assertion";
             return 1;
         }
         const auto &assertion = AST::cast_to<AST::ImmediateAssertion>(node);

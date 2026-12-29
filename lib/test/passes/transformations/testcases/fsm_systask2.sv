@@ -13,7 +13,7 @@ module fsm_systask2 (
         $display("start");
         assert (d != 4'd3);
         q <= '0;
-        start <= $time;
+        start <= '0;
         forever begin
             @(posedge clk);
             q <= d;
