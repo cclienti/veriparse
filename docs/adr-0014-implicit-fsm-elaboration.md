@@ -3331,6 +3331,20 @@ Alongside them, two side tables:
    pruning a "contradiction" between two evaluations of `$random` would
    delete a transition the source can take.
 
+   **The emitted chain does not repeat what its `else` already says.** A
+   guard is the full conjunction of its path, so the leg after a fork on
+   `c` carries `!c` — which the `else` of the chain has just established.
+   The emission leaves out a conjunct `!c` when an earlier test of the
+   chain is `c`, alone or joined to conjuncts the leg holds itself:
+   `if (cnt != 0) … else if (!send) …`, not
+   `else if (!(cnt != 0) && !send)`. This is the nesting the source wrote,
+   and it reads the same when `c` is unknown — the source's `else` is
+   taken, where the repeated `!c` would let the leg fall through to the
+   last one. Only the negation built at a fork is left out; two tests
+   that merely exclude each other (`d == 1`, `d == 2`) stay as they are.
+   The guards kept in the model, the state map and the graph remain the
+   full conjunctions.
+
 4. **Symbolically execute each path** to get `(R_p, s_p)`. One forward
    sweep with the two environments: a blocking assignment updates the
    blocking layer, a nonblocking one records an `Update` and leaves the
