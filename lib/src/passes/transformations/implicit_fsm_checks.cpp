@@ -281,6 +281,26 @@ bool only_prints(const AST::Node::Ptr &node)
     return is_system_task(node);
 }
 
+/// The time function (IEEE 1800-2017 §20.3) that the value of a `<=` under
+/// @p node reads, if any.
+AST::Node::Ptr find_time_in_commit(const AST::Node::Ptr &node)
+{
+    if(!node) {
+        return nullptr;
+    }
+    if(node->is_node_type(AST::NodeType::NonblockingSubstitution)) {
+        const auto &nba = AST::cast_to<AST::NonblockingSubstitution>(node);
+        return find_impure_call(AST::to_node(nba->get_right()), false);
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        if(const auto &found = find_time_in_commit(child)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
 /// Whether the task has storage that all its calls share.
 bool has_static_storage(const AST::Task::Ptr &task)
 {
@@ -582,9 +602,21 @@ int ImplicitFsmElaboration::check_init(const FsmMachine &machine)
     for(const auto &stmt : *init_stmts) {
         if(stmt->is_node_type(AST::NodeType::IfStatement) ||
            stmt->is_node_type(AST::NodeType::CaseStatement)) {
-            LOG_ERROR_N(stmt) << "a branch in the preamble: the reset branch loads reset "
+            LOG_ERROR_N(stmt) << "a branch before the first wait, or an assertion whose "
+                              << "action does more than print: the reset branch loads reset "
                               << "values once, while emitted into the reset arm it would be "
-                              << "re-evaluated on every reset cycle";
+                              << "re-evaluated on every reset cycle — move it after the "
+                              << "first wait";
+            return 1;
+        }
+        // The source reads the time once, at time zero; the reset branch
+        // would read it at every clock edge of the reset.
+        if(const auto &call = find_time_in_commit(stmt)) {
+            LOG_ERROR_N(call) << "'$" << AST::cast_to<AST::SystemCall>(call)->get_syscall()
+                              << "' in the value of a '<=' before the first wait: the reset "
+                              << "branch would read it at every clock edge of the reset, "
+                              << "where the source reads it once — assign it after the "
+                              << "first wait";
             return 1;
         }
         // An assertion is copied there with its actions, which run at each

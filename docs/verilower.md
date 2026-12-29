@@ -296,7 +296,7 @@ value.
 
 A `$display` or an immediate assertion in the init segment is copied into
 the reset branch, and runs at every clock cycle of the reset. The action of
-an assertion may only print there.
+an assertion may only print there, and a `<=` may not take `$time`.
 
 The reset cannot be *spelled* in the source (an `if (!rst_n)` inside the
 process would be part of the program, not a reset), which is why it is
