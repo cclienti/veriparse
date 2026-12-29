@@ -37,6 +37,7 @@ template <class T> std::string print_set(const std::set<T> &set)
     }
     return ss.str();
 }
+
 } // namespace
 
 namespace Veriparse
@@ -45,6 +46,50 @@ namespace Passes
 {
 namespace Transformations
 {
+
+namespace
+{
+
+/// Whether a system call under the node writes one of its arguments
+/// (`$sscanf`, `$cast`, ...): the call is an effect of its own, whatever
+/// becomes of the value it returns.
+bool writes_through_system_call(const AST::Node::Ptr &node)
+{
+    std::set<std::string> written;
+    Veriparse::Passes::Analysis::Statement::collect_system_writes(node, written);
+    return !written.empty();
+}
+
+/// The variables assigned or initialised from such a call.
+void collect_system_call_targets(const AST::Node::Ptr &node, std::set<std::string> &names)
+{
+    if(!node) {
+        return;
+    }
+    if(node->is_node_category(AST::NodeType::Assign)) {
+        const auto &assign = AST::cast_to<AST::Assign>(node);
+        if(writes_through_system_call(AST::to_node(assign->get_right()))) {
+            for(const auto &name :
+                Veriparse::Passes::Analysis::Lvalue::get_lvalue_names(assign->get_left())) {
+                names.insert(name);
+            }
+        }
+        return;
+    }
+    if(node->is_node_type(AST::NodeType::Var)) {
+        const auto &var = AST::cast_to<AST::Var>(node);
+        if(writes_through_system_call(AST::to_node(var->get_init()))) {
+            names.insert(var->get_name());
+        }
+        return;
+    }
+    const AST::Node::ListPtr children = node->get_children();
+    for(const AST::Node::Ptr &child : *children) {
+        collect_system_call_targets(child, names);
+    }
+}
+
+} // namespace
 
 void DeadcodeElimination::remove_after_jump(AST::Node::Ptr node)
 {
@@ -186,10 +231,16 @@ DeadcodeElimination::DSet DeadcodeElimination::remove_deadcode_step(AST::Node::P
     analyze_identifiers(node, identifiers);
     LOG_DEBUG_N(node) << "identifiers set: " << print_set(identifiers);
 
+    // A variable that takes the value of a system call which writes an
+    // argument stays: the call is kept, and so are its target, the other
+    // assignments to it and its declaration.
+    DSet kept;
+    collect_system_call_targets(node, kept);
+
     DSet deadset;
 
     for(const std::string &a : lvalue_set) {
-        if(!identifiers.count(a)) {
+        if(!identifiers.count(a) && !kept.count(a)) {
             deadset.insert(a);
         }
     }
@@ -210,16 +261,6 @@ DeadcodeElimination::DSet DeadcodeElimination::remove_deadcode_step(AST::Node::P
 
 namespace
 {
-
-/// Whether a system call under the node writes one of its arguments
-/// (`$sscanf`, `$cast`, ...): the call is an effect of its own, whatever
-/// becomes of the value it returns.
-bool writes_through_system_call(const AST::Node::Ptr &node)
-{
-    std::set<std::string> written;
-    Veriparse::Passes::Analysis::Statement::collect_system_writes(node, written);
-    return !written.empty();
-}
 
 bool contains_hier_identifier(const AST::Node::Ptr &node)
 {
