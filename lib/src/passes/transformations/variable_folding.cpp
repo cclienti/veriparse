@@ -263,16 +263,50 @@ int VariableFolding::process(AST::Node::Ptr node, AST::Node::Ptr parent)
     return recurse_in_childs(node);
 }
 
+namespace
+{
+
+/// What a statement evaluates before any statement it holds runs: the
+/// header of a branch or a loop, and the whole of any other statement. A
+/// block evaluates nothing of its own.
+std::vector<AST::Node::Ptr> evaluated_here(const AST::Node::Ptr &node)
+{
+    switch(node->get_node_type()) {
+    case AST::NodeType::Block:
+    case AST::NodeType::SingleStatement:
+        return {};
+    case AST::NodeType::IfStatement:
+        return {AST::cast_to<AST::IfStatement>(node)->get_cond()};
+    case AST::NodeType::ForStatement: {
+        const auto &loop = AST::cast_to<AST::ForStatement>(node);
+        return {AST::to_node(loop->get_pre()), loop->get_cond(), AST::to_node(loop->get_post())};
+    }
+    case AST::NodeType::WhileStatement:
+        return {AST::cast_to<AST::WhileStatement>(node)->get_cond()};
+    case AST::NodeType::DoWhileStatement:
+        return {AST::cast_to<AST::DoWhileStatement>(node)->get_cond()};
+    case AST::NodeType::RepeatStatement:
+        return {AST::cast_to<AST::RepeatStatement>(node)->get_times()};
+    default:
+        return {node};
+    }
+}
+
+} // namespace
+
 int VariableFolding::execute(AST::Node::Ptr node, AST::Node::Ptr parent)
 {
     if(node) {
         // A system call that writes one of its arguments ($sscanf, $cast,
         // $readmemh): the value is not known, and the argument must keep the
         // name of its variable.
-        if(!node->is_node_type(AST::NodeType::Block) &&
-           !node->is_node_type(AST::NodeType::SingleStatement)) {
+        // A branch or a loop is judged on what it evaluates itself: its
+        // statements are, each in turn, when they run.
+        {
             std::set<std::string> written;
-            Analysis::Statement::collect_system_writes(node, written);
+            for(const auto &part : evaluated_here(node)) {
+                Analysis::Statement::collect_system_writes(part, written);
+            }
             if(!written.empty()) {
                 give_up();
                 return 0;

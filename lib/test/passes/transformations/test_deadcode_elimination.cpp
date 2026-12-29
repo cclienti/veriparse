@@ -94,3 +94,6 @@ TEST(PassesTransformation_Deadcode, sv_deadcode_jump0) { TEST_CORE_SV; }
 // A system function that writes its argument keeps its call when the value
 // it returns is dead (IEEE 1800-2017 §21.3.4).
 TEST(PassesTransformation_Deadcode, sv_deadcode_syscall0) { TEST_CORE_SV; }
+// The variable such a call is assigned to keeps its other assignments and
+// its declaration.
+TEST(PassesTransformation_Deadcode, sv_deadcode_syscall1) { TEST_CORE_SV; }
