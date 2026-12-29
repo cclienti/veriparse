@@ -466,7 +466,10 @@ accidentally depend on state that reset does not establish.
 branch holds it with the reset values, and runs it at every clock edge of the
 reset, where the source runs it once: a `$display` prints at each of them.
 An action of the assertion may therefore only print: one that commits a
-register would give it a reset value that follows the condition.
+register would give it a reset value that follows the condition. For the
+same reason the value of a `<=` there may not read the time: the source
+reads it once, at time zero, and the reset branch would leave the time of
+its last clock edge. Both are refused (§9).
 
 The preamble needs a cut point after it before the loop writes the same
 registers again — §6's commit rule, nothing more — but **where that cut point
@@ -1222,21 +1225,30 @@ they stand. The state that runs one takes a copy, in its place among the
 statements, with the segment's values substituted (§6.1). It runs once, so
 its arguments may call any system function (`$time`, `$random`). The value
 of a `<=` may read the time (`$time`, `$stime`, `$realtime`), which is the
-same in the whole cycle.
+same in the whole cycle — after the first wait only (§5.1).
 
 The other system tasks are refused (§9). One that writes a signal
 (`$readmemh`, `$sscanf`, `$cast`) or reads its arguments later (`$strobe`,
 `$monitor`) needs more than a copy, for code that drives a simulation.
 
-**An action that takes part in the control flow is that of an `if`.**
+**An action that does more than print is that of an `if`.**
 `assert (c) P else F` runs P or F as `if (c) P else F` does. When an action
-holds a wait, a jump, a loop, a `=` or a task call, `FsmAssertionLowering`
-writes that `if`, before the loops are unrolled. An `assert` or `assume` with
-no `else` gets the `$error` it reports by default; a `cover` stays beside
-its `if`. The rewrite is for the marked processes and the tasks that only
-they call. A task that the rest of the module calls too stays in the output
-with its assertions, and such an action is refused there, like the one of a
-deferred assertion (§9). A jump in the `else` of an `if` is a shape the
+holds a wait, a jump, a loop, a `=`, a `<=` or a task call,
+`FsmAssertionLowering` writes that `if`, before the loops are unrolled. The
+wait, the jump and the `=` need it for the walk to follow them. The `<=`
+needs it for the synthesizer: one that leaves an assertion out leaves its
+actions out too, and the commit would be lost in the hardware while the
+simulation keeps it. So one rule holds for every action: it prints and
+stays in its assertion, or the assertion is an `if`.
+
+An `assert` or `assume` with no `else` gets the `$error` it reports by
+default; a `cover` stays beside its `if`. The condition of an assertion is
+read once, where it stands, and may call any system function; the one of an
+`if` is copied by the walk. An assertion to lower whose condition calls a
+system function outside the constant subset is refused (§9). The rewrite is
+for the marked processes and the tasks that only they call. A task that the
+rest of the module calls too stays in the output with its assertions, and
+such an action is refused there, like the one of a deferred assertion (§9). A jump in the `else` of an `if` is a shape the
 unroller does not take (ADR-0005 §3.2): a bounded loop whose assertion jumps
 from its `else` is refused as not unrolled.
 
@@ -1894,8 +1906,10 @@ unmarked column has already been misread once.
 | a marked `Always` whose body holds an `EventStatement` | `always` is not compiled (ADR §15): with an empty senslist it is a degenerate spelling of `initial forever`, and with a non-empty one it is neither RTL nor compilable, the senslist being a wait at the top of the loop that cannot preempt a suspended body (ADR §5.2). The message carries the rewrite | IEEE §9.2.1, §9.2.2 |
 | `DelayStatement` (`#d`) in a schedulable process | simulation timing with no static hardware meaning | — |
 | a system **task** outside the list of §6.5 (`$readmemh`, `$sscanf`, `$cast`, `$strobe`, `$monitor`, …) | it writes a signal behind the walk's back, or reads its arguments after the segment whose values are substituted in them | ADR §6.5, IEEE §21 |
-| an assertion whose action holds a wait, a jump, a `=` or a task call with arguments, when it is deferred (`assert #0`, `assert final`) or stands in a task that an unmarked process calls too | a deferred action is one call without effect on the process; the task stays in the output with its assertion | ADR §6.5, IEEE §16.4 |
+| an assertion whose action holds a wait, a jump, a `=`, a `<=` or a task call with arguments, when it is deferred (`assert #0`, `assert final`) or stands in a task that an unmarked process calls too | a deferred action is one call without effect on the process; the task stays in the output with its assertion | ADR §6.5, IEEE §16.4 |
 | a system **function** outside the constant/query subset below, but in the arguments of a §6.5 task, in the condition of an assertion, and a time function in the value of a `<=` | it has no stable value, and the walk copies expressions | IEEE §20 |
+| an assertion whose action does more than print and whose condition calls a system function outside the constant/query subset (`$time`, `$random`) | the action is lowered as an `if`, and the walk copies the condition of an `if` | ADR §6.5, IEEE §16.3, §20 |
+| a time function (`$time`, `$stime`, `$realtime`) in the value of a `<=` before the first wait | the source reads it once, at time zero; the reset branch would read it at every clock edge of the reset | ADR §5.1, IEEE §20.3 |
 | `WaitStatement` / level-sensitive control | not an edge; no boundary to cut at | IEEE §9.4.3 |
 | `fork`/`join` | concurrent control flow the state model cannot express: one control position per machine. Write cooperating marked processes instead; §15 records the v2 decomposition that would write them for you | IEEE §9.3.2, ADR §15 |
 | `disable` | abortive control flow the state model cannot express | IEEE §9.6.2 |
@@ -1959,6 +1973,12 @@ the tools report a conflict (Verilator `MULTIDRIVEN`). A function with no
 value from one call to the next, and a condition the lowering copies calls
 the function more often than the source does. Such a function is not worth
 refusing the ordinary ones, which assign the local first.
+
+**Not covered.**
+
+| Case | Behaviour |
+|---|---|
+| A decoded output (§6.2) that another process or a continuous assignment drives too | lowered with no message. The source keeps the last write; the emitted `always_comb` drives the output in every state, so the two do not simulate alike. Two drivers of one variable are a mistake of the source, and finding every such driver (through tasks, instances, hierarchical names) is not attempted |
 
 **System functions are not system tasks.** `$clog2`, `$bits`, `$size`, `$left`/`$right`,
 `$signed`/`$unsigned` (IEEE §20.5–§20.8) are elaboration-time or purely
